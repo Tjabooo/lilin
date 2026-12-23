@@ -1131,7 +1131,7 @@ function inLibraryByWork(user) {
   return new Map(db().prepare("SELECT ol_id, id FROM books WHERE ol_id IS NOT NULL AND ol_id <> ''").all().filter((r) => mine.has(r.id)).map((r) => [r.ol_id, r.id]));
 }
 // The cover: Apple Books' publisher artwork once it's been looked up (book-art.js), Open Library's until then.
-const shown = (have, lang, home = false) => (c) => ({ ...c, cover: artUrl(betterCover(c.title, c.authors?.[0], lang, { home, alt: c.workTitle }) || c.cover_url), inLibrary: have.get(c.id) || null });
+const shown = (have, lang, home = false) => (c) => ({ ...c, cover: artUrl(betterCover(c.title, c.authors?.[0], lang, { home, alt: c.workTitle }) || c.cover_url), inLibrary: have.get(c.id) || c.also?.map((id) => have.get(id)).find(Boolean) || null });
 const showAll = (list, user, lang, home = false) => { const f = shown(inLibraryByWork(user), lang, home); return list.map(f); };
 
 // lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
@@ -1146,8 +1146,9 @@ export async function catalogueGenre(id, sort, page, lang, user = null) {
   const d = await catalogue.named(await catalogue.genre(String(id || ''), String(sort || 'popular'), page, catalogue.cleanLang(lang)));
   return { ...d, items: showAll(d.items, user, catalogue.cleanLang(lang)) };
 }
-export async function catalogueSearch(q, page, lang, user = null) {
-  const d = await catalogue.named(await catalogue.search(q, page, catalogue.cleanLang(lang)));
+// opts: exact (as typed, no correction), rules (other spellings for a search that finds nothing)
+export async function catalogueSearch(q, page, lang, user = null, opts = {}) {
+  const d = await catalogue.named(await catalogue.searchForgiving(q, page, catalogue.cleanLang(lang), opts));
   return { ...d, items: showAll(d.items, user, catalogue.cleanLang(lang)) };
 }
 export async function catalogueBook(id, lang, user = null) {

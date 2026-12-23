@@ -276,8 +276,21 @@ and can scroll instead (Aa → Reading). Around the text:
 - When hardly anyone reads anything a search found, a misspelt word is put right from the titles and writers Discover
   has on its shelves (`respell`), and the page says "Showing results for …". What the typed words found stays below.
 
+Corrections come from `src/book-titles.txt`, the books most people read with their writers and Open Library ids
+(`node tools/book-titles.mjs` refreshes it), so they cost no extra request until one is tried. `book-titles.js` turns a
+search into what it most likely means: slips that are real words ("war and piece"), sound-alikes ("jane air"), words run
+together, short names ("lotr"), a title stopped halfway, "dune book 2". It's only asked when hardly anyone reads what
+fits the words typed, and only wins when it finds something much better read; `exact=1` searches as typed.
+
+Ranking (`rankHits`): books that have every word come before those that don't, however popular; study guides and
+summaries come after the book; the same work listed twice is one (`mergeSame`, by the work's own name, never by an
+edition's).
+
 ## Places and Back
 
 - A book opened at a highlight keeps your place until you turn a page there, with "Back to where you were".
 - While a chapter is on its way there's no place in it to save, and more taps wait for it.
 - Menus and questions in the Books tab are overlays: Back closes them first.
+
+An open panel in the reader (contents, search, text) is a step of its own in the browser's history: Back closes it, then
+the book. Close with a panel open waits for that step to be taken back first (`leaveReader`).

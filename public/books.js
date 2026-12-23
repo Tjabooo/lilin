@@ -246,14 +246,15 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     catch (e) { if (want === readLang) cat.err = e.message; }
     finally { cat.busy = false; if (active) render(); }
   }
-  async function runSearch(q) {
+  // exact: as typed, no correction ("Search for “…” instead").
+  async function runSearch(q, exact = false) {
     q = q.trim();
-    if (q === query && (results || searching)) return;
+    if (!exact && q === query && (results || searching)) return;
     const mine = ++searchNo;
     query = q; results = null; searchErr = null;
     if (!q) { searching = false; render(); return; }
     searching = true; searchSince = Date.now(); render();
-    try { const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(q)}&${lq()}`); if (mine === searchNo) results = r; }
+    try { const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(q)}&${lq()}${exact ? '&exact=1' : ''}`); if (mine === searchNo) results = r; }
     catch (e) { if (mine === searchNo) searchErr = e.message; }
     finally { if (mine === searchNo) { searching = false; if (active) render(); } }
   }
@@ -913,9 +914,12 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function searchBody() {
     if (searchErr) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Search didn’t work')), h('p', {}, searchErr), h('button', { type: 'button', class: 'chip', onclick: () => { const q = query; query = ''; runSearch(q); } }, T('Try again')))];
     if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.search(), searchSince || Date.now()))];
-    if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query)))];
+    if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query)),
+      // "Brott och straff" while reading in English: it's there, in the other languages.
+      readLang === 'any' ? null : h('button', { type: 'button', class: 'chip', onclick: () => setReadLang('any') }, T('Search in all languages')))];
     return [h('section', { class: 'bk-section' },
       h('h3', { class: 'bk-h3' }, results.corrected ? T('Showing results for “{0}”', results.corrected.query) : T('Results for “{0}”', query)),
+      results.corrected ? h('button', { type: 'button', class: 'bk-link bk-instead', onclick: () => runSearch(query, true) }, T('Search for “{0}” instead', query)) : null,
       h('div', { class: 'bk-tiles' }, results.items.map((c) => tile(c))),
       results.more ? h('div', { class: 'bk-more-row' }, h('button', { type: 'button', class: 'chip', disabled: searching, onclick: moreResults }, searching ? T('Loading…') : T('Show more'))) : null)];
   }
@@ -1486,7 +1490,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
     let inner = null;
     const r = { bookId: book.id, close: () => inner.close() };
-    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
+    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }

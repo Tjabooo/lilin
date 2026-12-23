@@ -1,3 +1,4 @@
+import { AIDS, AID_MAKERS, ENGLISH_NAMES, isListed, knownBook, knownWords, lettersApart, meant, OTHER_NAMES, plainly, seriesPlace, spelledOut, wordsOf } from './book-titles.js';
 import fs from 'node:fs';
 // Books → Discover's catalogue: what people read, by genre, and search, from Open Library (OPENLIBRARY_URL). Every
 // book here is an Open Library work ("OL27513W") with a real cover, its rating and how many people have it on their
@@ -9,6 +10,7 @@ import fs from 'node:fs';
 import { booksConfig } from './books-config.js';
 import { database } from './accounts.js';
 
+export { lettersApart };
 const UA = 'Lilin (self-hosted media server; books)';
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -163,7 +165,10 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   // titled in another language ("L'étranger") still shows its English edition's title ("The Stranger").
   const bothEnglish = edTitle && workTitle && bare(edTitle) !== bare(workTitle) && (ed?.language || []).includes('eng') && englishTitle(workTitle) && englishTitle(edTitle);
   const picked = (edTitle && edTitle.toLowerCase() === workTitle.toLowerCase()) || namedForSeries || bothEnglish ? workTitle : edTitle || workTitle;
-  const title = titleCase(picked);
+  // Reading in English: never a title in another script while there's one in ours ("ノルウェイの森" for Norwegian Wood).
+  const readable = [picked, edTitle, workTitle].find((t) => t && !/[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/u.test(t));
+  const inEnglish = !ed || (ed.language || []).includes('eng');
+  const title = titleCase((inEnglish && (ENGLISH_NAMES[id] || (ed && (englishTitle(picked) ? null : [edTitle, workTitle].find((t) => t && englishTitle(t)) || readable)))) || picked);
   const coverI = ed?.cover_i > 0 ? ed.cover_i : d?.cover_i;
   if (!id || !title) return null;
   const rating = Number(d.ratings_average);
@@ -186,6 +191,7 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
     series: seriesPos != null && Array.isArray(d.series_name) && d.series_name[0] ? String(d.series_name[0]).slice(0, 200) : null,
     seriesKey: Array.isArray(d.series_key) && /^OL\d+L$/.test(d.series_key[0]) ? d.series_key[0] : null,
     seriesPos,
+    ...(d.also ? { also: d.also } : {}),
   };
 }
 
@@ -212,24 +218,95 @@ export function writtenBy(d, q) {
   });
 }
 
+// Every word typed is in its title (the work's, the edition's the search matched, its series), its writer's name, or both.
+const matchText = (d) => ({ titles: [d.title, d.editions?.docs?.[0]?.title, ENGLISH_NAMES[workId(d.key)], OTHER_NAMES[workId(d.key)]].filter(Boolean).map((t) => wordsOf(t).join(' ')), who: [...(d.author_name || []), ...(d.author_alternative_name || [])].map((a) => wordsOf(a).join(' ')).join(' ') });
+const readersOf = (d) => (Number(d.readinglog_count) || 0) + 2 * (Number(d.ratings_count) || 0);
+const isAid = (d) => AIDS.test(d.title || '') || AIDS.test(d.editions?.docs?.[0]?.title || '') || AID_MAKERS.test((d.author_name || []).join(' '));
+const bareTitle = (t) => t.replace(/^(?:the|an?) /, '');
+const writerKey = (d) => d.author_key?.[0] || (d.author_name || [])[0] || '';
+
 // Search hits in the order people expect: the books they mean (title or author has every word), the ones people
-// actually read before obscure ones, books with a cover before books without. Open Library's own order still counts.
+// actually read before obscure ones, books with a cover before books without, study guides and summaries after the
+// book itself. Open Library's own order still counts.
 export function rankHits(docs, q) {
-  const words = norm(q).split(' ').filter(Boolean);
-  const whole = norm(q);
+  let words = wordsOf(q), whole = bareTitle(words.join(' '));
+  const wantsAid = AIDS.test(q) || AID_MAKERS.test(q);
+  const texts = new Map(docs.map((d) => [d, matchText(d)]));
+  // "frankenstein by mary shelley": the book of that name by that writer, not a guide called all of it.
+  const by = String(q).match(/^(.+?)\s+by\s+(.+)$/i);
+  if (by && docs.some((d) => { const w = ` ${texts.get(d).who} `; return wordsOf(by[2]).every((x) => w.includes(` ${x} `)); })) { words = [...wordsOf(by[1]), ...wordsOf(by[2])]; whole = bareTitle(wordsOf(by[1]).join(' ')); }
+  // Named like the search: its own title (or the part before "; or, The Modern Prometheus"), or its edition's
+  // ("L'étranger" is "The Stranger", Northern Lights "The Golden Compass").
+  const isWhole = (t) => bareTitle(wordsOf(t).join(' ')) === whole;
+  const named = (d) => texts.get(d).titles.some((t) => bareTitle(t) === whole) || [d.title, d.editions?.docs?.[0]?.title].some((t) => t && isWhole(t.replace(/\s*[:;(].*$/, '')));
+  const holds = (d) => texts.get(d).titles.some((t) => words.every((w) => ` ${t} `.includes(` ${w} `)));
+  const theirs = new Set(docs.filter((d) => (d.author_name || []).length <= 4 && writtenBy(d, q))); // not an anthology they're in
   // A writer's name typed on its own ("jk rowling", "dostoevsky"): the books they wrote, then the ones about them
-  // (three biographies called "J.K. Rowling" came before Harry Potter).
-  const byThem = docs.filter((d) => writtenBy(d, q)).length >= 3;
+  // (three biographies called "J.K. Rowling" came before Harry Potter). Not when a book of that name is read more: an
+  // author called "Alchemist" isn't who "the alchemist" means.
+  const most = (list) => Math.max(0, ...list.map(readersOf));
+  const byThem = theirs.size >= 3 && most([...theirs]) >= most(docs.filter((d) => !theirs.has(d) && holds(d)));
+  // A series' name, on several of one writer's books ("The Great Hunt (The Wheel of Time Book 2)"): their others found
+  // with it are in it too, most likely ("The Eye of the World").
+  const inName = new Map();
+  if (words.length >= 2) for (const d of docs) if (!byThem && holds(d) && texts.get(d).titles.some((t) => t.includes(whole) && bareTitle(t) !== whole)) inName.set(writerKey(d), (inName.get(writerKey(d)) || 0) + 1);
+  const top = most(docs.filter(named));
+  // A book that lacks a word typed comes after those that have them all, however many read it ("master of the game"
+  // isn't The 48 Laws of Power): further down the more it lacks.
+  const main = words.some((w) => !UNSEARCHABLE.has(w)) ? words.filter((w) => !UNSEARCHABLE.has(w)) : words;
+  const missing = (text) => main.filter((w) => !text.includes(` ${w} `)).length / main.length;
   return docs.map((d, i) => {
     // The work's own title and the edition the search matched: Camus's work is "L'étranger", its English edition
     // "The Stranger" (ebi 12-16: it came 11th under four obscure "The Stranger"s).
-    const titles = [d.title, d.editions?.docs?.[0]?.title].map(norm).filter(Boolean);
-    const all = `${titles.join(' ')} ${norm((d.author_name || []).join(' '))}`;
-    const theirs = byThem && writtenBy(d, q);
-    const tier = titles.includes(whole) && (theirs || !byThem) ? 0 : theirs ? 0.6 : byThem ? 2.5 : titles.some((t) => words.every((w) => t.includes(w))) ? 1 : words.every((w) => all.includes(w)) ? 1.3 : 2.5;
-    const pop = Math.log10(1 + (Number(d.readinglog_count) || 0) + 2 * (Number(d.ratings_count) || 0));
-    return { d, s: pop - tier * 1.6 - i * 0.06 + (d.cover_i > 0 ? 0.6 : -1.5) };
+    const { titles, who } = texts.get(d);
+    const own = byThem && theirs.has(d);
+    const inTitle = holds(d) || inName.get(writerKey(d)) >= 3;
+    const loose = titles.some((t) => words.every((w) => t.includes(w)));
+    // Only one edition's name has it ("48 Laws of Power Mastering the Game of Influence"): worth less.
+    const byEdition = englishTitle(d.title) && !words.every((w) => (titles[0] || '').includes(w)) && titles.length > 1 ? 1 : 0;
+    const all = `${titles.join(' ')} ${who}`;
+    const tier = own ? (named(d) ? 0.5 : 0.6) : named(d) && !byThem && !(inName.get(writerKey(d)) >= 3 && bareTitle(titles[0] || '') !== whole) ? (readersOf(d) < 30 && top >= 300 ? 0.9 : byEdition && !titles[0].startsWith(whole) ? 0.2 : 0) : byThem ? 2.5 : inTitle ? 0.9 + 0.4 * byEdition : loose ? 1.1 + 1.6 * byEdition : words.every((w) => all.includes(w)) ? 1.1 : 2 + 2.5 * missing(` ${all} `);
+    const pop = Math.log10(1 + readersOf(d));
+    return { d, s: pop - tier * 1.6 - i * (own ? 0.02 : 0.04) + (d.cover_i > 0 ? 0.6 : -1.5) - (isAid(d) && !wantsAid ? 2.5 : 0) };
   }).sort((a, b) => b.s - a.s).map((x) => x.d);
+}
+// The same book listed more than once (Open Library has The Great Gatsby by Fitzgerald as five works): the one most
+// people read, where the first of them came; the others' ids ride along (also), for "in your library".
+export function mergeSame(docs) {
+  const groups = new Map(), out = [];
+  const names = (d) => new Set([...(d.author_key || []), ...[...(d.author_name || []), ...(d.author_alternative_name || [])].map((a) => { const w = wordsOf(uninvert(a)).filter((x) => x.length > 1); return w.length ? `${w.at(-1)}` : ''; }).filter(Boolean)]);
+  for (const d of docs) {
+    const shown = ENGLISH_NAMES[workId(d.key)] || d.editions?.docs?.[0]?.title || d.title;
+    // "Emma [1/2]" and "Emma, volume 2" are parts, not the same book again: figures count, and so do words in brackets.
+    // "Frankenstein; or, The Modern Prometheus" is Frankenstein.
+    const key = bareTitle(wordsOf(shown.replace(/[;,:]\s*or[,:]?\s.*$/i, '')).join(' ')) || String(shown);
+    const mine = names(d), list = groups.get(key) || groups.set(key, []).get(key);
+    // The same only by the work's own name. An edition's name isn't enough: The Moonstone has one called "The Woman in
+    // White", every Artemis Fowl one called "Artemis Fowl". Except a translation's work ("Veronika decide morrer") next
+    // to one under the English name, or hardly read.
+    const own = bareTitle(wordsOf(String(d.title || '').replace(/[;,:]\s*or[,:]?\s.*$/i, '')).join(' '));
+    const apart = (g) => {
+      if (own === g.own) return false;
+      const [less, more] = readersOf(d) > readersOf(g.d) ? [g, { d, own }] : [{ d, own }, g];
+      return !((less.own === key && !englishTitle(more.d.title)) || (!englishTitle(less.d.title) && readersOf(less.d) < 100 && (more.own === key || !englishTitle(more.d.title))));
+    };
+    const same = list.find((g) => !apart(g) && ((!mine.size && readersOf(d) < 15) || (!g.names.size && readersOf(g.d) < 15) || [...mine].some((n) => g.names.has(n))));
+    if (!same) { const g = { d, own, names: mine, ids: [d.key] }; list.push(g); out.push(g); continue; }
+    same.ids.push(d.key);
+    for (const n of mine) same.names.add(n);
+    const better = (x, y) => (x.cover_i > 0) - (y.cover_i > 0) || readersOf(x) - readersOf(y);
+    if (better(d, same.d) > 0) Object.assign(same, { d, own });
+  }
+  return out.map((g) => (g.ids.length > 1 ? { ...g.d, also: g.ids.filter((k) => k !== g.d.key).map(workId).filter(Boolean) } : g.d));
+}
+// How many people read the best-read book that fits every word typed (its title or writer): how much a search found.
+export function fitOf(docs, q) {
+  const words = wordsOf(q);
+  return Math.max(0, ...docs.filter((d) => {
+    if (isAid(d)) return false;
+    const { titles, who } = matchText(d), all = ` ${titles.join(' ')} ${who} `;
+    return writtenBy(d, q) || words.every((w) => all.includes(` ${w} `));
+  }).map((d) => Number(d.readinglog_count) || 0));
 }
 
 // ---------- the cache ----------
@@ -285,6 +362,8 @@ async function searchDocs(params, lang = 'any', opts = {}) {
   return getJson(u.href, 45000, opts);
 }
 const cards = (docs) => { const { covers } = urls(); return (docs || []).map((d) => toCard(d, covers)).filter(Boolean); };
+// A shelf to browse: every book once, and none that are about another book (study guides, workbooks).
+const browse = (docs) => cards(mergeSame((docs || []).filter((d) => !isAid(d))));
 const withCovers = (list) => list.filter((c) => c.cover_url);
 
 // ---------- lists ----------
@@ -296,7 +375,7 @@ export function trending(lang = 'any') {
     const { base } = urls();
     const t = await getJson(`${base}/trending/weekly.json?limit=60`);
     const works = (t.works || []).filter((w) => lang === 'any' || (Array.isArray(w.language) && w.language.includes(lang)));
-    const list = withCovers(cards(works)).slice(0, 40);
+    const list = withCovers(browse(works)).slice(0, 40);
     if (!list.length) return list;
     const more = await searchDocs({ q: `key:(${list.map((c) => `/works/${c.id}`).join(' OR ')})`, limit: list.length }, lang).catch(() => null);
     const byId = new Map(cards(more?.docs).map((c) => [c.id, c]));
@@ -309,7 +388,7 @@ export function trending(lang = 'any') {
 export const mostRead = (lang = 'any') => cached(`most-read|${lang}`, 24 * HOUR, async () => {
   let list = [];
   for (const floor of [5000, 500]) {
-    list = withCovers(cards((await searchDocs({ q: `readinglog_count:[${floor} TO *]`, sort: 'readinglog', limit: 30 }, lang)).docs));
+    list = withCovers(browse((await searchDocs({ q: `readinglog_count:[${floor} TO *]`, sort: 'readinglog', limit: 30 }, lang)).docs));
     if (list.length >= 10) break;
   }
   return list;
@@ -323,7 +402,7 @@ export function genre(id, sort = 'popular', page = 1, lang = 'any') {
   const pg = Math.max(1, Math.min(40, Number(page) || 1));
   return cached(`genre|${g.id}|${s}|${pg}|${lang}`, 12 * HOUR, async () => {
     const d = await searchDocs({ q: `subject_key:${g.id}${s === 'rated' ? ' ratings_count:[25 TO *]' : ''}`, sort: SORTS[s], limit: PAGE, page: pg }, lang);
-    return { id: g.id, title: g.name, sort: s, page: pg, items: withCovers(cards(d.docs)), more: (d.numFound || 0) > pg * PAGE };
+    return { id: g.id, title: g.name, sort: s, page: pg, items: withCovers(browse(d.docs)), more: (d.numFound || 0) > pg * PAGE };
   });
 }
 
@@ -423,6 +502,9 @@ const UNSEARCHABLE = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in',
 // What Open Library is asked for: no brackets or wildcards (one half of a pair finds nothing), no AND/OR/NOT in
 // capitals (they're commands there). '' when there's nothing to search for.
 export function askable(q) {
+  // An ISBN with its dashes, as printed on the book: only the figures find it.
+  const isbn = String(q || '').replace(/^\s*isbn[:\s]*/i, '').replace(/[\s\u2010-\u2015-]/g, '');
+  if (/^(?:97[89]\d{10}|\d{9}[\dXx])$/.test(isbn)) return isbn;
   const s = String(q || '').replace(/[()[\]{}^~*\\]+/g, ' ').replace(/\b(?:AND|OR|NOT)\b/g, (w) => w.toLowerCase()).replace(/\s+/g, ' ').trim();
   const words = norm(s).split(' ').filter(Boolean);
   return words.length && words.some((w) => !UNSEARCHABLE.has(w)) ? s : '';
@@ -460,7 +542,10 @@ export function search(q, page = 1, lang = 'any') {
       const seen = new Set((own?.docs || []).map((x) => x.key));
       docs = [...(own?.docs || []), ...docs.filter((x) => !seen.has(x.key))];
     }
-    return { query, page: pg, items: seriesInOrder(cards(rankHits(docs, query)), query), more: (d.numFound || 0) > pg * 40 };
+    // A well-read book of exactly this name that the answer left out.
+    const missing = pg === 1 ? knownBook(query) : null;
+    if (missing && !docs.some((x) => workId(x.key) === missing)) docs = [...((await searchDocs({ q: `key:/works/${missing}`, limit: 1, ...fields }, lang).catch(() => null))?.docs || []), ...docs];
+    return { query, page: pg, fit: fitOf(docs, query), own: docs.filter((x) => (x.author_name || []).some((a) => wordsOf(a).join(' ') === wordsOf(query).join(' '))).length, items: seriesInOrder(cards(mergeSame(rankHits(docs, query))), query), more: (d.numFound || 0) > pg * 40 };
   }).catch(async (e) => {
     if (e?.status === 422) return nothing;
     // Open Library down and nothing kept for this search: Google Books' catalogue stands in (with GOOGLE_BOOKS_KEY).
@@ -479,12 +564,12 @@ const HARD_NAMES = ('frankenstein prejudice sherlock holmes dostoevsky tolstoy n
   + 'atwood morrison angelou plath woolf christie highsmith larsson backman lindgren strindberg lagerlof mankell nesbo knausgaard hosseini coelho '
   + 'alchemist mockingbird catcher wuthering gatsby karenina karamazov odyssey iliad aeneid metamorphosis persuasion sensibility silmarillion hobbit '
   + 'azkaban philosopher sorcerer deathly hallows hunger mockingjay divergent twilight neuromancer dracula leviathan slaughterhouse handmaid '
-  + 'siddhartha meditations machiavelli aurelius').split(' ');
-let spellAt = 0, spell = new Set(HARD_NAMES);
+  + 'cthulhu siddhartha meditations machiavelli aurelius').split(' ');
+let spellAt = 0, spell = null;
 function spellingWords() {
-  if (Date.now() - spellAt < 30 * MIN) return spell;
+  if (spell && Date.now() - spellAt < 30 * MIN) return spell;
   spellAt = Date.now();
-  const out = new Set(HARD_NAMES);
+  const out = new Set([...HARD_NAMES, ...knownWords()]);
   for (const [k, v] of cache) {
     if (!/^(?:home|genre|most-read|trending)\|/.test(k) || !v.data) continue;
     const walk = (x) => {
@@ -495,26 +580,12 @@ function spellingWords() {
   }
   return spell = out;
 }
-// How many letters apart: added, missing, wrong or two swapped (more than max: max + 1).
-export function lettersApart(a, b, max = 2) {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
-  let two = [], one = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) {
-      row[j] = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], two[j - 2] + 1);
-    }
-    two = one; one = row;
-  }
-  return Math.min(one[b.length], max + 1);
-}
 // "frankenstien" → "frankenstein"; null when every word is fine or nothing is close. Real words stay as they are.
 export function respell(q, words = spellingWords()) {
   let changed = false;
   const out = norm(q).split(' ').map((w) => {
     if (w.length < 5 || words.has(w) || /\d/.test(w) || englishWord(w)) return w;
-    const max = w.length >= 8 ? 2 : 1;
+    const max = w.length >= 7 ? 2 : 1;
     let best = null, d = max + 1;
     for (const x of words) { if (x[0] !== w[0]) continue; const k = lettersApart(w, x, max); if (k < d) { d = k; best = x; } }
     if (!best) return w;
@@ -525,6 +596,44 @@ export function respell(q, words = spellingWords()) {
 }
 // Hardly anyone reads anything it found.
 export const thinResults = (items) => Math.max(0, ...(items || []).slice(0, 10).map((c) => c.readers || 0)) < 150;
+
+// Search, forgiving how people type: when hardly anyone reads the books that fit what was typed (or nothing does),
+// the search it most likely means (book-titles.js, else a misspelt word put right, else rules: search-forgive.js) is
+// tried too, and wins when that finds something people do read (much more so when there is a writer of the name typed). What was typed and fits stays below it, and the page
+// offers the search as typed (exact). rules: other spellings of a search that found nothing.
+export async function searchForgiving(q, page = 1, lang = 'any', { exact = false, rules = null } = {}) {
+  // "dune (book)", "stephen king books": exactly a known title or writer once the extra word is gone.
+  const bareQ = !exact && !(Number(page) > 1) && !isListed(q) ? plainly(q) : null;
+  if (bareQ && isListed(bareQ)) {
+    const it = await search(bareQ, 1, lang).catch(() => null);
+    if (it?.fit >= 150) return { ...it, corrected: { query: bareQ, from: String(q).replace(/\s+/g, ' ').trim() } };
+  }
+  const typed = await search(q, page, lang);
+  if (exact || Number(page) > 1 || typed.via === 'google' || (typed.fit || 0) >= 150) return typed;
+  // "dune book 2": the second of the Dune books first, the rest of the search for "dune" after it.
+  const place = !knownBook(q) && seriesPlace(spelledOut(q));
+  if (place) {
+    const all = await search(place.base, 1, lang).catch(() => null), words = wordsOf(place.base).filter((w) => !UNSEARCHABLE.has(w));
+    const it = all?.items.find((c) => c.seriesPos === place.n && c.readers >= 40 && words.every((w) => ` ${wordsOf(c.series).join(' ')} `.includes(` ${w} `)));
+    if (it) return { ...all, items: [it, ...all.items.filter((c) => c !== it)], corrected: { query: place.base, from: typed.query } };
+  }
+  const none = !typed.items.length, tried = new Set([norm(q)]);
+  let failed = null;
+  const said = plainly(q) || (place?.said && !meant(q) ? place.base : null);
+  for (const make of [() => said && (meant(said) || said), () => meant(q), () => ((typed.fit || 0) < 15 || thinResults(typed.items) ? respell(q) : null), () => (none && rules ? rules(q) : null)]) {
+    const fix = make();
+    if (!fix || tried.has(norm(fix))) continue;
+    tried.add(norm(fix));
+    const again = await search(fix, 1, lang).catch((e) => { failed = e; return null; });
+    if (!again?.items.length || !((none && again.fit > 0) || ((again.fit || 0) >= ((typed.fit || 0) < 5 ? 40 : 150) && again.fit >= (typed.own >= 3 ? 100 : 10) * (typed.fit || 0)))) continue;
+    const seen = new Set(again.items.flatMap((c) => [c.id, ...(c.also || [])])), words = wordsOf(q);
+    const fits = typed.items.filter((c) => { const all = ` ${wordsOf(`${c.title} ${c.workTitle || ''} ${c.authors.join(' ')}`).join(' ')} `; return !seen.has(c.id) && words.every((w) => all.includes(` ${w} `)); });
+    return { ...again, items: [...again.items, ...fits], corrected: { query: fix, from: typed.query } };
+  }
+  // "Try again", not "Nothing found": what it means wasn't answered.
+  if (none && failed) throw failed;
+  return typed;
+}
 
 // ---------- Google Books, when Open Library is down ----------
 // Its books carry ids "gb-<volume id>": details() and the copy search (books.js) take them like a work id.
@@ -763,6 +872,8 @@ const englishWords = () => english || (english = new Set(fs.readFileSync(new URL
   .filter(Boolean).concat(['lgbt', 'lgbtq', 'ebook', 'ebooks', 'worldbuilding', 'webcomic', 'webcomics', 'romcom', 'manhwa', 'manhua',
     'nonfiction', 'bestseller', 'bestsellers', 'thoughtcrime', 'ya', 'sci', 'fi', 'scifi'])));
 // In the list, but in a subject they're Spanish, French or pinyin.
+// Little words that make a title German, Dutch, Spanish, Italian, Portuguese, Swedish, wherever they stand in it.
+const FOREIGN = /(?:^|\s)(?:der|das|und|zur|zum|een|het|los|las|une|och|della|dei|uma|que|som|heter|yang|dan|de la|de los|en el)(?=\s|$)/;
 const NOT_ENGLISH = new Set(['y', 'la', 'el', 'al', 'mil', 'fa', 'xi', 'gong', 'tong', 'le', 'les', 'et', 'du', 'des']);
 function englishWord(w) {
   const l = w.toLowerCase(), dict = englishWords();
@@ -788,11 +899,12 @@ export function englishSubject(s) {
 // English, a title must read as English: else the work's title, else the commonest English title among its editions.
 export function englishTitle(t) {
   const parts = String(t || '').split(/\s+\/\s+|\s*=\s*/).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => {
+  return parts.length > 0 && !FOREIGN.test(String(t)) && !/[^\p{Script=Latin}\P{L}]/u.test(String(t)) && parts.every((p) => {
     const words = p.replace(/'s\b/g, '').split(/[^A-Za-z0-9\u00C0-\u024F]+/).filter((x) => /\p{L}/u.test(x));
     if (!words.length) return /^[\d\s.,:-]+$/.test(p) && /\d/.test(p); // "1984"
     if (words.some((x) => /[^\x00-\x7F]/.test(x))) return false;
     const english = words.filter((x) => englishWord(x)).length; // names count, but one real English word is needed
+    if (words[0] === 'Die' && words[1] && !englishWord(words[1])) return false; // "Die Verwandlung", not "Die Trying"
     const ok = words.filter((x, i) => englishWord(x) || (i > 0 && /^[A-Z][a-z]/.test(x))).length;
     return english > 0 && ok / words.length >= 0.5 && !NOT_ENGLISH.has(words[0].toLowerCase());
   });
@@ -808,7 +920,11 @@ async function englishTitles(id, card) {
     const t = tidy(e.title);
     if (langs.includes('/languages/eng') && englishTitle(t)) count.set(t, (count.get(t) || 0) + 1);
   }
-  const best = [...count].sort((x, y) => y[1] - x[1])[0]?.[0];
+  const [best, times] = [...count].sort((x, y) => y[1] - x[1])[0] || [];
+  // A made-up word that most English editions carry is the title ("Outlander", not its first name "Cross Stitch").
+  const bare = (t) => bareTitle(wordsOf(t.replace(/\s*[:(].*$/, '')).join(' ')), mine = bare(card.title);
+  const own = (eds?.entries || []).filter((e) => (e.languages || []).some((l) => l?.key === '/languages/eng') && bare(tidy(e.title)) === mine).length;
+  if (own >= (times || 0)) return {};
   return best ? { title: best, workTitle: card.workTitle || card.title } : {};
 }
 
@@ -829,7 +945,7 @@ export function details(id, lang = 'any') {
       const wr = await writer(id).catch(() => null);
       if (wr?.name) card.authors = [wr.name, ...card.authors.slice(1)];
     }
-    const subjects = (Array.isArray(w.subjects) ? w.subjects : []).filter((s) => typeof s === 'string' && s.length < 40 && !/[:=]|^(?:nyt|new york times|fiction, general)/i.test(s))
+    const subjects = (Array.isArray(w.subjects) ? w.subjects : []).filter((s) => typeof s === 'string' && s.length < 40 && !/[:=]|^(?:nyt|new york times|fiction, general|open library|reader recommended|translations into|juvenile audience|accessible book|protected daisy|in library|large type|specimens)|staff picks?$|darstellung|books for young adults/i.test(s))
       .filter((s) => (lang !== 'any' && lang !== 'eng') || englishSubject(s))
       // "Finance, personal" is "Personal Finance" again: one of each set of words.
       .filter(function (s) { const k = s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).sort().join(' '); return !this.has(k) && this.add(k); }, new Set()).slice(0, 8);
@@ -884,7 +1000,8 @@ export const coreTitle = (s) => norm(String(s || '').split(/[:([\]]|\s[-–—]\
 // A gentle creature ; The dream of a ridiculous man". [] for one work ("Either/Or" has no spaces round its slash).
 export const piecesOf = (book) => (book?.pieces?.length ? book.pieces : titlePieces(book?.title));
 export function titlePieces(title) {
-  const parts = String(title || '').split(/\s+\/\s+|\s*;\s*/).map((t) => coreTitle(t)).filter((t) => t.length > 1);
+  // ("Frankenstein; or, The Modern Prometheus" is one book with a second name, not two)
+  const parts = String(title || '').replace(/[;,:]\s*or\b[,:]?\s.*$/i, '').split(/\s+\/\s+|\s*;\s*/).map((t) => coreTitle(t)).filter((t) => t.length > 1);
   return parts.length > 1 ? [...new Set(parts)] : [];
 }
 // "… and Other Stories": a collection around the book. Only for a card that says so itself (ebi 12-16: the White

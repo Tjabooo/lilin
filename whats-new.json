@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-23-books",
+  "date": "2026-12-23",
+  "title": "Books",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Book search finds what you meant",
+      "text": "Slips that are real words work too: sherlock homes, war and piece and jane air find the right books. So do short names like lotr and acotar, half a title, and dune book 2. The book you mean comes first, with study guides, copies and namesakes below it. If Lilin guessed wrong, tap Search for … instead."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in Books",
+      "text": "Back closes the contents, search or text settings first, and the book after that. Some books no longer show their title in another language when you read in English, and the genre pages list each book once. If a search finds nothing in your reading language, you can search in all of them."
+    }
+  ]
+},
+{
   "id": "2026-12-22-books",
   "date": "2026-12-22",
   "title": "Books and Comics",

@@ -27,6 +27,7 @@
 .bk-pad { padding: 0 var(--gutter); }
 .bk-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .bk-link { padding: 0; font: inherit; font-weight: 700; color: var(--bulb-ink); background: none; border: 0; }
+.bk-instead { display: block; min-height: 44px; margin: calc(-1 * var(--s3)) 0 var(--s2); text-align: left; overflow-wrap: anywhere; }
 .bk-danger { color: var(--bad, #ff6b5e); }
 a.chip, a.chip:hover { text-decoration: none; }
 .bk-empty { padding: var(--s7) var(--s4); text-align: center; color: var(--text-2); display: grid; justify-items: center; gap: var(--s3); }

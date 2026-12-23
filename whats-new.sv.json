@@ -1,4 +1,17 @@
 {
+  "2026-12-23-books": {
+    "title": "Böcker",
+    "items": {
+      "Book search finds what you meant": {
+        "title": "Boksökningen förstår vad du menar",
+        "text": "Felskrivningar som råkar vara riktiga ord fungerar också: sherlock homes, war and piece och jane air hittar rätt böcker. Det gör även kortnamn som lotr och acotar, en halv titel och dune book 2. Boken du menar kommer först, med studieguider, dubbletter och namnar under. Gissade Lilin fel trycker du på Sök efter … i stället."
+      },
+      "Smaller fixes in Books": {
+        "title": "Småfixar i Böcker",
+        "text": "Bakåt stänger först innehållet, sökningen eller textinställningarna, och sedan boken. Vissa böcker visar inte längre titeln på ett annat språk när du läser på engelska, och genresidorna visar varje bok en gång. Hittar en sökning inget på ditt lässpråk kan du söka på alla språk."
+      }
+    }
+  },
   "2026-12-22-books": {
     "title": "Böcker och serier",
     "items": {

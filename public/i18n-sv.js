@@ -4497,6 +4497,7 @@ export default {
   "Searching {0}…": "Söker i {0}…",
   "the book source": "bokkällan",
   "Asking {0} what people read…": "Frågar {0} vad folk läser…",
+  "Search in all languages": "Sök på alla språk",
   "Nothing found for “{0}”.": "Hittade inget för ”{0}”.",
   "Details only": "Bara detaljer",
   "{0} pages": "{0} sidor",

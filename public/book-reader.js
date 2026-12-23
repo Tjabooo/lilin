@@ -281,7 +281,7 @@ const DAY = 86400000;
 // ---------- the reader ----------
 
 // el: the overlay (books.js made it); book: { id, title, authors, format }; at: { chapter, pos, frag } to open at.
-export function createReader(el, book, at, { h, api: request, jsonPost, toast, closeTopOverlay, onClose, onPdf = null, keptFirst = false }) {
+export function createReader(el, book, at, { h, api: request, jsonPost, toast, closeTopOverlay, pushOverlay = null, onClose, onPdf = null, keptFirst = false }) {
   const api = offline().api(request, { keptFirst }); // without a connection: the saved copy, and changes wait their turn
   let bookOnly = ownPrefs(book.id); // "This book only": the settings live under this book
   let prefs = loadPrefs(book.id);
@@ -328,7 +328,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   const titleEl = h('div', { class: 'bk-r-title' }, h('b', {}, book.title || ''), h('span', {}, ''));
   const ttsBtn = h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Read aloud (L)'), title: T('Read aloud (L)'), onclick: () => (tts.on ? ttsStop() : ttsStart()) }, svg('ears'));
   const barEl = h('div', { class: 'bk-r-bar' },
-    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Close'), onclick: () => leaveReader() }, svg('back')),
     titleEl,
     h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Search in the book (/)'), title: T('Search in the book (/)'), onclick: () => togglePanel('search') }, svg('search')),
     ttsBtn,
@@ -1050,6 +1050,28 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   }
 
   // ---------- panels ----------
+  // Back closes an open panel first, then the book: the panel is a step of its own in the browser's history. Closed any
+  // other way (Done, a jump, a tap on the page), its step is taken back; that takes a moment (panelLeaving).
+  let panelStep = false, panelLeaving = false;
+  function syncPanelStep() {
+    if (!pushOverlay || closed) return;
+    if (panel && !panelStep) {
+      panelStep = true;
+      pushOverlay(() => {
+        const asked = panelLeaving;
+        panelStep = panelLeaving = false;
+        if (closed) return;
+        if (!asked) hidePanels(); else syncPanelStep(); // another panel opened in the meantime gets its own step
+      });
+    } else if (!panel && panelStep && !panelLeaving) { panelLeaving = true; closeTopOverlay(); }
+  }
+  // Closes the book, after an open panel's step is gone (Back is asynchronous).
+  function leaveReader() {
+    if (!panelStep) { closeTopOverlay(); return; }
+    panel = null;
+    window.addEventListener('popstate', () => setTimeout(closeTopOverlay, 0), { once: true });
+    renderPanel();
+  }
   function hidePanels() { if (panel) togglePanel(null); }
   function togglePanel(which) {
     const was = panel;
@@ -1138,6 +1160,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   }
   function renderPanel() {
     panelEl.hidden = !panel;
+    syncPanelStep();
     el.classList.toggle('panel-open', Boolean(panel));
     if (!panel) { panelEl.replaceChildren(); return; }
     panelEl.setAttribute('aria-label', { toc: T('Contents'), bookmarks: T('Bookmarks'), marks: T('Highlights'), search: T('Search'), type: T('Text and theme'), report: T('Report a formatting issue') }[panel] || '');
@@ -1857,7 +1880,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     const last = isLast();
     const chapterNumber = chapterMap.bySection[n];
     // The end screen: Finished marks the book (if paging there hasn't already) and closes it.
-    const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { if (isPages()) spread = spreads - 1; if (!finishedNow && !d?.progress?.done) { finishedNow = true; save(true, { finished: true }); } else save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
+    const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { if (isPages()) spread = spreads - 1; if (!finishedNow && !d?.progress?.done) { finishedNow = true; save(true, { finished: true }); } else save(true); leaveReader(); } }, svg('check'), T('Finished'));
     if (last) page.append(h('div', { class: 'bk-done', 'data-ui': '1' },
       d.cover ? h('img', { class: 'bk-done-cover', src: d.cover, alt: '', onerror: (e) => e.target.remove() }) : null,
       h('p', { class: 'bk-kick' }, T('The end')), h('p', { class: 'bk-done-title' }, d.title),
@@ -1916,8 +1939,10 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     });
     save();
     // The next chapter (and the one before) ready, so turning across a chapter's edge is instant.
-    if (n + 1 < d.chapters.length) setTimeout(() => fetchChapter(n + 1).catch(() => {}), 800);
-    if (n > 0) setTimeout(() => fetchChapter(n - 1).catch(() => {}), 2500);
+    // (still this chapter by then: turned back to the start, "the one before" was chapter -1; and not in a closed book)
+    const near = (i, ms) => { if (i >= 0 && i < d.chapters.length) setTimeout(() => { if (!closed && n === want) fetchChapter(i).catch(() => {}); }, ms); };
+    near(want + 1, 800);
+    near(want - 1, 2500);
     if (panel) renderPanel();
     return true;
   }
