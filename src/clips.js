@@ -23,6 +23,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { writeStateFile } from './state-file.js';
+import { withoutPaths } from './plain-error.js';
 
 const CLIPS_DIR = process.env.CLIPS_DIR ? path.resolve(process.env.CLIPS_DIR) : null;
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
@@ -336,7 +337,7 @@ function makeShareCopy(c) {
     } finally {
       await fs.promises.rm(tmp, { force: true });
     }
-  })().catch((e) => { failed.set(c.id, e.message); throw e; }).finally(() => jobs.delete(c.id));
+  })().catch((e) => { failed.set(c.id, withoutPaths(e.message)); throw e; }).finally(() => jobs.delete(c.id));
   job.catch(() => {}); // failures are reported through clip state
   jobs.set(c.id, job);
   return job;
@@ -903,7 +904,7 @@ export function startTrim(id, segments, options) {
   rendering.set(id, entry);
   done.finally(() => { if (rendering.get(id) === entry) rendering.delete(id); }).catch(() => {});
   done.then((r) => Object.assign(state, { state: 'done', title: r.title, progress: 1, at: Date.now() }))
-    .catch((e) => Object.assign(state, { state: 'failed', error: e.message, at: Date.now() }));
+    .catch((e) => Object.assign(state, { state: 'failed', error: withoutPaths(e.message), at: Date.now() }));
   return { job };
 }
 export function renderState(job) {
@@ -1161,7 +1162,7 @@ export async function handlePublic(req, res, url, { sendVideo, previews }) {
     if (m[3] == null) return send(200, 'application/json; charset=utf-8', JSON.stringify(await previews.index(copy)), { 'Cache-Control': 'no-store' });
     const jpg = await previews.sheet(copy, Number(m[3]));
     if (!jpg) return send(404, 'text/plain', 'Not ready yet.', { 'Cache-Control': 'no-store' });
-    return send(200, 'image/jpeg', await fs.promises.readFile(jpg), { 'Cache-Control': 'public, max-age=604800' });
+    return send(200, 'image/jpeg', await fs.promises.readFile(jpg), { 'Cache-Control': 'public, max-age=604800', 'CDN-Cache-Control': 'no-store' }); // no copy at Cloudflare: Stop sharing means gone
   }
   if (m[2] === 'video-1080.mp4') {
     if (!fs.existsSync(litePath(clip.id))) return send(404, 'text/plain', 'Not found.', { 'Cache-Control': 'no-store' });

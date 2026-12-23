@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import * as clips from './clips.js';
+import { withoutPaths } from './plain-error.js';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
 
@@ -363,7 +364,7 @@ function makeProxy(id, file, info) {
     catch { await run(FFMPEG, args(['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22']), { onProgress }); }
     await fsp.rename(tmp, out);
     proxies.delete(id);
-  })().catch((e) => { st.error = e.message; fsp.rm(tmp, { force: true }).catch(() => {}); console.warn(`[editor] preview copy of ${id} failed: ${e.message}`); });
+  })().catch((e) => { st.error = withoutPaths(e.message); fsp.rm(tmp, { force: true }).catch(() => {}); console.warn(`[editor] preview copy of ${id} failed: ${e.message}`); });
 }
 
 // ---------- uploads (Clips › Uploads) ----------
@@ -618,7 +619,7 @@ export async function startRender(id) {
   });
   queue = job.catch(() => {});
   job.then((r) => Object.assign(state, { state: 'done', progress: 1, title: r.title, clip: r.clip, at: Date.now() }))
-    .catch((e) => Object.assign(state, { state: ctl.signal.aborted && /newer|cancel|deleted/i.test(e.message) ? 'cancelled' : 'failed', error: e.message, at: Date.now() }))
+    .catch((e) => Object.assign(state, { state: ctl.signal.aborted && /newer|cancel|deleted/i.test(e.message) ? 'cancelled' : 'failed', error: withoutPaths(e.message), at: Date.now() }))
     .finally(async () => {
       if (renders.get(id) !== entry) return;
       renders.delete(id);

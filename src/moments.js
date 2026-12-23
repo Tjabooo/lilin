@@ -24,6 +24,7 @@ import { videoFilter } from './phone-stream.js';
 import { isHdr } from './travel.js';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
+import { withoutPaths } from './plain-error.js';
 import { page, baseUrl, esc, playerPage } from './clips.js';
 import { translateHtml } from './i18n.js';
 
@@ -247,7 +248,7 @@ async function cut(id) {
   } catch (e) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {});
     console.warn(`[moments] ${id}: ${e.message}`);
-    db().prepare("UPDATE moments SET state = 'failed', error = ? WHERE id = ?").run(String(e.message || 'failed').slice(0, 300), id);
+    db().prepare("UPDATE moments SET state = 'failed', error = ? WHERE id = ?").run(withoutPaths(String(e.message || 'failed')).slice(0, 300), id);
   }
 }
 
@@ -330,7 +331,7 @@ const person = (id) => { const u = userById(id); return u ? { id: u.id, name: u.
 function view(row) {
   return { id: row.id, token: row.token, url: `/c/m/${row.token}`, title: row.title, label: row.label || '', titleKey: row.title_key || null,
     start: row.start, end: row.end, length: Math.round((row.end - row.start) * 10) / 10, note: row.note || '', subtitles: Boolean(row.subs),
-    state: row.state, error: row.error || null, mode: row.mode || null, createdAt: row.created_at, expiresAt: row.expires_at,
+    state: row.state, error: withoutPaths(row.error) || null, mode: row.mode || null, createdAt: row.created_at, expiresAt: row.expires_at,
     thumb: row.state === 'ready' ? `/c/m/${row.token}/thumb.jpg` : null };
 }
 function byId(id, user) {
@@ -398,7 +399,7 @@ export async function handlePublic(req, res, url, { sendVideo }) {
     return true;
   }
   if (m[2] === 'thumb.jpg') {
-    try { return send(200, 'image/jpeg', await fs.promises.readFile(fileOf(row.id, 'jpg')), { 'Cache-Control': 'public, max-age=3600' }); }
+    try { return send(200, 'image/jpeg', await fs.promises.readFile(fileOf(row.id, 'jpg')), { 'Cache-Control': 'public, max-age=3600', 'CDN-Cache-Control': 'no-store' }); } // no copy at Cloudflare: a deleted moment is gone
     catch { return send(404, 'text/plain', 'Not found.'); }
   }
   if (m[2] === 'subs.vtt') {

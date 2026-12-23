@@ -1169,12 +1169,16 @@ async function imageResponse(path, timeout = 60000) {
   }
   return r;
 }
+// A drawing (SVG) from a source can carry scripts: harmless in the app's <img>, but opened on its own address it would run
+// as a page of Lilin's. This lets it draw and nothing else.
+const IMAGE_ONLY = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox";
+export const imageGuard = (type) => (/^image\/(?:jpeg|png|webp|gif|avif)\b/i.test(type || '') ? {} : { 'Content-Security-Policy': IMAGE_ONLY });
 function pipeImage(res, r, cache) {
   if (res.destroyed) return r.body.cancel().catch(() => {});
   const h = { 'Content-Type': r.headers.get('content-type') || 'image/jpeg', 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' };
   const len = r.headers.get('content-length');
   if (len) h['Content-Length'] = len;
-  res.writeHead(200, h);
+  res.writeHead(200, { ...h, ...imageGuard(h['Content-Type']) });
   const stream = Readable.fromWeb(r.body);
   res.once('close', () => stream.destroy());
   stream.on('error', () => res.destroy()).pipe(res);
@@ -1268,7 +1272,7 @@ export async function cover(res, mangaId) {
     res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': size });
     return fs.createReadStream(got.file).pipe(res);
   }
-  res.writeHead(200, { ...h, 'Content-Type': got.type, 'Content-Length': got.buf.length });
+  res.writeHead(200, { ...h, ...imageGuard(got.type), 'Content-Type': got.type, 'Content-Length': got.buf.length });
   res.end(got.buf);
 }
 

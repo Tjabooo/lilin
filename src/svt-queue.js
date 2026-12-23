@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import { withoutPaths } from './plain-error.js';
 import { svtVideo, svtStreams, svtSubtitles, svtHashOf as svtHash } from './svtplay.js';
 
 const MAX_RUNNING = 2;
@@ -180,7 +181,7 @@ export function createSvtQueue(deps) {
       run(job).catch(async (e) => {
         if (job.state === 'pausedDL' || !jobs.has(job.hash)) return;
         await removeParts(job);
-        fail(job, e.message || String(e));
+        fail(job, withoutPaths(e.message || String(e)));
       }).finally(() => { changed(); pump(); });
     }
   }

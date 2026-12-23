@@ -446,7 +446,7 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | `GET` | `/api/play-link?kind=&id=&variant=` | Signed `/play/` link (`variant`: `browser` or `tv`). Optional `audio` stream index + `audioSource` fingerprint prepares a selected-audio browser variant; 202 while preparing, 200 when ready. |
 | `GET` | `/play/...` | Video stream through a signed link; works without signing in |
 | `GET` | `/api/cast/devices`, `/api/cast/sessions` | TVs and what's playing |
-| `GET` | `/api/network` | Whether the request is from the home network, for troubleshooting |
+| `GET` | `/api/network` | Whether the request is from the home network, for troubleshooting (the home's own internet address only for the owner, or at home) |
 | `POST` | `/api/cast/play` | Start playback on a TV |
 | `GET` | `/api/house` | Server health and home machines (`ADMIN_EMAILS` only). Each of the server's drives carries `forecast` (disk-forecast.js: hourly readings in table `disk_usage`, a straight line through the last week): `{ state: 'learning' }`, `{ state: 'steady' }` or `{ state: 'filling', days, perDay, spanDays }`; `/api/admin/storage` has the Media drive as `disk` |
 | `POST` | `/api/house/report` | A machine's report (`X-Lilin-Token`, home network only) |

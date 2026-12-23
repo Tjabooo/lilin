@@ -24,6 +24,7 @@ import { passwordProblem, passwordPeek, brandMark } from './auth.js';
 import { translateHtml, translate, tr } from './i18n.js';
 import { unseatEmail } from './cf-seats.js';
 import { writeStateFile } from './state-file.js';
+import { parseOutsideJson } from './json-body.js';
 
 const CF_API = (process.env.CF_API_BASE || 'https://api.cloudflare.com/client/v4').replace(/\/+$/, '');
 const CF_TOKEN = process.env.CF_API_TOKEN || '';
@@ -152,7 +153,7 @@ async function readForm(req) {
   let raw = '';
   for await (const c of req) { raw += c; if (raw.length > 4000) throw httpError(413, 'Too much data.'); }
   const type = String(req.headers['content-type'] || '');
-  if (type.includes('application/json')) { try { return JSON.parse(raw); } catch { return {}; } }
+  if (type.includes('application/json')) { try { return parseOutsideJson(raw); } catch { return {}; } }
   return Object.fromEntries(new URLSearchParams(raw));
 }
 

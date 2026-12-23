@@ -87,10 +87,14 @@ export async function isHomeRequest(req) {
 }
 
 // What the server sees for this request; served at /api/network for troubleshooting.
-export async function describeRequest(req) {
+// full: with the home's own internet address in it. That address is what Cloudflare Tunnel keeps out of sight, so it's
+// only for the owner and for someone who is at home (whose own address it is); anyone else learns "not home", no more.
+export async function describeRequest(req, { full = false } = {}) {
   const home = await homeAddresses();
+  const atHome = await isHomeRequest(req);
+  if (!full && atHome !== true) return { atHome, visitor: req.headers['cf-connecting-ip'] ? clean(req.headers['cf-connecting-ip']) : null };
   return {
-    atHome: await isHomeRequest(req),
+    atHome,
     socket: clean(req.socket.remoteAddress),
     visitor: req.headers['cf-connecting-ip'] ? clean(req.headers['cf-connecting-ip']) : null,
     homeIPv4: home.v4,

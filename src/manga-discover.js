@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { alTitle, niceTitle } from './comic-titles.js';
-import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy, workingCopy } from './manga.js';
+import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy, workingCopy, imageGuard } from './manga.js';
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -458,6 +458,6 @@ export async function artImage(res, u, w) {
     res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(got.file).size });
     return fs.createReadStream(got.file).pipe(res);
   }
-  res.writeHead(200, { ...h, 'Content-Type': got.type, 'Content-Length': got.buf.length });
+  res.writeHead(200, { ...h, ...imageGuard(got.type), 'Content-Type': got.type, 'Content-Length': got.buf.length });
   res.end(got.buf);
 }

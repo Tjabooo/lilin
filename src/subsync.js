@@ -18,6 +18,7 @@ import { background } from './priority.js';
 import { decodeSubtitle, sidecarLanguage } from './subtitle-text.js';
 import { looksEnglish } from './subfix.js';
 import { writeStateFile } from './state-file.js';
+import { withoutPaths } from './plain-error.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -126,7 +127,7 @@ export function stateOf(srt) {
     parts: e?.sections?.length || 1,
     manual: e?.manual || 0,
     reference: e?.reference ?? null,
-    error: e?.error ?? null,
+    error: withoutPaths(e?.error ?? null),
     at: e?.at ?? null,
     // Taken from a video that is still downloading: extracted again as more of it arrives.
     growing: Boolean(e?.growing),

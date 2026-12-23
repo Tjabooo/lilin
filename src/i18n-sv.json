@@ -462,7 +462,7 @@
  "qBittorrent couldn’t read that .torrent file.": "qBittorrent kunde inte läsa .torrent-filen.",
  "qBittorrent couldn’t use that link.": "qBittorrent kunde inte använda länken.",
  "qBittorrent has temporarily blocked sign-ins after too many failed attempts. Restart qBittorrent to clear it.": "qBittorrent har tillfälligt blockerat inloggningar efter för många misslyckade försök. Starta om qBittorrent för att rensa det.",
- "qBittorrent isn’t reachable at {0}. Is it running with Web UI turned on?": "qBittorrent går inte att nå på {0}. Körs det med webbgränssnittet påslaget?",
+ "qBittorrent isn’t reachable. Is it running with Web UI turned on?": "qBittorrent går inte att nå. Körs det med webbgränssnittet påslaget?",
  "qBittorrent responded with {0}.": "qBittorrent svarade med {0}.",
  "qBittorrent returned an unsafe file path.": "qBittorrent returnerade en osäker sökväg.",
  "ready": "klar",
