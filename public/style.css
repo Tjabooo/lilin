@@ -1079,6 +1079,7 @@ html.has-vt .view { animation: none; }
 }
 .sheet.open { transform: none; }
 .sheet-backdrop.open { opacity: 1; }
+html.sheet-lock { overflow: hidden; } /* a sheet is open (app.js showSheet): the wheel over the dimmed page doesn't scroll it */
 .sheet-handle {
   position: absolute; top: 8px; left: 50%; z-index: 4;
   width: 40px; height: 5px; margin-left: -20px;

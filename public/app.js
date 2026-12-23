@@ -4439,16 +4439,29 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- sheets ----------
 const sheetHideTimers = new Map();
+const sheetsOpen = new Set(); // #sheet and #picker while they show (style.css html.sheet-lock)
+// Tab goes round inside an open sheet instead of walking out into the page behind it.
+function keepTabInside(sheet, e) {
+  if (e.key !== 'Tab' || e.defaultPrevented || !sheetsOpen.has(sheet)) return;
+  const list = [...sheet.querySelectorAll('a[href], button, input, select, textarea, summary, iframe, [tabindex]')]
+    .filter((el) => el.tabIndex >= 0 && !el.disabled && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length));
+  const end = list[e.shiftKey ? 0 : list.length - 1];
+  if (!end || (document.activeElement !== end && document.activeElement !== sheet)) return;
+  e.preventDefault();
+  list[e.shiftKey ? list.length - 1 : 0].focus();
+}
 function showSheet(sheet, backdrop, onClosed, { instant = false } = {}) {
   clearTimeout(sheetHideTimers.get(sheet));
   sheet.hidden = backdrop.hidden = false;
   sheet.scrollTop = 0;
+  sheetsOpen.add(sheet); document.documentElement.classList.add('sheet-lock'); // the page behind stays where it is
   const open = () => { sheet.classList.add('open'); backdrop.classList.add('open'); };
   if (instant) open(); else requestAnimationFrame(open); // instant: inside a view transition, which animates it
   sheet.querySelector('.sheet-close').focus({ preventScroll: true });
   return () => {
     sheet.classList.remove('open');
     backdrop.classList.remove('open');
+    sheetsOpen.delete(sheet); document.documentElement.classList.toggle('sheet-lock', sheetsOpen.size > 0);
     sheetHideTimers.set(sheet, setTimeout(() => { sheet.hidden = backdrop.hidden = true; }, 300));
     onClosed?.();
   };
@@ -4457,6 +4470,7 @@ function showSheet(sheet, backdrop, onClosed, { instant = false } = {}) {
 for (const [sheetSel, backdropSel] of [['#sheet', '#sheet-backdrop'], ['#picker', '#picker-backdrop']]) {
   const sheet = $(sheetSel);
   sheet.querySelector('.sheet-close').addEventListener('click', closeTopOverlay);
+  sheet.addEventListener('keydown', (e) => keepTabInside(sheet, e));
   $(backdropSel).addEventListener('click', closeTopOverlay);
   // Swipe down to close
   let startY = null;
@@ -15950,10 +15964,11 @@ function renderTabs() {
   const tabs = tabsFor(state.me, state.status);
   document.querySelectorAll('.tab').forEach((t) => { t.hidden = !tabs.includes(t.dataset.view); });
 }
+const glideToTop = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 function openTab(tab) {
   const r = ROUTES[state.route];
   if (document.body.classList.contains('searching')) { endSearch(); if (r?.tab === tab) return; } // a tab closes search
-  if (r?.tab === tab) { if (state.route !== tab) goUp(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (r?.tab === tab) { if (state.route !== tab) goUp(); else glideToTop(); return; }
   const last = tabStack[tab];
   setView(last && ROUTES[last]?.tab === tab && allowedRoute(last, state.me, state.status) ? last : tab);
 }
@@ -16002,7 +16017,7 @@ async function setView(target, { address = true } = {}) {
   const r = ROUTES[id];
   if (document.body.classList.contains('searching')) endSearch();
   if (r.view === 'library') invalidateLibraryProgress();
-  if (id === state.route) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (id === state.route) { glideToTop(); return; }
   const fromRoot = state.route === r.tab;
   if (address) rememberView(id, Boolean(r.sub) && fromRoot);
   state.route = id; state.sub = r.sub || null; state.view = r.view;
