@@ -11315,7 +11315,7 @@ function openWhatsNew(updates, { latest = null, stale = false, history = false, 
   const kinds = UPDATE_KINDS.filter(([k]) => counts[k]);
   if (!counts[whatsNewView.kind]) whatsNewView.kind = 'all';
   const list = h('div', { class: 'whats-new-list' });
-  const tabs = kinds.length > 2 && h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') });
+  const tabs = kinds.length > 2 ? h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') }) : null;
   const draw = () => {
     const kind = whatsNewView.kind;
     tabs?.replaceChildren(...kinds.map(([k, label]) => h('button', {
