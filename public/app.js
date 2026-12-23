@@ -599,15 +599,16 @@ function applyTheme(theme) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.style.colorScheme = light ? 'light' : 'dark';
   root.dataset.scheme = light ? 'light' : 'dark';
+  const favicon = themeIcon(c.accent, onAccent);
+  // Stored before phase.js swaps its colours in, which updates this copy: the first paint and the offline pages read it.
+  try { localStorage.setItem('lilin:theme', JSON.stringify({ vars, scheme: light ? 'light' : 'dark', icon: favicon })); } catch { /* blocked */ }
   // PHASE LOCK has its own version of each preset (phase.js): swapped in here at once. Left to its observer, any layout read in
   // between made every accent-coloured word fade from Lilin's red to the preset's colour on each status refresh.
   window.phThemeMap?.();
   pageThemeColor = getThemeBg() || c.bg;
   if (!current) setTheme(pageThemeColor);
-  const favicon = themeIcon(c.accent, onAccent);
   const link = document.getElementById('favicon');
   if (link && link.getAttribute('href') !== favicon) link.setAttribute('href', favicon);
-  try { localStorage.setItem('lilin:theme', JSON.stringify({ vars, scheme: light ? 'light' : 'dark', icon: favicon })); } catch { /* blocked */ }
 }
 
 // ---------- shared UI bits ----------
