@@ -1623,9 +1623,17 @@ function discoverControls() {
   // Customize home (home-layout.js): on the home of every tab but Documentaries
   const custom = disc.type !== 'docs' && !instantPage() && !disc.list && !disc.genre && h('button', { type: 'button', class: 'chip hl-chip',
     title: T('Customize home'), 'aria-label': T('Customize home'), onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'));
-  return h('div', { class: 'discover-controls' },
-    h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
-      : segmented(disc.list?.key === 'for-you' ? TYPE_LABELS.filter(([t]) => t !== 'docs') : TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom),
+  const line = h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
+      : segmented(disc.list?.key === 'for-you' ? TYPE_LABELS.filter(([t]) => t !== 'docs') : TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom);
+  // Phones: the row slides sideways, and it's drawn anew on every tab. The picked tab (Documentaries, or "Comedy ✕") is
+  // brought into view before the first paint, so it's always clear where you are.
+  new ResizeObserver((entries, watcher) => {
+    if (!line.clientWidth) return;
+    watcher.disconnect();
+    const on = line.querySelector('.genres-toggle[aria-pressed="true"]') || line.querySelector('[aria-pressed="true"]');
+    if (on) line.scrollLeft += Math.max(0, on.getBoundingClientRect().right + 40 - line.getBoundingClientRect().right);
+  }).observe(line);
+  return h('div', { class: 'discover-controls' }, line,
     disc.type !== 'docs' && !disc.genre && !instantPage() && chips);
 }
 const instantPage = () => state.route === 'discover/instant';

@@ -218,7 +218,7 @@
   color: #fff; background: rgb(var(--picture-dark) / .82); box-shadow: inset 2px 0 0 var(--ph-warn, var(--bulb));
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
-.cs-date small { font: 700 11px/1 var(--body); letter-spacing: .02em; text-transform: uppercase; color: var(--ph-warn, var(--text-2)); }
+.cs-date small { font: 700 11px/1 var(--body); letter-spacing: .02em; text-transform: uppercase; color: var(--ph-support-pic); }
 .cs-date b { font: 800 12px/1 var(--display, var(--body)); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .cs-date.is-near { color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
 .cs-date.is-near small { color: inherit; opacity: .75; }
@@ -512,6 +512,8 @@ html.ph .view { animation: none; }
 
 /* ---------- Discover: the billboard ---------- */
 .billboard { --ph-lock: var(--on-image); --ph-film: var(--ph-support-pic); --ph-you: var(--ph-accent-pic); }
+/* light presets: the picture fades into the page only below the row of names, which stays white on dark */
+:root[data-scheme="light"] .bb-art { --bb-fade: 5%; }
 .billboard .ph-ribbon { top: var(--ph-rb-top, 46%); transition: transform var(--d-2) var(--ease-out); }
 .bb-copy { align-items: flex-start; text-align: left; }
 .bb-copy.ph-has-name > .bb-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1297,7 +1299,9 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 /* filter words stay words; only the current one is outlined */
 .dc-line .chip:not(.genres-toggle):not(.instant-toggle) { --bl: transparent; --hl: transparent; }
 .dc-line .chip[aria-pressed="true"] { --bl: color-mix(in srgb, var(--text) 55%, transparent); --hl: var(--text); }
-.dc-line .instant-toggle[aria-pressed="true"] { background-color: color-mix(in srgb, var(--text) 8%, transparent); } /* the switches' current cell */
+/* these two need more weight than the shared button rule above, which sets --bl and --hl too */
+.dc-line .instant-toggle[aria-pressed="true"]:not(.player *):not(.me-btn) { --bl: color-mix(in srgb, var(--text) 55%, transparent); background-color: color-mix(in srgb, var(--text) 8%, transparent); } /* the switches' current cell */
+:root[data-scheme="light"] .btn-glass:not(.player *):not(.me-btn) { --bl: rgb(255 255 255 / .34); --hl: rgb(255 255 255 / .85); } /* over a picture: a light edge, also in light themes */
 /* icon-only: small chamfered cells (close, ⋯, like/dislike) */
 .icon-btn:not(.player *), .row-more-btn { --c: 8px; border-radius: 0; }
 .title-bar .row-more { --chip-bg: transparent; }
