@@ -12,6 +12,7 @@
 //
 // app.js passes in its helpers; this file has no globals beyond the DOM.
 import { T, locale as appLocale } from './i18n.js';
+import { scrollMode } from './motion.js';
 import { tintOf } from './people.js';
 import { readMore } from './reviews.js';
 import { createTasteMatch } from './taste-match.js'; // taste: Taste match on a friend's profile
@@ -897,7 +898,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       const r = await api(`/api/profiles/${ctx.data.person.id}/diary?offset=${offset}${type === 'all' ? '' : `&type=${type}`}`);
       ctx.diary = { entries: [...(more ? ctx.diary.entries : []), ...r.entries], more: r.more, total: r.total, type };
       paint(ctx);
-      if (!more && !ctx.diaryRefilter) requestAnimationFrame(() => ctx.page.querySelector('.pf-diary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      if (!more && !ctx.diaryRefilter) requestAnimationFrame(() => ctx.page.querySelector('.pf-diary')?.scrollIntoView({ behavior: scrollMode(), block: 'start' }));
     } catch (err) { if (ctx.failed && !ctx.diary) ctx.failed(err); else { toast(err.message); paint(ctx); } } // paint: Older answers again
   }
 
@@ -1781,7 +1782,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         } catch (err) { if (mine === n) results.replaceChildren(h('li', { class: 'set-hint' }, err.message)); }
       }, 260);
     });
-    return { node: h('div', { class: 'pf-search' }, input, results), focus: () => { input.focus(); input.scrollIntoView({ block: 'center', behavior: 'smooth' }); } };
+    return { node: h('div', { class: 'pf-search' }, input, results), focus: () => { input.focus(); input.scrollIntoView({ block: 'center', behavior: scrollMode() }); } };
   }
 
   // The data the page would show with the draft saved (the server's banner is redone for "automatic").

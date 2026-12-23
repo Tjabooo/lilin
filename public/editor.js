@@ -6,6 +6,7 @@
 // or black background) is drawn with the same maths the server crops with (fillCrop in editor.js).
 // Also here: the video uploader the Clips tab's Uploads shelf and the editor both use.
 import { T, locale } from './i18n.js';
+import { scrollMode } from './motion.js';
 
 const RATIO = { '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5, '4:3': 4 / 3, '21:9': 21 / 9 };
 const RES = [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [2160, '4K']];
@@ -1390,7 +1391,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       peekMarks.replaceChildren();
       peekEl.hidden = false;
       drawPeekTime(); peekLoad(); markPeekCard();
-      peekEl.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      peekEl.scrollIntoView?.({ block: 'nearest', behavior: scrollMode() });
     }
     function closePeek() {
       peek.touched = false;

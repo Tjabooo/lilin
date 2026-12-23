@@ -1,5 +1,6 @@
 // Lilin web client. Plain ES modules, no build step.
 import { T, lang, langTag, locale, LANGUAGES, saveLanguage, translatePage } from './i18n.js';
+import { scrollMode } from './motion.js';
 import { WatchSession, offsetCues } from './watch-sync.js';
 import { createNotesView } from './notes-view.js';
 import { createLiveView, channelName, clock as liveClock, programmeLine } from './live.js';
@@ -4982,7 +4983,7 @@ function filmActions(t, { stateOf = () => titleState(t) } = {}) {
   if (advanced) root.append(advanced);
   // Advanced options wait behind the page's ⋯ until asked for (or opened before).
   let showAdvanced = false;
-  root.revealAdvanced = () => { if (!advanced) return; showAdvanced = true; advanced.open = true; advancedOpen.set(`movie-${t.id}`, true); root._update(); advanced.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  root.revealAdvanced = () => { if (!advanced) return; showAdvanced = true; advanced.open = true; advancedOpen.set(`movie-${t.id}`, true); root._update(); advanced.scrollIntoView({ block: 'nearest', behavior: scrollMode() }); };
   // Not out to stream or buy yet: no Add (only cinema recordings exist); Save is the page's button then.
   // The card's date guesses first; the page's release info (digital/disc dates) settles it.
   const day = String(t.date || t.releaseDate || '').slice(0, 10) || null;
@@ -5142,7 +5143,7 @@ const houseHub = createHouseHub({ h, api, toast: (t) => toast(t), people: { face
   compose: async (to) => {
     notices.compose(to);
     await setView('house/rules');
-    requestAnimationFrame(() => { const p = $('#house-body .notice-panel'); p?.scrollIntoView({ block: 'center', behavior: 'smooth' }); p?.querySelector('textarea, input')?.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => { const p = $('#house-body .notice-panel'); p?.scrollIntoView({ block: 'center', behavior: scrollMode() }); p?.querySelector('textarea, input')?.focus({ preventScroll: true }); });
   },
   ago: (ms) => ago(ms), span: (ms) => fmtFor(ms) });
 const invite = createInvite({ h, api, jsonPost, toast, icon, people, me: () => state.me, admin: () => Boolean(state.status?.admin), copyWithToast, friendsUI,
@@ -12987,7 +12988,7 @@ function peopleReadout() {
   const openInvites = () => {
     state.peopleInvitesOpen = true;
     const fold = $('.people-invites');
-    if (fold) { fold.open = true; fold.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    if (fold) { fold.open = true; fold.scrollIntoView({ block: 'center', behavior: scrollMode() }); }
   };
   return h('div', { class: `hx-read people-read${here ? '' : ' is-wait'}` },
     h('div', { class: 'hx-state' },
@@ -14540,7 +14541,7 @@ function houseReadout() {
   const streams = state.houseLoad ? (state.houseLoad.streams || []).length : null;
   const toStreams = async () => {
     if (state.sub !== 'machines') await setView('house/machines');
-    requestAnimationFrame(() => $('[data-anchor="house-streams"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    requestAnimationFrame(() => $('[data-anchor="house-streams"]')?.scrollIntoView({ behavior: scrollMode(), block: 'center' }));
   };
   return h('div', { class: `hx-read${bad ? ' has-issues' : ''}` },
     h('div', { class: 'hx-state' },

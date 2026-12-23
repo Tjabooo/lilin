@@ -1,4 +1,5 @@
 import { T, locale } from './i18n.js';
+import { scrollMode } from './motion.js';
 import { parseDiscordExport } from './notes-import.js';
 import { createStills } from './note-stills.js';
 
@@ -54,7 +55,7 @@ export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQue
     }
     if (!open) return;
     el.classList.add('is-open'); el.querySelector('.note-more-hit')?.setAttribute('aria-expanded', 'true');
-    requestAnimationFrame(() => el.querySelector(':scope > .note-actions')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    requestAnimationFrame(() => el.querySelector(':scope > .note-actions')?.scrollIntoView({ block: 'nearest', behavior: scrollMode() }));
   }
   // Share links: Discord shows a preview card; opening the link still needs a Lilin sign-in.
   // Videos (and images Discord can't show) get a copy made first; the link is copied once it's ready.
