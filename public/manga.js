@@ -276,7 +276,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   function loadStats(force = false) {
     if (!force && stats && Date.now() - statsAt < 60000) return;
     statsAt = Date.now();
-    api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { if (same(stats, x)) return; stats = x; if (active && !query) render(); else stale = true; }).catch(() => {});
+    api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { if (same(stats, x)) return; stats = x; if (active && !query && !covered()) render(); else stale = true; }).catch(() => {});
   }
   // The year in comics: time, chapters, the series read most, the longest streak and the biggest day.
   let yearEl = null;
@@ -311,6 +311,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   // Same answer as last time: nothing to redraw (JSON of a few dozen KB compares in about a millisecond).
   let homeRaw = null, quiet = 0;
   function same(a, b) { try { return a != null && JSON.stringify(a) === JSON.stringify(b); } catch { return false; } }
+  // Under an open series or chapter nobody sees the front page: news for it waits until they're back (uncovered()).
+  const covered = () => Boolean(sheet || reader);
+  function uncovered() { if (stale && active && !query && !covered()) requestAnimationFrame(() => { if (stale && active && !query && !covered()) render(); }); }
   async function load(force = false) {
     loadStats(force);
     // A forced load while one is on its way (the shelf changed meanwhile): run once more after it.
@@ -329,12 +332,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       finally { loading = null; }
       if (again) { again = false; return load(true); }
       quiet = changed ? 0 : quiet + 1;
-      if (changed) { if (active && !query) render(); else stale = true; }
+      if (changed) { if (active && !query && !covered()) render(); else stale = true; }
       // Chapters and types fill in on the server over the first minute or so: look again a few times meanwhile.
       const pending = data && (data.latest.some((m) => m.recent.length < 2) || unsure(data.latest) + unsure(data.popular) > 0);
       // A source that missed the server's deadline (data.slow) is still loading there: ask again soon for its rows.
       const late = Boolean(data?.slow?.length);
-      if (active && (pending || late) && fills < 12 && (quiet < 3 || late)) { fills++; setTimeout(() => { if (active && !query) load(true); }, late ? 2000 : 8000); }
+      if (active && (pending || late) && fills < 12 && (quiet < 3 || late)) { fills++; setTimeout(() => { if (active && !query && !reader) load(true); }, late ? 2000 : 8000); }
     })();
     return loading;
   }
@@ -359,7 +362,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     e.pending = api(`/api/manga/discover?kind=${encodeURIComponent(k)}`)
       .then((d) => { e.changed = !same(e.data, d) || Boolean(e.error); if (e.changed) e.data = d; e.at = Date.now(); e.error = null; })
       .catch((err) => { if (err.status === 404 || /^not found\.?$/i.test(err.message)) discGone = true; e.changed = e.error !== err.message; e.error = err.message; })
-      .finally(() => { e.pending = null; if (!e.changed) return; if (active && !query && !list && kind === k) render(); else stale = true; });
+      .finally(() => { e.pending = null; if (!e.changed) return; if (active && !query && !list && kind === k && !covered()) render(); else stale = true; });
     return e.pending;
   }
 
@@ -1574,6 +1577,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     sheet?.io?.disconnect(); sheet?.el.remove();
     sheet = null;
     if (!reader) document.documentElement.classList.remove('mg-lock');
+    uncovered();
   }
   async function loadSheet(s) {
     if (!s.id && s.hint?.key) {
@@ -2123,7 +2127,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     try {
       const c = await caches.open(OFFLINE);
       const put = async (url) => {
-        const r = await fetch(url, { credentials: 'same-origin' });
+        const r = await fetch(url, { credentials: 'same-origin', ...(url.includes('/page/') ? { headers: { accept: 'image/webp,image/*,*/*' } } : {}) }); // the light pages, as the reader gets them
         if (!r.ok) throw Object.assign(new Error(r.statusText), { status: r.status });
         await c.put(url, r.clone());
         return r;
@@ -2347,7 +2351,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       // Continue reading shows where you just left off straight away, then the server's word once the save is in
       // (reloading before it lands would bring back the old place).
       if (last) placeOnShelf(last);
-      if (active && !query) render(); else stale = true;
+      if (active && !query && !covered()) render(); else stale = true;
       Promise.resolve(saving).catch(() => {}).finally(() => {
         if (sheet) loadSheet(sheet);
         if (active && !query) load(true);
@@ -2486,17 +2490,44 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     }
 
     // ---------- the strip: every page under the next, the next chapter joined on as you near the end ----------
+    // Pictures come in reading order: the page on screen alone first, then a few at a time, nearest first (below before
+    // above). All ten in range used to start together and share the line, so the page being looked at came in last.
+    const wanted = new Set(), coming = new Set();
+    let aloneTimer = null, alone = false;
     function loadImg(img) {
       if (img.src || !img.dataset.src) return;
+      wanted.add(img);
+      pump();
+    }
+    function pump() {
+      if (!wanted.size || !ch) return;
+      const s = segs.findIndex((x) => x.c === ch), now = pin ? pin.page : at;
+      const start = []; let n = 0;
+      segs.forEach((x, i) => { start[i] = n; n += x.imgs.length; });
+      const far = (img) => { const i = segs.findIndex((x) => String(x.c.chapter.id) === img.dataset.ch); const d = (start[i] ?? 0) + Number(img.dataset.i) - (start[s] ?? 0) - now; return d >= 0 ? d : 0.5 - d; };
+      while (wanted.size) {
+        let img = null, best = Infinity;
+        for (const x of wanted) { const f = x.isConnected ? far(x) : Infinity; if (f < best) { best = f; img = x; } }
+        if (!img) { wanted.clear(); return; }
+        if (coming.size >= (alone ? 1 : best === 0 ? 5 : 3)) return; // the page on screen doesn't wait for pages scrolled past
+        wanted.delete(img);
+        fetchImg(img, best === 0);
+      }
+    }
+    function fetchImg(img, first) {
+      coming.add(img);
+      const done = () => { coming.delete(img); alone = false; pump(); };
+      img.addEventListener('load', () => { img.style.height = img.style.minHeight = img.style.aspectRatio = ''; if (img.dataset.trim) trimSides(img); img.classList.add('loaded'); done(); }, { once: true });
+      img.addEventListener('error', () => { img.classList.add('broken'); done(); }, { once: true });
+      if (first) img.fetchPriority = 'high';
       img.src = img.dataset.src;
       img.classList.remove('slept');
-      img.addEventListener('load', () => { img.style.height = ''; if (img.dataset.trim) trimSides(img); img.classList.add('loaded'); }, { once: true });
-      img.addEventListener('error', () => img.classList.add('broken'), { once: true });
     }
     let ahead = null, where = null, ends = null, nearEnd = null;
     function segment(c) {
       const trim = c.series.kind === 'Manga';
-      const imgs = c.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), 'data-ch': String(c.chapter.id), 'data-trim': trim ? '1' : null, alt: T('Page {0}', i + 1), decoding: 'async' }));
+      const imgs = c.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), 'data-ch': String(c.chapter.id), 'data-trim': trim ? '1' : null, alt: T('Page {0}', i + 1), decoding: 'async',
+        style: c.sizes?.[i] ? `aspect-ratio:${c.sizes[i][0]} / ${c.sizes[i][1]};min-height:0` : null }));
       const end = c.next
         ? h('div', { class: 'mg-r-join', 'data-ch': String(c.chapter.id) }, h('span', {}, T('End of {0}', c.chapter.name)), h('b', {}, T('Next: {0}', c.next.name)), h('small', { class: 'mg-r-join-note' }))
         : endCard(c);
@@ -2522,7 +2553,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           if (!e.isIntersecting) continue;
           const s = segOf(e.target.dataset.ch);
           if (s && s.c !== ch) switchTo(s);
-          at = Number(e.target.dataset.i); drawFoot(); queueSave();
+          at = Number(e.target.dataset.i); drawFoot(); queueSave(); pump();
         }
       }, { root: body, rootMargin: '-45% 0px -45% 0px' });
       ends = new IntersectionObserver((es) => {
@@ -2534,6 +2565,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       const first = segment(ch);
       segs = [first];
       strip.append(first.el);
+      wanted.clear(); coming.clear();
+      alone = true;
+      clearTimeout(aloneTimer);
+      aloneTimer = setTimeout(() => { alone = false; pump(); }, 6000); // stuck (the server has the next ones on their way by itself)
+      loadImg(first.imgs[pin ? pin.page : 0]);
       if (pin) {
         const imgs = first.imgs;
         for (let i = Math.max(0, pin.page - 1); i <= Math.min(imgs.length - 1, pin.page + 2); i++) loadImg(imgs[i]);
@@ -2672,7 +2708,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       if (at >= ch.pages.length) { stage.classList.remove('tall'); stage.replaceChildren(endCard(ch)); drawFoot(); queueSave(true); return; }
       shown = pagesFrom(at);
       const imgs = shown.map((i) => {
-        const img = h('img', { class: 'mg-r-page', src: ch.pages[i], alt: T('Page {0}', i + 1), decoding: 'async', draggable: 'false' });
+        const img = h('img', { class: 'mg-r-page', fetchpriority: 'high', src: ch.pages[i], alt: T('Page {0}', i + 1), decoding: 'async', draggable: 'false' });
         img.addEventListener('error', () => img.classList.add('broken'), { once: true });
         return img;
       });
@@ -2698,11 +2734,19 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       panels = null;
       stage.replaceChildren(holder);
       const last = shown.at(-1);
-      for (let i = last + 1; i <= last + 4 && i < ch.pages.length; i++) {
-        const pre = new Image(); pre.decoding = 'async'; pre.src = ch.pages[i];
-        const k = i;
-        pre.onload = () => dims.set(k, { w: pre.naturalWidth, h: pre.naturalHeight });
-      }
+      // The next four once this one is in (or stuck): started together they shared the line and the page on screen came last.
+      let began = false;
+      const next = () => {
+        if (began || !stage.contains(holder)) return;
+        began = true;
+        for (let i = last + 1; i <= last + 4 && i < ch.pages.length; i++) {
+          const pre = new Image(); pre.decoding = 'async'; pre.src = ch.pages[i];
+          const k = i;
+          pre.onload = () => dims.set(k, { w: pre.naturalWidth, h: pre.naturalHeight });
+        }
+      };
+      Promise.all(imgs.map((x) => (x.complete ? null : new Promise((ok) => { x.addEventListener('load', ok, { once: true }); x.addEventListener('error', ok, { once: true }); })))).then(next);
+      setTimeout(next, 4000);
       drawFoot(); queueSave(last === ch.pages.length - 1);
     }
     function turn(d) {

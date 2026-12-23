@@ -7284,7 +7284,7 @@ async function handleApi(req, res, url) {
       }
       if ((m = p.match(/^\/api\/manga\/series\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, { ...await manga.series(user, Number(m[1])), readers: manga.readersOf(user.id, Number(m[1]), personName, avatarOf, socialSight(user)) });
       if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
-      if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]));
+      if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]), { webp: /image\/webp/.test(req.headers.accept || '') });
       if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]));
       // A run of chapters as one EPUB for an e-reader (manga-epub.js), made while it downloads.
       if (p === '/api/manga/epub' && req.method === 'GET') return await mangaEpubDownload(req, res, user, Number(sp.get('from')), Number(sp.get('to')), sp.get('check') === '1');

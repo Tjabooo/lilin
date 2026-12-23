@@ -17,6 +17,7 @@ import { database, userById, restrictedIds, isRestricted } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
 import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies, newerIn, mergeBorrowed } from './manga-standin.js';
+import { initPages, lightPage } from './manga-pages.js';
 import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex, kitsuBlurb } from './manga-blurb.js';
 
 const MIN = 60000;
@@ -410,6 +411,7 @@ const db = () => {
         title TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
       CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);
       CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS manga_page_size (chapter_id INTEGER PRIMARY KEY, sizes TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS manga_shelf_hide (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
       CREATE TABLE IF NOT EXISTS manga_borrowed (id INTEGER PRIMARY KEY, manga_id INTEGER NOT NULL, number REAL NOT NULL, name TEXT NOT NULL, date INTEGER,
         copy_id INTEGER NOT NULL, chapter_id INTEGER NOT NULL, source TEXT NOT NULL, native_id INTEGER, at INTEGER NOT NULL, UNIQUE (manga_id, number));`);
@@ -1080,9 +1082,8 @@ export async function chapter(user, id) {
   id = settledId(id);
   const c = await chapterRow(id);
   if (!c) throw fail(404, 'That chapter isn’t here any more.');
-  const urls = await pageUrls(id);
+  const [urls, list] = await Promise.all([pageUrls(id), chaptersOf(c.mangaId)]);
   const from = pagesOf.get(id)?.from || null;
-  const list = await chaptersOf(c.mangaId);
   const i = list.findIndex((x) => x.id === id);
   const side = (x) => (x ? { id: x.id, name: x.name } : null);
   const src = sourceName(c.manga.source?.displayName);
@@ -1090,11 +1091,14 @@ export async function chapter(user, id) {
   if (chapterInfo.size > 2000) chapterInfo.delete(chapterInfo.keys().next().value);
   downloadAhead(c.mangaId, user.id, list).catch(() => {});
   const read = readsOf(user.id, c.mangaId)[id] || null;
+  const start = read && (!read.done || read.page < urls.length - 1) ? Math.min(read.page, urls.length - 1) : 0;
+  getReady(from?.id || id, start);
   return {
     chapter: { id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, index: i + 1, of: list.length },
     series: { id: c.mangaId, title: c.manga.title, kind: kindOf(c.manga.genre, src), source: src },
     // From another copy: that copy's own page addresses, so a browser never mixes two copies' pages in its cache.
     pages: urls.map((_, n) => `/api/manga/page/${from?.id || id}/${n}`),
+    sizes: sizesOf(from?.id || id), // [width, height] per page, for the pages someone has opened before
     standIn: from && (!c.borrowed || isDown(c.manga.sourceId)) ? from.source : null,
     prev: side(list[i - 1]), next: side(list[i + 1]),
     read,
@@ -1196,8 +1200,44 @@ async function chapterImage(chapterId, n, timeout) {
   if (n >= fresh.length) throw fail(404, 'No such page.');
   return imageResponse(fresh[n], timeout);
 }
-export async function page(res, chapterId, n) {
-  return pipeImage(res, await chapterImage(chapterId, n), 'private, max-age=2592000, immutable');
+export async function page(res, chapterId, n, { webp = false } = {}) {
+  const cache = 'private, max-age=2592000, immutable';
+  if (!webp || !Number.isSafeInteger(n) || n < 0) return pipeImage(res, await chapterImage(chapterId, n), cache);
+  const got = await lightPage(chapterId, n, () => chapterImage(chapterId, n), (size) => rememberSize(chapterId, n, size));
+  if (res.destroyed) return null;
+  const h = { 'Content-Type': got.type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' };
+  if (!got.file) { res.writeHead(200, { ...h, 'Content-Length': got.buf.length }); return res.end(got.buf); }
+  const buf = await fs.promises.readFile(got.file);
+  res.writeHead(200, { ...h, 'Content-Length': buf.length });
+  return res.end(buf);
+}
+// The pages a reader sees first are fetched (and made lighter) as the chapter opens, before the browser asks for them.
+function getReady(chapterId, start) {
+  for (const n of [start, start + 1, start + 2]) {
+    if (n < (pagesOf.get(chapterId)?.urls.length || 0)) lightPage(chapterId, n, () => chapterImage(chapterId, n), (size) => rememberSize(chapterId, n, size)).catch(() => {});
+  }
+}
+// Each page's width and height, noted as it passes: the reader keeps the right room for pages still on their way, so
+// coming back to a chapter doesn't push the page around as the ones above it land.
+const pageSizes = new Map(), sizeSaves = new Map();
+function sizesOf(chapterId) {
+  let s = pageSizes.get(chapterId);
+  if (!s) {
+    try { s = JSON.parse(db().prepare('SELECT sizes FROM manga_page_size WHERE chapter_id = ?').get(chapterId)?.sizes || '[]'); } catch { s = []; }
+    pageSizes.set(chapterId, s);
+    if (pageSizes.size > 500) pageSizes.delete(pageSizes.keys().next().value);
+  }
+  return s;
+}
+function rememberSize(chapterId, n, size) {
+  const s = sizesOf(chapterId);
+  if (n > 5000 || (s[n]?.[0] === size[0] && s[n]?.[1] === size[1])) return;
+  s[n] = size;
+  if (sizeSaves.has(chapterId)) return;
+  sizeSaves.set(chapterId, setTimeout(() => {
+    sizeSaves.delete(chapterId);
+    try { db().prepare('INSERT INTO manga_page_size (chapter_id, sizes) VALUES (?, ?) ON CONFLICT (chapter_id) DO UPDATE SET sizes = excluded.sizes').run(chapterId, JSON.stringify(s)); } catch { /* next time */ }
+  }, 2000).unref());
 }
 
 // For the EPUB download (manga-epub.js): a run of chapters of one series, oldest first, and their page images.
@@ -1231,7 +1271,7 @@ let coverDir = null;
 const COVER_DAYS = 7;
 const coverJobs = new Map();
 export const cacheDirOf = () => coverDir && path.dirname(coverDir);
-export function initManga({ cacheDir } = {}) { if (cacheDir) coverDir = path.join(cacheDir, 'manga-covers'); }
+export function initManga({ cacheDir } = {}) { if (cacheDir) coverDir = path.join(cacheDir, 'manga-covers'); initPages(cacheDir); }
 export function shrink(buf, width = 360) {
   return new Promise((resolve) => {
     const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${width},iw)':-2:flags=lanczos`, '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
