@@ -260,9 +260,30 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   }
   let reader = null;        // the open reader
 
-  const cover = (m, cls = 'mg-cover') => h('span', { class: cls },
+  // The first time the page draws, the covers on screen go first; the rest of the page's (thirty and more, a megabyte or
+  // two) start once those are in. Together they'd share the line and everything came in at once, late.
+  let staged = true;
+  const art = (src) => (staged ? { 'data-src': src } : { src });
+  function firstCovers() {
+    const all = [...root.querySelectorAll('img[data-src]')];
+    if (!all.length) return;
+    const more = Boolean(disc.get(kind)?.pending); // the page itself is still coming: its covers take their turn when it draws
+    staged = more;
+    const show = (img) => { if (img.dataset.src) { img.src = img.dataset.src; delete img.dataset.src; } };
+    let timer = null;
+    const rest = () => { clearTimeout(timer); all.forEach((img) => { if (img.isConnected) show(img); }); };
+    if (!('IntersectionObserver' in window)) { rest(); return; }
+    timer = setTimeout(rest, more ? 6000 : 3000);
+    const io = new IntersectionObserver((es) => {
+      io.disconnect();
+      const near = es.filter((e) => e.isIntersecting).map((e) => e.target);
+      Promise.all(near.map((img) => new Promise((ok) => { img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); show(img); }))).then(() => { if (!more) rest(); });
+    });
+    all.forEach((img) => io.observe(img));
+  }
+  const cover = (m, cls = 'mg-cover', now = false) => h('span', { class: cls },
     m.title ? h('span', { class: 'mg-cover-empty', 'aria-hidden': 'true' }, m.title) : null,
-    m.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null,
+    m.cover ? h('img', { ...(now ? { src: m.cover } : art(m.cover)), alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null,
     m.kind && h('b', { class: `mg-kind mg-kind-${m.kind.toLowerCase()}` }, m.kind));
 
   // ---------- the Read tab ----------
@@ -379,6 +400,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, T('The server owner adds manga sources in Suwayomi (see docs/manga.md).'))));
     else kids.push(...homeBody());
     root.replaceChildren(h('div', { class: 'mg' }, kids));
+    if (staged) firstCovers();
     // Row numbers (Phase draws them before each heading): written here, because each row skips layout off screen
     // (content-visibility), which also walls off CSS counters, so every row said 01 (ebi 12-16).
     root.querySelectorAll('.mg :is(.bk-block-title, .bk-h3, .os-h2, .mg-h3, .mg-list-title)').forEach((el, i) => { el.dataset.n = String(i + 1).padStart(2, '0'); });
@@ -532,7 +554,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   const badge = (k) => (k ? h('b', { class: `os-badge os-badge-${k.toLowerCase()}` }, k) : null);
   const osCover = (m, cls = '') => h('span', { class: `os-cover ${cls}`.trim() },
     h('span', { class: 'os-cover-empty', 'aria-hidden': 'true' }, m.title),
-    m.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null);
+    m.cover ? h('img', { ...art(m.cover), alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null);
   const ago = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? T('just now') : m < 60 ? T('{0} min ago', m) : T('{0} h ago', Math.round(m / 60)); };
   const chNo = (c) => (c.number != null ? `${T('Ch')} ${c.number}` : shortName(c.name));
   const shortWhen = (ms) => {
@@ -724,7 +746,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Previous'), onclick: () => go(osHeroAt - 1) }, svg('prev')),
         h('span', { class: 'os-dock-no' }, no, h('span', {}, ` / ${items.length}`)),
         h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Next'), onclick: () => go(osHeroAt + 1) }, svg('next'))));
-    setTimeout(() => { if (root.isConnected) items.forEach((_, i) => fetchSlide(i)); }, 3000);
+    setTimeout(() => { if (root.isConnected) items.forEach((_, i) => fetchSlide(i)); }, 5000);
     function sync(restart = false) {
       fetchSlide(osHeroAt);
       slides.forEach((s, i) => { s.setAttribute('aria-hidden', String(i !== osHeroAt)); s.querySelectorAll('button').forEach((b) => { if (i === osHeroAt) b.removeAttribute('tabindex'); else b.tabIndex = -1; }); });
@@ -1658,7 +1680,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       m.cover ? h('img', { class: 'mg-s-bg', src: m.cover, alt: '', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null,
       close,
       h('div', { class: 'mg-s-hero' },
-        cover(m, 'mg-cover mg-cover-lg'),
+        cover(m, 'mg-cover mg-cover-lg', true),
         h('div', { class: 'mg-s-info' },
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
           titleEl(s, chartName(s, d) || m.title),
