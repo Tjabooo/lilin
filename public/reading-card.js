@@ -3,7 +3,7 @@
 import { T, locale } from './i18n.js';
 import { duration } from './book-reader.js';
 
-const mins = (secs) => Math.round((secs || 0) / 60);
+const mins = (secs) => Math.floor((secs || 0) / 60); // whole minutes: 50 s read "1 min" beside "Start a reading streak today"
 
 const SVG = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs = {}, ...kids) => {

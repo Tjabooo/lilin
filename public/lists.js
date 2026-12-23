@@ -261,7 +261,7 @@ export function createLists({ h, api, jsonPost, toast, icon, people, me, openTit
   function listButton(key, title) {
     const m = me();
     if (!key || !m?.email || m.restricted || m.email === 'home') return null;
-    const btn = h('button', { type: 'button', class: 'rate-review rate-list', 'aria-label': T('Add to a list'), title: T('Add to a list') }, icon('list'), h('span', {}, T('List')));
+    const btn = h('button', { type: 'button', class: 'rate-review rate-list', 'aria-label': T('Add to a list'), title: T('Add to a list') }, icon('list'), h('span', {}, T('Add to list')));
     btn.onclick = () => addTo(key, title, btn);
     return btn;
   }

@@ -33,6 +33,7 @@ import { rateHooks } from './social.js'; // reviews: the Review button beside th
 import { createDocumentaries } from './documentaries.js';
 import { createAnimeHome, animeSections, ANIME_TOP, ANIME_UPCOMING } from './anime-home.js'; // Discover → Anime: AniList-style sections + Genres
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
+import { createEmptyPage } from './empty.js'; // the empty page a new account meets: what it's for, one next step
 import { createHeld } from './held.js'; // room for rows that arrive late
 import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
 import { createHistoryCleanup } from './history-cleanup.js'; // owners: You → Clean up history
@@ -190,6 +191,7 @@ const ICONS = {
   magic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M10 3.5c.5 3.6 2.4 5.5 6 6-3.6.5-5.5 2.4-6 6-.5-3.6-2.4-5.5-6-6 3.6-.5 5.5-2.4 6-6zM18 14c.25 1.8 1.2 2.75 3 3-1.8.25-2.75 1.2-3 3-.25-1.8-1.2-2.75-3-3 1.8-.25 2.75-1.2 3-3z"/></svg>',
 };
 const icon = (name) => { const s = h('span'); s.innerHTML = ICONS[name]; return s.firstChild; };
+const emptyPage = createEmptyPage({ h, icon });
 
 // A random ID for this browser, so each phone sees its own TV remotes.
 const CLIENT_ID = (() => {
@@ -1326,8 +1328,13 @@ function travelRows(items, redraw) {
 // and the same list as a page everyone finds in You (Offline downloads; members don't see House).
 function travelListBody(draw) {
   const items = travelOrder(travelView.items), saved = keep.savedList(items), books = state.route === 'you/offline' ? booksUI.savedList() : null;
+  if (!items.length && !saved && !books && travelView.loaded) {
+    return [emptyPage({ icon: 'download', title: T('Nothing saved yet'),
+      text: T('What you save for a flight or a bad connection waits here. Open a film or episode, press ⋯ and choose To phone.'),
+      ...(state.view === 'you' ? { label: T('Find something to save'), run: () => setView('discover') } : {}) })];
+  }
   return [
-    items.length || !(saved || books) ? h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Nothing yet. Open a film or episode and choose Download to phone.')) : null,
+    items.length || !(saved || books) ? h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Loading…')) : null,
     items.length ? keep.listHint(items) : null,
     items.length ? h('ul', { class: 'rows travel-list' }, travelRows(items, draw)) : null,
     saved || null,
@@ -1590,6 +1597,24 @@ function restoreDiscoverHome() {
   discRestore = stop;
   requestAnimationFrame(step);
 }
+// A list, genre, mood or documentary category opened from Discover gets a history entry of its own ({ disc: true }),
+// so the phone's Back returns to Discover instead of leaving Lilin. Called on every draw: marks a page that isn't
+// marked yet, and drops the mark once Discover's home is back (‹ Discover steps back in history like Back does).
+let discGoingBack = false;
+function syncDiscoverHistory() {
+  if (state.view !== 'discover' || overlayStack.length || discGoingBack || document.body.classList.contains('searching')) return;
+  const marked = Boolean(history.state?.disc);
+  if (!discoverAtHome()) { if (!marked && !instantPage()) history.pushState({ page: null, disc: true }, ''); return; }
+  if (!marked) return;
+  if (discSpot?.type === disc.type) { discGoingBack = true; history.back(); setTimeout(() => { discGoingBack = false; }, 1500); }
+  else history.replaceState({ page: null }, ''); // a reload, the logo or another tab of Discover: stay at the top
+}
+// Back from a marked page: Discover's home, where you were.
+function closeDiscoverPage() {
+  disc.list = null; disc.genre = null;
+  documentaries.reset(); vibesUi.reset();
+  renderDiscover();
+}
 
 function pickDiscover(changes) {
   if (changes.genre) leaveDiscoverHome();
@@ -1620,7 +1645,8 @@ function discoverControls() {
     } }, h('span', {}, T('Genres')), h('i', { class: 'chev', 'aria-hidden': 'true' }));
   // Instant: only what's on the server (it plays at once); its own address, #discover/instant.
   const instant = disc.type !== 'docs' && h('button', { type: 'button', class: 'chip instant-toggle', 'aria-pressed': String(instantPage()),
-    onclick: () => setView(instantPage() ? 'discover' : 'discover/instant') }, icon('bolt'), h('span', {}, T('Instant')));
+    'aria-label': instantPage() ? T('{0}: show everything', T('Instant')) : null, title: instantPage() ? null : T('Only what plays instantly'),
+    onclick: () => setView(instantPage() ? 'discover' : 'discover/instant') }, icon('bolt'), h('span', {}, T('Instant')), instantPage() && icon('close')); // ✕ like a picked genre
   // Customize home (home-layout.js): on the home of every tab but Documentaries
   const custom = disc.type !== 'docs' && !instantPage() && !disc.list && !disc.genre && h('button', { type: 'button', class: 'chip hl-chip',
     title: T('Customize home'), 'aria-label': T('Customize home'), onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'));
@@ -1828,7 +1854,7 @@ function openQuickDownload(t, opener) {
       Array.isArray(eps) && list.length ? h('ul', { class: 'qd-eps', 'aria-label': T('Episodes') }, list.map((e) => {
         const got = here(season, e.number), out = aired(e);
         return h('li', {}, h('button', { type: 'button', class: `qd-ep${got ? ' is-here' : ''}`, disabled: got || !out, 'aria-pressed': String(picked.has(e.number)),
-          title: [T('Episode {0}', e.number), e.name, got ? T('On the server') : !out ? (e.airDate ? T('Airs {0}', e.airDate) : T('Not out yet')) : null].filter(Boolean).join(' · '),
+          title: [T('Episode {0}', e.number), e.name, got ? T('Plays instantly') : !out ? (e.airDate ? T('Airs {0}', e.airDate) : T('Not out yet')) : null].filter(Boolean).join(' · '),
           onclick: () => { if (!picked.delete(e.number)) picked.add(e.number); draw(); } }, got ? icon('check') : String(e.number)));
       })) : null,
       status && h('p', { class: 'muted', role: 'status' }, status),
@@ -2102,7 +2128,8 @@ function instantView(content) {
   const page = () => { grid.append(...list.slice(shown, shown + 60).map((x) => card(x.t))); shown += 60; more.hidden = shown >= list.length; };
   more.addEventListener('click', page);
   const head = h('div', { class: 'instant-head' },
-    h('p', { class: 'muted' }, list.length === 1 ? T('1 title plays right away') : T('{0} titles play right away', list.length)),
+    h('p', { class: 'muted' }, [list.length === 1 ? T('1 title plays right away.') : T('{0} titles play right away.', list.length),
+      canGet() && T('Everything else on Lilin starts in about a minute.')].filter(Boolean).join(' ')),
     list.length > 1 && segmented(INSTANT_SORTS, disc.instantSort || 'newest', (v) => { disc.instantSort = v; renderDiscover(); }, T('Sort by')));
   if (!list.length) {
     content.replaceChildren(emptyState(T('Nothing here plays instantly yet'), T('Press Play on anything in Discover. It’s ready in about a minute, and after that it plays at once for everyone.')));
@@ -2345,6 +2372,7 @@ async function renderDiscover() {
       T('Add a free TMDB token as TMDB_TOKEN in the .env file, then restart the server.')));
     return;
   }
+  syncDiscoverHistory();
 
   searchCtrl?.abort();
   searchCtrl = new AbortController();
@@ -2394,7 +2422,7 @@ async function renderDiscover() {
     const g = disc.genre;
     content.before(h('div', { class: 'discover-head' },
       h('button', { class: 'back-link', onclick: () => { disc.genre = null; renderDiscover(); } }, T('Discover')),
-      h('h3', {}, g.name),
+      h('h3', {}, g.title || g.name),
       segmented(SORT_LABELS, disc.sort, (sort) => { disc.sort = sort; renderDiscover(); }, T('Sort by'))));
     return pagedGrid(content, (page) => `/api/discover/genre?type=${disc.type}&movie=${g.movie || ''}&tv=${g.tv || ''}&sort=${disc.sort}&page=${page}`, signal);
   }
@@ -3480,7 +3508,8 @@ function titleStateLine(c) {
     parts = tv ? [instant, !c.up && !model.primary && T('You’re all caught up.')]
       : [instant, tools && !(f?.versions?.length > 1) && f?.format?.toUpperCase(), tools && !(f?.versions?.length > 1) && f && fmtBytes(f.size)];
   } else if (model.state === 'onServer') {
-    parts = tv ? [instant, T('{0} here', plural(c.facts.onServer, 'episode'))] : [instant];
+    if (tv) instant.lastChild.textContent = c.facts.onServer === 1 ? T('1 episode plays instantly') : T('{0} episodes play instantly', c.facts.onServer);
+    parts = [instant];
   } else if (model.state === 'onItsWay') parts = [T('Getting it ready')];
   else if (model.state === 'notOnLilin' && t.id != null && model.primary === 'play') parts = [tv ? T('Episodes start in about a minute') : T('Starts in about a minute')];
   else if (model.state === 'notOnLilin' && state.status.library && t.id != null) parts = [T('Not on Lilin yet')];
@@ -4369,7 +4398,7 @@ async function applyLive() {
   if (has('invites')) { invite.forget(); invite.refresh('lilin'); if (state.view === 'you' && location.hash.includes('invite')) renderSettingsWhenStill(); } // asking to invite someone
   // friends, Moments and answers to your ideas: You's For you and its tab dot (+ the friend request popup elsewhere)
   if (has('moments')) { momentsUI.invalidate(); jobs.push(momentsUI.load().then(() => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); })); }
-  if (has('friends') || has('people')) { friendsUI.invalidate(); jobs.push(friendsUI.load().then(() => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); else maybeAskFriends(); })); }
+  if (has('friends') || has('people')) { friendsUI.invalidate(); jobs.push(friendsUI.load().then(() => { updateYouDot(); friendsFeed.friendsChanged(friendsUI.friendList().length); if (settingsOpen()) renderSettingsWhenStill(); else maybeAskFriends(); })); }
   if (has('exitwhy')) { exitsView.loaded = false; if (settingsOpen() && !editingSettings()) exitsNeeded(); } // exitwhy: a new answer for Early exits
   if (has('ideas')) { ideasView.loaded = false; if (settingsOpen() || !state.me?.isOwner) jobs.push(loadIdeas().then(() => { updateYouDot(); if (settingsOpen() && !editingSettings()) renderSettingsWhenStill(); })); }
   if (has('social') || has('avatars')) social.refreshRates();
@@ -5129,9 +5158,9 @@ const notices = createNotices({ h, api, jsonPost, toast: (t) => toast(t), ago: (
 const people = createPeople({ h, api, toast, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener) }); // faces and profile pictures (people.js); a face with an id opens its profile
 const social = createSocial({ h, api, jsonPost, toast, icon, people }); // likes, Popular, watch parties, Wrapped (social.js)
 // friends: You → Friends (friends.js); requests are also For you cards and light the You tab's dot
-const friendsUI = createFriends({ h, api, jsonPost, toast, icon, people, notice, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener), invite: friendsInvite,
+const friendsUI = createFriends({ h, emptyPage, api, jsonPost, toast, icon, people, notice, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener), invite: friendsInvite,
   addFriend: (opener) => invite.open({ kind: 'friend' }, opener),
-  rerender: () => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); invite.refresh('friend'); } });
+  rerender: () => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); invite.refresh('friend'); friendsFeed.friendsChanged(friendsUI.friendList().length); } });
 // One Invite sheet (invite.js): Lilin and Friend open in the picker; Room, Pick and Moment draw where they're used.
 // House hub extras (house-hub.js): On now, Since you looked, quick actions, tools in the owner's own order.
 const houseHub = createHouseHub({ h, api, toast: (t) => toast(t), people: { face: (...a) => people.face(...a) }, icon: (n) => icon(n), me: () => state.me,
@@ -5244,12 +5273,12 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
   openTitle: (t) => openDetails(t, null), openProfile: (p) => profiles.open(p, null),
   washColour: (url) => washColour(url), logoIsDark: (url) => logoIsDark(url), logoIsLight: (url) => logoIsLight(url),
   medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
-const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, notice, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
+const profiles = createProfiles({ h, emptyPage, findTitle: () => setView('discover'), actionToast: (...a) => actionToast(...a), api, jsonPost, toast, icon, people, notice, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
   openTitle: openTitleFromProfile,
   openComic: (id) => mangaUI.openSeries(id), // Liked: a comic opens its series sheet over the profile
   overlay: { push: pushOverlay, close: closeTopOverlay },
   picker: profilePicker,
-  friendsChanged: () => { friendsUI.invalidate(); if (settingsOpen()) renderSettingsWhenStill(); },
+  friendsChanged: () => { friendsUI.invalidate(); if (settingsOpen()) renderSettingsWhenStill(); else if (state.view === 'friends') friendsUI.load().then(() => friendsFeed.friendsChanged(friendsUI.friendList().length)); },
   // your name and picture live on your profile (Settings no longer edits them)
   changePicture: ({ opener, over, done }) => editPicture({ person: state.me, opener, over, done }),
   removePicture: () => removePicture({ person: state.me }),
@@ -5307,7 +5336,7 @@ const vibesUi = createVibes({ h, leaveHome: () => leaveDiscoverHome(), cachedApi
     const genre = genreForMood(m, disc.genres || []);
     if (!genre) return;
     leaveDiscoverHome();
-    Object.assign(disc, { genre, sort: m.sort || 'popular', list: null });
+    Object.assign(disc, { genre: { ...genre, title: m.name }, sort: m.sort || 'popular', list: null }); // headed by the mood's own name
     window.scrollTo({ top: 0 });
     renderDiscover();
   },
@@ -6932,7 +6961,8 @@ async function loadParties() {
     },
   });
   el.replaceChildren(h('h3', { class: 'live-sub', id: 'together-head' }, T('Watch with someone')),
-    h('ul', { class: 'party-list' }, ...rooms, h('li', {}, pickTile(picks[0])), ...cards.items));
+    h('ul', { class: 'party-list' }, ...rooms, h('li', {}, pickTile(picks[0])), ...cards.items),
+    !rooms.length && !cards.items.length ? h('p', { class: 'set-hint together-how' }, T('Watch the same thing at the same time from different places: start a film or episode and press Watch together (the two people) in the player. Open rooms and planned watch parties show up here.')) : '');
   clearInterval(together.timer);
   if (parties.length) together.timer = setInterval(() => { if (el.isConnected && !el.closest('[hidden]')) cards.tick(); }, 1000);
 }
@@ -9081,19 +9111,19 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
   enterRoom: async (room) => { await openPlayer({ ...room.media, key: room.media.id, done: true }, { watchRoom: room }); setWatchPanel(true); } });
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
-const mangaUI = createManga({ h, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const mangaUI = createManga({ h, emptyPage, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
-const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const booksUI = createBooks({ h, emptyPage, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 booksUI.onSaved(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
-const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, notice, root: $('#friends-body'),
+const friendsFeed = createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, notice, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
   openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))),
-  openComic: (id) => mangaUI.openSeries(id), findFriends: () => setView('you/friends'),
+  openComic: (id) => mangaUI.openSeries(id), findFriends: (opener) => (opener ? invite.open({ kind: 'friend' }, opener) : setView('you/friends')), waiting: () => friendsUI.waiting(),
   joinRoom: (token) => offerWatchRoom(token),
   isSaved: (card) => Boolean(watchItem(card.type, card.id)?.saved),
   savePick: async (card, saved) => toast(listToast(await setWatch(card, { saved }), card)) });
@@ -9112,7 +9142,7 @@ medialogBtn.addEventListener('click', (e) => {
   const session = current;
   medialogUI.openEditor(target, { title: watchAbout(current).title, onClose: () => { if (resume && current === session && !playerEl.hidden) video.play().catch(() => {}); } });
 });
-const momentsUI = createMoments({ h, api, jsonPost, toast, icon, people, notice, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
+const momentsUI = createMoments({ h, emptyPage, findTitle: () => setView('discover'), api, jsonPost, toast, icon, people, notice, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
   current: () => current, subCues: () => (subTrack?.cues ? [...subTrack.cues] : []), inRoom: () => Boolean(party),
   describe: (f) => {
     const show = f.show != null ? state.libraryShows.find((s) => s.id === f.show) : null;
@@ -11543,6 +11573,7 @@ function skinArt(key) {
   box.innerHTML = `<svg viewBox="0 0 160 96" preserveAspectRatio="xMidYMid slice">${SKIN_ART[key]}</svg>`; // our own drawing
   return box;
 }
+const showDesigns = () => $('.skin-picks')?.closest('.set-group')?.scrollIntoView({ block: 'start' });
 function experienceSection() {
   const now = document.documentElement.dataset.skin || 'phase';
   const pick = async (key) => {
@@ -11550,9 +11581,13 @@ function experienceSection() {
     await saveMe({ skin: key, skinTip: true }, null);
     renderSkinTip();
     if (key === now) { renderSettings(); return; }
-    try { localStorage.setItem('lilin:skin', key); sessionStorage.setItem('lilin:skin-synced', key); } catch { /* blocked */ }
+    try { localStorage.setItem('lilin:skin', key); sessionStorage.setItem('lilin:skin-synced', key); sessionStorage.setItem('lilin:skin-picked', '1'); } catch { /* blocked */ }
     location.reload();
   };
+  // Back from that reload: at the designs again (they're at the foot of a long page), to compare or try the next one.
+  try {
+    if (sessionStorage.getItem('lilin:skin-picked')) { sessionStorage.removeItem('lilin:skin-picked'); setTimeout(showDesigns, 300); }
+  } catch { /* storage blocked: the page opens at its top */ }
   return [
     h('h3', { class: 'set-head' }, T('Experience')),
     h('p', { class: 'set-hint' }, T('The same Lilin in another design. Your colours come along; the page reloads.')),
@@ -11581,10 +11616,16 @@ function renderSkinTip() {
   if (!state.me || viewAsUi.viewing() || prefs().skin || prefs().skinTip) { old?.remove(); return; }
   if (old || !$('#top')) return;
   const tip = h('div', { class: 'skin-tip', id: 'skin-tip', role: 'region', 'aria-label': T('Lilin designs') },
-    h('p', { class: 'skin-tip-text' }, h('strong', {}, T('New:')), ' ', T('Lilin comes in six designs now. Pick yours in You → Language and look.')),
-    h('button', { type: 'button', class: 'skin-tip-go', onclick: () => setView('you/look') }, T('Choose a design')),
+    h('p', { class: 'skin-tip-text' }, T('Lilin comes in six designs. Change yours any time in You → Language and look.')),
+    h('button', { type: 'button', class: 'skin-tip-go', onclick: async () => { await setView('you/look', { push: true }); showDesigns(); } }, T('Choose a design')),
     h('button', { type: 'button', class: 'skin-tip-x', 'aria-label': T('Close'), title: T('Close'), onclick: () => { tip.remove(); saveMe({ skinTip: true }, null); } }, '×'));
   $('#top').append(tip);
+  // The page starts under the banner (--tip-h, style.css), so it never lies on a tab's own buttons.
+  new ResizeObserver((_, watch) => {
+    if (!tip.isConnected) watch.disconnect();
+    else if (!tip.offsetHeight) return; // out of sight while searching
+    document.documentElement.style.setProperty('--tip-h', tip.isConnected ? `${tip.offsetHeight + 10}px` : '0px');
+  }).observe(tip);
 }
 
 const MAX_SIZE_OPTIONS = [[0, T('No limit')], [1, T('1 GB')], [2, T('2 GB')], [4, T('4 GB')], [8, T('8 GB')], [15, T('15 GB')], [30, T('30 GB')], [60, T('60 GB')]];
@@ -11706,10 +11747,9 @@ function youIdentity({ numbers = false } = {}) {
         sharesSocial() && coming && h('span', { class: 'pf-vis is-coming' }, icon('lock'), T('Visible to: {0}', T('Friends'))),
         state.me.restricted && h('span', { class: 'pf-vis' }, icon('lock'), T('Private: only you can see it')), // friends: Restrict
         me.isOwner && h('span', { class: 'tag' }, T('Owner')), !me.canDownload && h('span', { class: 'tag' }, T('Can’t download')))),
-    // friends: Restrict. Their page is only for them: nothing "public" about it.
     h('div', { class: 'you-id-text you-id-actions' },
       h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget, { edit: true }) }, icon('pencil'), T('Edit profile')),
-      h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, sharesSocial() ? T('View public page') : T('View your profile'), icon('chevron'))),
+      h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, T('View your profile'), icon('chevron'))),
     stats);
 }
 function renderYouIdentity() { $('#you-id').replaceChildren(h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))); }
@@ -11776,6 +11816,7 @@ function youRowMeta(sub) {
     case 'friends': {
       const f = friendsUI.summary();
       if (!f.loaded || f.failed) return null;
+      if (!f.friends && !f.requests) return T('Find people you know');
       return [n1(f.friends, T('1 friend'), T('{0} friends', f.friends)), f.requests && n1(f.requests, T('1 request'), T('{0} requests', f.requests))].filter(Boolean).join(' · ');
     }
     case 'moments': {
@@ -11783,12 +11824,12 @@ function youRowMeta(sub) {
       if (!m.loaded || m.failed) return null;
       if (m.unseen) return n1(m.unseen, T('1 new from a friend'), T('{0} new from friends', m.unseen));
       const all = m.mine + m.shared;
-      return all ? n1(all, T('1 moment'), T('{0} moments', all)) : T('Clip one from the player’s ⋯ menu');
+      return all ? n1(all, T('1 moment'), T('{0} moments', all)) : T('Clips you save while watching');
     }
     case 'together': return sharesSocial() ? T('Friends’ rooms, watch parties and Pick together') : T('Watch parties and Pick together'); // friends: Restrict
     case 'activity': return T('Who watched what, and when');
     case 'pulse': return T('How playback went for everyone'); // pulse
-    case 'invite': return T('A one-time link for someone new');
+    case 'invite': return state.status?.admin || me.canInvite ? T('A one-time link for someone new') : T('Ask for a link for someone new');
     case 'privacy': return T('Profile, activity and sharing');
     case 'account': return me.signIn || me.email || T('Home network');
     case 'look': {
@@ -11815,7 +11856,10 @@ function renderYouRows() {
   const label = (id) => (id === 'you/ratings' && restricted ? T('Ratings') : T(ROUTES[id].label));
   const season = state.status?.wrapped?.year;
   const year = season || new Date().getFullYear();
-  const wrapped = navRow({ label: T('Lilin Wrapped {0}', year), meta: season ? T('Your year on Lilin is here') : T('Your year in watching so far'),
+  // Nothing watched yet (someone who joined today): no "your year is here" that opens on an empty one.
+  const seen = profiles.mineNow()?.stats;
+  const watched = !seen || seen.films > 0 || seen.episodes > 0 || seen.hours > 0;
+  const wrapped = navRow({ label: T('Lilin Wrapped {0}', year), meta: !watched ? T('Fills in as you watch') : season ? T('Your year on Lilin is here') : T('Your year in watching so far'),
     cls: 'you-wrapped', lead: youIcon('sparkle'), run: (e) => openWrapped(year, e.currentTarget) });
   // Wide screens: the list starts with you, which opens Overview (phones have the full card above the list).
   const me = navRow({ label: state.me.email ? state.me.name : T('Home network'), meta: T('Overview'), current: state.route === 'you', run: () => setView('you'),
@@ -12805,7 +12849,7 @@ function passwordRow() {
       const r = await api('/api/auth/password', jsonPost({ current: current.value, next: next.value }));
       current.value = next.value = '';
       if (r.reload) { toast(T('Password changed. Other devices were signed out.')); setTimeout(() => location.reload(), 1200); return; }
-      msg.textContent = T('Password changed. Other devices were signed out.');
+      toast(T('Password changed. Other devices were signed out.')); // the device list below reloads and redraws the page: a line in the form would be gone
       signInsView.list = null; loadSignIns();
     } catch (err) { msg.textContent = err.message; } finally { save.disabled = false; }
   });
@@ -12911,7 +12955,7 @@ function peopleSettings() {
     out.push(h('ul', { class: 'rows people people-grid' }, state.people.map((u) => h('li', { class: 'row person' + (peopleIsOpen('u' + u.id) ? ' is-open' : '') + presenceClass(u.lastSeen),
       'data-key': 'u' + u.id, 'data-find': peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name)),
       hidden: !peopleFindHit(peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name))) },
-      peopleTileButtons(onAccessList(u.email) ? accessName(u.email, u.name) : u.name),
+      peopleTileButtons(u.name),
       h('button', { type: 'button', class: 'profile-face small', 'aria-label': T('{0} {1}’s picture', u.avatar ? T('Change') : T('Add'), u.name),
         title: u.avatar ? T('Change picture (right-click to remove)') : T('Add a picture'),
         onclick: (e) => editPicture({ person: u, opener: e.currentTarget }),
@@ -12957,7 +13001,7 @@ function peopleSettings() {
         const find = peopleFindText(name, email, a.logins?.[email], accessName(email, name));
         const key = 'e' + String(email).toLowerCase();
         return h('li', { class: 'row person is-new' + (peopleIsOpen(key) ? ' is-open' : ''), 'data-key': key, 'data-find': find, hidden: !peopleFindHit(find) },
-          peopleTileButtons(accessName(email, name)), people.face({ name }, { size: 40 }),
+          peopleTileButtons(name), people.face({ name }, { size: 40 }),
           h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, accessName(email, name)), h('div', { class: 'row-meta' }, h('span', {}, a.logins?.[email] || email))),
           h('div', { class: 'person-actions' }, h('div', { class: 'person-access' }, accessActions(email, name))));
       })));
@@ -15841,6 +15885,9 @@ function instantMatches(q) {
 }
 const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'), me: () => state.me, status: () => state.status,
   onLilin: (q) => instantMatches(q).map(searchInstantRow),
+  // Books and comics are searched on their own tabs: a chip each, taking what's typed along.
+  elsewhere: (q) => [['books', (x) => booksUI.search(x)], ['read', searchComicsFor]].filter(([id]) => allowedRoute(id, state.me, state.status))
+    .map(([id, run]) => h('button', { type: 'button', class: 'chip', onclick: async () => { searchUi.remember(q); await setView(id); endSearch(); run(q); } }, T(ROUTES[id].label))),
   openPlace: (p) => openPlace(p), titleGrid, titleCard, carousel, skeletonGrid, emptyState, notice,
   icon, openTitle: (t, el) => openDetails(t, el), poster: (t) => t.poster && toneArt(t.poster, posterTone(t.poster)),
   // "bleach season 2, episode 45" (search-forgive.js): that episode plays like any other (here, from the server, or
@@ -15894,8 +15941,24 @@ function searchAllOfLilin(q) {
   input.value = q; $('#q-clear').hidden = !q;
   setSearching(true); searchUi.render();
 }
+// The other way round: what was typed elsewhere, searched on the Comics tab (no focus: the results are there to look at).
+function searchComicsFor(q) {
+  input.value = q; $('#q-clear').hidden = !q;
+  document.body.classList.add('searching');
+  enterSearch();
+  mangaUI.search(q);
+}
+// Open search has a history entry of its own, so Back closes it instead of leaving Lilin. Closed another way, that entry
+// stays behind (searchLeft) and Back steps over it: stepping back at once could undo the page a tap just opened.
+let searchLeft = Boolean(history.state?.search); // reloaded with search open
+function enterSearch() {
+  if (overlayStack.length) return;
+  searchLeft = false;
+  if (!history.state?.search) history.pushState({ ...history.state, search: true }, '');
+}
 function setSearching(on) {
   document.body.classList.toggle('searching', on);
+  if (!on) { if (history.state?.search) searchLeft = true; } else if (!wideHeader.matches || input.value) enterSearch(); // the wide box is always there: from the first letter
   searchToggle.setAttribute('aria-expanded', String(on));
   if (comicsSearch()) {
     if (on) { if (document.activeElement !== input) input.focus(); } else { clearTimeout(comicsTimer); mangaUI.search(''); }
@@ -15924,6 +15987,7 @@ searchToggle.addEventListener('click', () => setSearching(true));
 input.addEventListener('focus', () => { if (comicsSearch()) { if (!document.body.classList.contains('searching')) setSearching(true); } else if (!searchUi.isOpen()) setSearching(true); });
 input.addEventListener('input', () => {
   $('#q-clear').hidden = !input.value;
+  if (input.value) enterSearch();
   if (comicsSearch()) {
     clearTimeout(comicsTimer);
     const v = input.value;
@@ -16017,27 +16081,44 @@ function renderBackLink() {
 }
 // The address: #route. A replaced entry keeps its overlay mark, and its page mark if it had one.
 function rememberView(id, push = false) {
+  try { if (id) sessionStorage.setItem('lilin:route', id); } catch { /* private mode: a reloaded profile opens over the start view */ }
   if (!id || location.hash === `#${id}`) return;
   const url = `${location.pathname}${location.search}#${id}`;
-  if (push && !overlayStack.length) history.pushState({ page: id }, '', url);
-  else history.replaceState(history.state?.overlay ? history.state : { page: history.state?.page ? id : null }, '', url);
+  const search = Boolean(history.state?.search); // opened from search: takes search's entry, so Back returns to the page before it
+  if (push && !overlayStack.length && !search) history.pushState({ page: id }, '', url);
+  else history.replaceState(history.state?.overlay ? history.state : { page: history.state?.page && !search ? id : null }, '', url);
+  searchLeft = false;
 }
 // Back and Forward: closing a sheet restores the address it opened on (the profile still open on top, #@ebicat, so
 // a reload comes back to it); with no sheet open they move between pages.
 window.addEventListener('popstate', () => {
+  const wasGoingBack = discGoingBack;
+  discGoingBack = false;
   const handle = [...document.querySelectorAll('.pf.open')].pop()?.dataset.handle;
   if (handle) {
     if (location.hash !== `#@${handle}`) history.replaceState(history.state, '', `${location.pathname}${location.search}#@${handle}`);
     return;
   }
   if (!popHadOverlay) {
+    // Back with search open closes search and stays on the page under it.
+    if (document.body.classList.contains('searching')) {
+      endSearch(); input.blur();
+      if (resolve(location.hash, state.me, state.status) !== state.route
+        || (state.route === 'discover' && !discoverAtHome() && !history.state?.disc)) history.forward();
+      return;
+    }
+    if (searchLeft && !history.state?.search) { searchLeft = false; discGoingBack = wasGoingBack; history.back(); return; }
+    // Out of a list, genre or mood on Discover: its home again.
+    if (!wasGoingBack && state.route === 'discover' && !discoverAtHome() && !history.state?.disc
+      && resolve(location.hash, state.me, state.status) === 'discover') { closeDiscoverPage(); return; }
     const id = resolve(location.hash, state.me, state.status);
     if (id && id !== state.route) { setView(id, { address: false }); return; }
   }
   rememberView(state.route);
 });
 // Opens a route (or an old address: 'settings', 'downloads'). Unknown or not allowed: nothing happens.
-async function setView(target, { address = true } = {}) {
+// push: always a step of its own in the history (a page offered on the first screen), so Back returns to where it was offered.
+async function setView(target, { address = true, push = false } = {}) {
   const id = resolve(target, state.me, state.status);
   if (!id) return;
   const r = ROUTES[id];
@@ -16045,7 +16126,7 @@ async function setView(target, { address = true } = {}) {
   if (r.view === 'library') invalidateLibraryProgress();
   if (id === state.route) { glideToTop(); return; }
   const fromRoot = state.route === r.tab;
-  if (address) rememberView(id, Boolean(r.sub) && fromRoot);
+  if (address) rememberView(id, push || (Boolean(r.sub) && fromRoot));
   state.route = id; state.sub = r.sub || null; state.view = r.view;
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
   searchPlaceholder(); // "Search comics" on the Comics tab
@@ -16181,14 +16262,16 @@ function showWaiting(id) {
   syncSkin();
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
   // On a slow line the lists below take seconds: meanwhile the page being opened shows, with its tab lit and a skeleton.
-  const waiting = showWaiting(resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status));
+  // Reloaded with a profile or a list open: the page it was opened on is under it again.
+  const under = () => { try { return history.state?.overlay && /^#(@|list\/)/.test(linkHash) ? resolve(sessionStorage.getItem('lilin:route') || '', state.me, state.status) : null; } catch { return null; } };
+  const waiting = showWaiting(resolve(linkHash, state.me, state.status) || under() || startRoute(prefs().startView, state.me, state.status));
   await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
   waiting?.remove();
   keep.sendPlaces(); // the library may have come after the list of copies
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
   // A reload stays on the page it was on (#library, #you/watching; old addresses like #settings land on their new
   // homes); a fresh visit opens the chosen start view.
-  const start = resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status);
+  const start = resolve(linkHash, state.me, state.status) || under() || startRoute(prefs().startView, state.me, state.status);
   state.route = null;
   if (start !== 'discover') await setView(start);
   else { state.route = 'discover'; rememberView('discover'); $('.tab[data-view="discover"]').setAttribute('aria-current', 'page'); renderDiscover(); }

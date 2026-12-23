@@ -6,6 +6,8 @@
 // MAGIc search: when the box holds a description rather than a title ("teacher makes meth with his student"),
 // a row offers to find it from that (/api/magic-search: Wikipedia's plot write-ups + TMDB, a few seconds). Only on a
 // tap: Wikipedia's API asks to be used gently, and a half-typed description finds nothing anyway.
+// Also in (elsewhere): books and comics have catalogues of their own, so their tabs search for them: one tap carries
+// what's typed over there. Always near the top, or someone new thinks Lilin only has films.
 // Lines (lines: quote-search.js): films and episodes on the server where what you typed is said. Above the titles
 // when it reads like a quote (two words or more, no title on the server by that name), below them otherwise.
 import { matchPlaces, defaultPlaces, placeLabel } from './places.js';
@@ -24,7 +26,7 @@ export const titleHas = (title, n, norm) => norm(title).includes(n)
 
 export function createSearch({ h, T, lang, api, input, layer, me, status, onLilin, openPlace, titleGrid, titleCard, carousel,
   skeletonGrid, emptyState, notice, footer, onChange, findPeople = null, findChannels = null, icon, openTitle, poster, lines = null,
-  playEpisode = null, episodeHidden = () => ({}), veil = (el) => el, dateText = (iso) => iso }) {
+  elsewhere = null, playEpisode = null, episodeHidden = () => ({}), veil = (el) => el, dateText = (iso) => iso }) {
   let ctrl = null, timer = 0, peopleCtrl = null, magicCtrl = null, magicTick = 0;
   let exactFor = ''; // "Search for “mikey17” instead": this query is searched as typed, not corrected
   let magic = null; // { q, slot }: the MAGIc row or its results, kept while the box says the same
@@ -101,6 +103,7 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
       ctrl?.abort(); lines?.stop();
       const recents = recent(), opened = recentTitles();
       layer.replaceChildren(h('div', { class: 'sr-body' },
+        !opened.length && !recents.length && h('p', { class: 'sr-hint muted' }, T('Find a film, a show, a book, a comic, a person or a setting.')),
         opened.length > 0 && carousel(T('Recently opened'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('Recently opened') }, opened.map(titleCard))),
         recents.length > 0 && group(T('Recent searches'), chips(recents.map((r, i) => h('span', { class: 'chip sr-recent' },
           h('button', { type: 'button', class: 'sr-recent-pick', onclick: () => {
@@ -119,10 +122,12 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
     const owned = onLilin(q);
     const channels = findChannels?.(q) || [];
     const titles = h('div', { class: 'sr-titles' }, status().search ? skeletonGrid(6) : null);
+    const also = q.length >= 2 ? elsewhere?.(q) || [] : [];
     const folks = h('div', { class: 'sr-people' });
     const said = h('div', { class: 'sr-lines' }), quoteFirst = q.split(' ').filter(Boolean).length >= 2 && !owned.length; // lines
     if (magic?.q !== q) { stopMagic(); magic = { q, slot: h('div', { class: 'sr-magic' }) }; if (describes(q)) offerMagic(q); }
     layer.replaceChildren(h('div', { class: 'sr-body' }, magic.slot,
+      also.length > 0 && h('div', { class: 'sr-also', role: 'group', 'aria-label': T('Look for it in') }, h('span', { class: 'sr-also-label muted' }, T('Look for it in')), also),
       places.length > 0 && group(T('Go to'), h('div', { class: 'set-stack' }, places.map(placeRow))),
       owned.length > 0 && group(T('Plays instantly'), h('div', { class: 'set-stack' }, owned)),
       channels.length > 0 && group(T('Live'), h('div', { class: 'set-stack' }, channels.map((c) => h('button', { type: 'button', class: 'sr-row', onclick: () => { remember(); close(); c.tune(); } },

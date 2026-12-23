@@ -317,7 +317,7 @@ export async function addFile(rel, extra = {}, st = null) {
       } finally { await fd.close(); }
     }
   } catch { broken = 1; }
-  const fromName = nameFromFile(rel);
+  const fromName = nameFromFile(extra.name || rel); // the name it was uploaded with, not "my story (2)"
   const title = String((usableTitle(extra.title) && extra.title) || (usableTitle(meta.title) && meta.title) || fromName.title).slice(0, 500);
   const authors = (extra.authors?.length ? extra.authors : meta.authors.length ? meta.authors : fromName.author ? [fromName.author] : []).slice(0, 8);
   const description = String(blurbOf(extra.description) || blurbOf(meta.description) || '').slice(0, 6000);
@@ -944,9 +944,10 @@ export async function upload(req, user, name) {
       shelve(user.id, twin.id);
       return card(twin, user);
     }
-    const rel = await freeName('Uploads', safeName(path.basename(String(name)), format));
+    const called = safeName(path.basename(String(name)), format);
+    const rel = await freeName('Uploads', called);
     await fsp.rename(tmp, abs(rel));
-    const row = await addFile(rel, { added_by: user.id });
+    const row = await addFile(rel, { added_by: user.id, name: called });
     return card(row, user, null);
   } catch (e) {
     out.destroy();

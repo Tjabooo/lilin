@@ -1119,7 +1119,7 @@ export async function handlePublic(req, res, url, { sendVideo, previews }) {
     const base = baseUrl(req);
     return send(200, 'text/html; charset=utf-8', page({
       title: 'Lilin',
-      desc: 'Your own cinema: films and shows on your phone, your TV, anywhere.',
+      desc: 'Films, shows, comics and books, on your phone, your TV, anywhere.',
       url: `${base}/c/`, image: brandCard(base),
       body: `<h1>Lilin</h1><p>Opening…</p><script>location.replace('/')</script>`,
     }));

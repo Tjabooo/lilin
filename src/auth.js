@@ -596,7 +596,7 @@ export function signInPage({ next = '/', error = '', hasLogins = true, remote = 
   const typed = String(email || '').trim().slice(0, 254);
   const message = error ? `<p class="err" role="alert">${esc(translate(error))}</p>` : '';
   const help = hasLogins
-    ? tr('Ask the server’s owner if you don’t have a password.')
+    ? tr('Forgot your password, or don’t have one? Ask the server’s owner.')
     : tr('No one can sign in yet. On the server, run <code>node setup.js user add you@example.com</code> to create an account.');
   const langLink = (code, name) => (currentLanguage() === code ? `<b>${name}</b>` : `<a href="/signin?lang=${code}&amp;next=${encodeURIComponent(safeNext(next))}">${name}</a>`);
   // The page is a synchronisation test: the stage (an episode title card and two signals, you and Lilin, that

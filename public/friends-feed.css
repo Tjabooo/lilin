@@ -201,6 +201,7 @@
 .ff-empty { padding: 28px 20px; text-align: center; color: var(--text-2); }
 .ff-empty p { margin: 0 0 10px; }
 .ff-welcome { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin: var(--s6, 32px) auto 0; padding: 32px 24px; text-align: center; }
+.ff-waiting { max-width: 520px; margin: var(--s6, 32px) auto 0; }
 .ff-welcome h3 { margin: 0; font-family: var(--display); font-size: 22px; }
 .ff-welcome p { margin: 0; color: var(--text-2); line-height: 1.5; }
 .ff-welcome-art { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: #ff4d6d; background: color-mix(in srgb, #ff4d6d 14%, transparent); }

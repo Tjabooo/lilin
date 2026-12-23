@@ -20,7 +20,7 @@ export const headingFor = (choice) => ({
 export const fmtMinutes = (m) => (m < 60 ? T('{0} min', m) : m % 60 ? T('{0} h {1} min', Math.floor(m / 60), m % 60) : T('{0} h', m / 60));
 // Why a card is in the row.
 export const whyOf = (item) => ({
-  finish: T('Finish this'), next: item.episodes > 1 ? T('Next {0} episodes', item.episodes) : T('Next episode'), list: T('From My list'), pick: T('For you'), here: T('On the server'),
+  finish: T('Finish this'), next: item.episodes > 1 ? T('Next {0} episodes', item.episodes) : T('Next episode'), list: T('From My list'), pick: T('For you'), here: T('Plays instantly'),
 }[item.kind] || '');
 
 // deps: h, icon, api, carousel, wideArt, episodeLabel(f), clock(ms) → "00:47", locale,
@@ -78,6 +78,14 @@ export function createTimePlanUi(ui) {
     let data;
     try { data = await load(type, lengthToAsk(stored(), { now: Date.now(), tz: tz() })); } catch { return null; }
     if (signal?.aborted || !data?.budget || !data.total) return null;
+    // Nobody has picked a length yet and nothing is that short (Films at 45 min): start on the first longer one with something in it.
+    if (!data.items.length && !stored()) {
+      for (const v of LENGTHS.filter((n) => n > data.budget.minutes)) {
+        const longer = await load(type, { asked: v, or: v }).catch(() => null);
+        if (signal?.aborted) return null;
+        if (longer?.budget && longer.items.length) { data = longer; break; }
+      }
+    }
 
     const name = T('Got some time?');
     const list = h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': name });

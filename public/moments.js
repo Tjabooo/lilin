@@ -40,7 +40,7 @@ export function clampRange(start, end, edge, duration) {
   return { start: Math.round(start * 10) / 10, end: Math.round(end * 10) / 10 };
 }
 
-export function createMoments({ h, api, jsonPost, toast, icon, people, me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl,
+export function createMoments({ h, emptyPage, findTitle, api, jsonPost, toast, icon, people, me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl,
   current, describe, subCues, inRoom, closeOthers, openMoment, rerender, notice = null }) {
   const clipBtn = document.getElementById('clip-btn');
   let clip = null; // { start, end, win, panel, step: 'pick' | 'share', ... } while clipping
@@ -297,7 +297,10 @@ export function createMoments({ h, api, jsonPost, toast, icon, people, me, frien
     const { mine = [], shared = [] } = view.data;
     if (!mine.length && !shared.length) {
       if (view.error && notice) return [notice(T('Couldn’t load this'), view.error, () => { view.error = null; view.loaded = false; rerender(); })];
-      return [h('p', { class: 'set-hint moment-foot' }, view.loaded ? T('Nothing yet. Clip a moment with the scissors next to the settings cog while a film or episode plays.') : T('Loading…'))];
+      return [view.loaded ? emptyPage({ icon: 'camera', title: T('No moments yet'),
+        text: me().restricted ? T('Save a short clip of a scene and copy its link. While something plays, press the scissors next to the settings cog.')
+          : T('Save a short clip of a scene and send it to a friend. While something plays, press the scissors next to the settings cog.'),
+        label: T('Find something to watch'), run: findTitle }) : h('p', { class: 'set-hint moment-foot' }, T('Loading…'))];
     }
     const out = [];
     const body = [];

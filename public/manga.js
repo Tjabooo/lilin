@@ -171,6 +171,7 @@ const DIR_KEY = (id) => `lilin:manga:dir:${id}`;
 const AUTO_KEY = 'lilin:manga:autoscroll'; // the strip's auto-scroll speed (0-4)
 const SPREAD_KEY = 'lilin:manga:spread';   // 'off': never two pages side by side
 const PANEL_KEY = 'lilin:manga:panels';    // 'on': flip panel by panel
+const TIP_KEY = (mode) => `lilin:manga:tip:${mode}`; // told once how that way of reading works
 export const STYLES = ['strip', 'pages', 'auto']; // Scroll first: it's the default
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -198,6 +199,8 @@ function viewFor(series) {
   return v;
 }
 const STYLE_LABELS = () => ({ auto: T('Automatic'), pages: T('Flip pages'), strip: T('Scroll') });
+// What the picked style does, under the buttons (it was a tooltip, which a phone never shows).
+const STYLE_HINTS = () => ({ auto: T('Manga flips like a book; manhwa and manhua scroll.'), pages: T('Manga, one page at a time. Manhwa and manhua always scroll.'), strip: T('Pages follow each other down the screen.') });
 
 // Import from Asura Scans: a bookmark ("Send to Lilin") that runs on asurascans.com, where the person is signed in.
 // It reads their bookmarks and reading history from Asura's own API (with Asura's sign-in, which never leaves that
@@ -216,17 +219,19 @@ export function asuraScript(origin) {
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
 }
 
-export function offlineSaveError(error, data, saved) {
+export function offlineSaveError(error, data, saved, count = 0) {
   if (error?.name === 'QuotaExceededError') return T('This device is out of room for Lilin. Saved {0}.', saved);
   if ([404, 410, 502, 504].includes(error?.status) && data.series.source) {
     return data.alts?.length
       ? T('Lilin couldn’t load this chapter from {0}. Try another copy under Sources.', data.series.source)
       : T('Lilin couldn’t load this chapter from {0}. Try again later.', data.series.source);
   }
+  // What did get saved is said too: "Couldn't save this chapter" sounded like none of them had.
+  if (count) return T('Stopped early: saved {0}. Press Offline again to carry on.', saved);
   return T('Couldn’t save this chapter for offline reading. Try again later.');
 }
 
-export function createManga({ h, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
+export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
   let active = false;
   // The front page is only rebuilt when something on it changed (ebi 12-15: tabs were slow; it rebuilt ~4,000 elements
   // on every visit and every 8 s while chapters filled in). Data that lands while the tab is hidden marks it stale.
@@ -378,13 +383,16 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     else if (list) kids.push(...listBody());
     else if (error && !data) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('Couldn’t load Comics')), h('p', {}, error), h('button', { type: 'button', class: 'chip', onclick: () => { error = null; render(); load(true); } }, T('Try again'))));
     else if (!data) kids.push(skeleton());
-    else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, T('The server owner adds manga sources in Suwayomi (see docs/manga.md).'))));
+    else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, people?.me?.()?.isOwner ? T('The server owner adds manga sources in Suwayomi (see docs/manga.md).') : T('Comics aren’t set up on this Lilin yet. The owner can turn them on.'))));
     else kids.push(...homeBody());
     root.replaceChildren(h('div', { class: 'mg' }, kids));
     // Row numbers (Phase draws them before each heading): written here, because each row skips layout off screen
     // (content-visibility), which also walls off CSS counters, so every row said 01 (ebi 12-16).
     root.querySelectorAll('.mg :is(.bk-block-title, .bk-h3, .os-h2, .mg-h3, .mg-list-title)').forEach((el, i) => { el.dataset.n = String(i + 1).padStart(2, '0'); });
   }
+
+  // Someone who hasn't read or followed a comic here yet (unknown while the shelf is loading or can't be read: no).
+  const shelfSize = () => (data?.shelf && !data.shelf.unreachable ? (data.shelf.reading?.length || 0) + (data.shelf.following?.length || 0) : null);
 
   function head() {
     const input = h('input', {
@@ -419,9 +427,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           h('span', { class: 'mg-style-label' }, T('Reading style')),
           STYLES.map((v) => h('button', {
             type: 'button', class: 'mg-chip small', 'aria-pressed': String(style === v),
-            title: v === 'auto' ? T('Manga flips like a book; manhwa and manhua scroll.') : null,
             onclick: () => { setReadingStyle(v); render(); },
-          }, labels[v]))),
+          }, labels[v])),
+          h('p', { class: 'mg-style-hint' }, STYLE_HINTS()[style])),
         h('button', { type: 'button', class: 'mg-chip small', onclick: () => openImport() }, T('Import from Asura'))));
     }
     return h('header', { class: 'mg-head' }, kids);
@@ -871,7 +879,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
               : h('span', { class: 'os-news-ch os-news-wait' }, T('Checking chapters…'))),
           h('span', { class: 'os-move' }, fresh(c) ? h('i', { class: 'os-dot', 'aria-label': T('New') }) : null, c?.date ? shortWhen(c.date) : '')));
       }))
-      : h('p', { class: 'os-none' }, osScope === 'following' ? T('Nothing new from the series you follow right now.') : loading ? T('Loading…') : T('Nothing new right now.'));
+      : h('p', { class: 'os-none' }, osScope === 'following' ? (following.size ? T('Nothing new from the series you follow right now.') : T('You don’t follow any series yet. Open one and press Follow, and its new chapters show up here.')) : loading ? T('Loading…') : T('Nothing new right now.'));
     return h('section', { class: 'os-side-block' },
       osHead('新着', T('Latest updates'), { lede: T('Newest first · checked {0}', ago(loadedAt || Date.now())), actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
       h('div', { class: 'os-dateline os-side-dateline' }, scope),
@@ -1139,7 +1147,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('h2', { class: 'os-join-title' }, rows.length ? T('Your card, filled in') : T('Make this card yours')),
         h('p', {}, T('Everything you read here is kept on your Lilin profile: your place in each chapter, on every device. Follow a series and its new chapters download ahead, ready when you are.')),
         h('div', { class: 'os-slide-actions' },
-          h('button', { type: 'button', class: 'os-btn os-btn-accent', onclick: () => openImport() }, T('Import from Asura')),
+          // Nothing read yet: the step for everyone first, the import (only for people coming from Asura) after it.
+          rows.length ? null : h('button', { type: 'button', class: 'os-btn os-btn-accent', onclick: () => window.scrollTo({ top: 0, behavior: scrollMode() }) }, T('Find something to read')),
+          h('button', { type: 'button', class: `os-btn${rows.length ? ' os-btn-accent' : ''}`, onclick: () => openImport() }, T('Import from Asura')),
           h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: scrollMode() }); } }, T('Reading settings')))));
   }
 
@@ -1243,7 +1253,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     if (L.items.length) kids.push(h('div', { class: 'mg-grid' }, L.items.map((c) => chartCard(c))));
     if (L.error) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
     else if (L.busy) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Loading…')));
-    else if (!L.items.length) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, T('Nothing here yet.'))));
+    else if (!L.items.length) kids.push(L.genre && kind
+      ? emptyPage({ icon: 'book', title: T('No {0} here', kind), text: T('Nothing in {0} right now. The other types may have some.', L.title), label: T('Show all types'), run: () => setKind('') })
+      : emptyPage({ icon: 'book', title: T('Nothing in this list right now'), text: T('It fills up again by itself. Meanwhile there’s plenty on the front page.'), label: T('Back to Comics'), run: () => closeTopOverlay() }));
     else if (L.more) {
       const more = h('button', { type: 'button', class: 'chip mg-more', onclick: () => loadList() }, T('Show more'));
       listIO = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { listIO.disconnect(); loadList(); } }, { rootMargin: '600px 0px' });
@@ -1549,6 +1561,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       const code = h('pre', { class: 'mg-code' }, script);
       kids.push(
         h('p', { class: 'mg-imp-text' }, T('Bring over everything you read on Asura Scans: your bookmarks and where you are in each series.')),
+        matchMedia('(hover: none)').matches ? h('p', { class: 'mg-imp-text' }, h('b', {}, T('Do this part on a computer.')), ' ', T('Your comics then show up here too.')) : null,
         h('ol', { class: 'mg-steps' },
           h('li', {}, T('Drag this button to your browser’s bookmarks bar:'), h('div', {}, mark)),
           h('li', {}, T('Open asurascans.com, signed in, and click Send to Lilin in your bookmarks.')),
@@ -1684,7 +1697,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         onclick: () => switchCopy(s, a),
       }, a.chapters != null ? [a.source, T('{0} chapters', a.chapters)].join(' · ') : a.source))));
     if (s.error && !d) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, s.error), h('button', { type: 'button', class: 'chip', onclick: () => { s.error = null; s.render(); loadSheet(s); } }, T('Try again'))));
-    const searching = !d && !s.error && h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding it on your sources…'));
+    const searching = !d && !s.error && h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding the chapters…'));
     // One description for every series: AniList's (else MangaUpdates', else MangaDex's) once the series loads; the
     // chart card's or the source's own only when none of them has one (ebi 12-16).
     const descText = (d?.series.blurb && plainDesc(d.series.blurb)) || (chart?.desc ? plainDesc(chart.desc) : d ? meta.text : '');
@@ -1976,7 +1989,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         try {
           const r = await api('/api/manga/follow', jsonPost({ mangaId: d.series.id, on: !d.following }));
           d.following = r.following; d.followers = r.followers;
-          toast(r.following ? T('Following {0}. New chapters download by themselves.', d.series.title) : T('Stopped following {0}.', d.series.title));
+          toast(r.following ? T('Following {0}. You’ll find it and its new chapters in Comics.', d.series.title) : T('Stopped following {0}.', d.series.title));
           data && (loadedAt = 0);
         } catch (e) { toast(e.message); }
         s.busy = false; if (sheet === s) s.render();
@@ -2138,11 +2151,18 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     let saved = 0;
     try {
       const c = await caches.open(OFFLINE);
-      const put = async (url) => {
-        const r = await fetch(url, { credentials: 'same-origin' });
-        if (!r.ok) throw Object.assign(new Error(r.statusText), { status: r.status });
-        await c.put(url, r.clone());
-        return r;
+      // One picture of hundreds failing (a blip on the line, a busy source) ended the whole save: each gets two more goes.
+      const put = async (url, tries = 2) => {
+        try {
+          const r = await fetch(url, { credentials: 'same-origin' });
+          if (!r.ok) throw Object.assign(new Error(r.statusText), { status: r.status });
+          await c.put(url, r.clone());
+          return r;
+        } catch (e) {
+          if (!tries || job.stop || e?.name === 'QuotaExceededError' || (e.status && e.status < 500)) throw e;
+          await new Promise((ok) => setTimeout(ok, tries > 1 ? 1000 : 3000));
+          return put(url, tries - 1);
+        }
       };
       await put(`/api/manga/cover/${d.series.id}`).catch(() => {});
       for (const chap of pick) {
@@ -2176,7 +2196,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         ? T('Stopped: {0} of {1} on this device.', chN(saved), d.series.title)
         : T('{0} of {1} on this device now.', chN(saved), d.series.title));
     } catch (e) {
-      toast(offlineSaveError(e, d, chN(saved)));
+      toast(offlineSaveError(e, d, chN(saved), saved));
     } finally {
       saving.delete(id);
       refreshOffline(id);
@@ -2358,7 +2378,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     document.body.append(el);
     const refocus = takeFocus(el);
     document.documentElement.classList.add('mg-lock');
-    const r = createReader({ el, series, onOpen: (id, s) => rememberOpen({ chapterId: id, series: s }), onStyle: () => { if (active && !query) render(); }, onClose: (saving, last) => {
+    const r = createReader({ el, series, newcomer: shelfSize() != null && shelfSize() < 3, onOpen: (id, s) => rememberOpen({ chapterId: id, series: s }), onStyle: () => { if (active && !query) render(); }, onClose: (saving, last) => {
       el.remove(); reader = null; rememberOpen(null); refocus();
       if (!sheet) document.documentElement.classList.remove('mg-lock');
       loadedAt = 0;
@@ -2385,7 +2405,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     if (v?.chapterId && !reader) openReader(v.chapterId, v.series || null);
   }
 
-  function createReader({ el, series: hint, onClose, onOpen = () => {}, onStyle = () => {} }) {
+  function createReader({ el, series: hint, newcomer = false, onClose, onOpen = () => {}, onStyle = () => {} }) {
     let ch = null;            // /api/manga/chapter/:id (the chapter on screen)
     let view = null;
     let at = 0;               // current page
@@ -2432,7 +2452,28 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     };
     document.addEventListener('keydown', keys, true);
 
-    function setBars(on) { bars = on; el.classList.toggle('bars-hidden', !on); if (!on) { menu = false; drawBar(); } }
+    function setBars(on) { if (on && !bars) dropTip(); bars = on; el.classList.toggle('bars-hidden', !on); if (!on) { menu = false; drawBar(); } }
+
+    // The first comics on a new account: how to go on, and how to get the menu back once it slides away. Also when
+    // someone flips the wrong way on the very first page, where nothing would happen. Goes with its ×, when they bring
+    // the menu back or after reading on a little.
+    let tip = null; // { el, mode, turns, top }
+    function showTip(always = false) {
+      const mode = view.mode;
+      if (tip?.mode === mode) return;
+      tip?.el.remove(); tip = null;
+      if (!always && (!newcomer || store.get(TIP_KEY(mode)))) return;
+      const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches, rtl = view.dir === 'rtl';
+      const go = mode === 'strip' ? (ch.next ? T('Scroll down to read, on into the next chapter.') : T('Scroll down to read.'))
+        : rtl ? (mouse ? T('This one reads right to left: click the left side or press ← for the next page.') : T('This one reads right to left: tap the left side for the next page.'))
+          : (mouse ? T('Click the right side or press → for the next page.') : T('Tap the right side for the next page.'));
+      const menu = mode === 'strip' ? (mouse ? T('Click the page for the menu.') : T('Tap the page for the menu.')) : (mouse ? T('Click the middle for the menu.') : T('Tap the middle for the menu.'));
+      const box = h('div', { class: 'mg-tip', role: 'status' }, h('p', {}, go, ' ', menu),
+        h('button', { type: 'button', class: 'mg-r-btn', 'aria-label': T('Dismiss'), onclick: () => dropTip() }, '×'));
+      tip = { el: box, mode, turns: 0, top: body.scrollTop };
+      el.append(box);
+    }
+    function dropTip() { if (!tip) return; store.set(TIP_KEY(tip.mode), '1'); tip.el.remove(); tip = null; }
 
     // Time spent reading (the streak card and the year in comics on the Comics tab): counted while someone's turning or scrolling.
     let lastActive = Date.now(), activeSecs = 0;
@@ -2461,8 +2502,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('span', { class: 'mg-spin' }), T('Loading the chapter…')));
       drawBar(); drawFoot();
       let c;
-      try { c = await api(`/api/manga/chapter/${id}`); }
+      // A chapter nobody has opened yet is fetched from its source first, which can take ten seconds.
+      const slow = setTimeout(() => { if (mine === token) body.querySelector('.mg-r-wait')?.append(h('small', {}, T('A chapter takes a little longer the first time it’s opened.'))); }, 4000);
+      try { c = await api(`/api/manga/chapter/${id}`); clearTimeout(slow); }
       catch (e) {
+        clearTimeout(slow);
         if (mine !== token) return;
         body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => go(id) }, T('Try again'))));
         bar.querySelector('.mg-r-ch')?.replaceChildren(); // not "Loading…" over an error
@@ -2502,6 +2546,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       if (view.mode !== 'strip') { pin = null; stopAuto(); }
       if (view.mode === 'pages') drawPages(); else drawStrip();
       drawBar(); drawFoot();
+      showTip();
     }
 
     // ---------- the strip: every page under the next, the next chapter joined on as you near the end ----------
@@ -2750,10 +2795,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       if (d > 0) n = at + shown.length;
       else if (at - 1 <= 0 || !twoUp() || panelMode()) n = at - 1;
       else n = !isWide(at - 1) && !isWide(at - 2) && at - 2 >= 1 ? at - 2 : at - 1;
-      if (n < 0) { if (ch.prev) go(ch.prev.id, { fromEnd: true }); return; }
+      if (n < 0) { if (ch.prev) go(ch.prev.id, { fromEnd: true }); else showTip(true); return; }
       if (n > ch.pages.length) { if (ch.next) go(ch.next.id); return; }
       at = n;
       wantLastPanel = d < 0;
+      if (tip && d > 0 && ++tip.turns >= 3) dropTip();
       if (bars) setBars(false); // flipping: the page gets the whole screen (tap the middle for the bars)
       showPage();
     }
@@ -2952,7 +2998,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         ...(isWebtoon(kind) || stripShaped.has(String(ch.series.id)) ? [] : [
           h('p', { class: 'mg-kicker' }, T('Reading style')),
           h('div', { class: 'mg-opts' }, STYLES.map((v) => opt(labels[v], style === v, () => setStyle(v)))),
-          style === 'auto' ? h('p', { class: 'mg-r-hint' }, T('Manga flips like a book; manhwa and manhua scroll.')) : null]),
+          h('p', { class: 'mg-r-hint' }, STYLE_HINTS()[style])]),
         pages ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
         pages
           ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => setDir('rtl')), opt(T('Left to right'), view.dir === 'ltr', () => setDir('ltr')))
@@ -3016,6 +3062,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       const y = body.scrollTop;
       if (pin) { lastY = y; return; } // still settling on the saved place while pages load: not the reader scrolling, the bars stay
       if (Math.abs(y - lastY) > 24) { if (y > lastY && y > 80) setBars(false); else if (y < lastY && !auto.on) setBars(true); lastY = y; }
+      if (tip && y > tip.top + body.clientHeight * 2) dropTip();
       touched();
       if (!pin && ch) queueSave();
     }, { passive: true });
@@ -3024,6 +3071,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     return {
       go,
       close() {
+        token++; // a chapter still loading must not land: it would be remembered as open and come back on the next visit
         pin = null;
         stopAuto();
         const p = flush();

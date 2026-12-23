@@ -326,6 +326,10 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     assert.equal(gd.canDelete, true);
     books.remove(user, goneId);
     assert.ok(!books.library(user).books.some((b) => b.id === goneId));
+    // two people upload different files called the same: each keeps the name they gave it, no "(2)" in the title
+    const send = (who, words) => { const b = Buffer.from(words); return books.upload({ headers: { 'content-length': String(b.length) }, async *[Symbol.asyncIterator]() { yield b; } }, who, 'my story.txt'); };
+    assert.equal((await send(user, 'Once upon a time.\n\nThe end.')).title, 'my story');
+    assert.equal((await send(ebi, 'Another tale entirely.\n\nThe end.')).title, 'my story');
   } finally { process.env = keep; }
 });
 

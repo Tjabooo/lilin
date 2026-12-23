@@ -33,7 +33,6 @@ a.chip, a.chip:hover { text-decoration: none; }
 .bk-empty { padding: var(--s7) var(--s4); text-align: center; color: var(--text-2); display: grid; justify-items: center; gap: var(--s3); }
 .bk-empty h3 { margin: 0; color: var(--text); font: 800 var(--t-h2) var(--display); }
 .bk-empty p { margin: 0; max-width: 48ch; }
-.bk-empty-ico svg { width: 40px; height: 40px; stroke-width: 1.4; color: var(--text-3); }
 .bk-wait { display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s7) var(--s4); color: var(--text-2); }
 .bk-spin { width: 20px; height: 20px; border-radius: 50% !important; border: 2.5px solid var(--hairline-2); border-top-color: var(--bulb); animation: bk-spin .8s linear infinite; }
 @keyframes bk-spin { to { transform: rotate(1turn); } }
@@ -444,6 +443,8 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-title { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 0 4px; }
 .bk-r-title b { font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk-r-title span { font-size: 12.5px; font-weight: 600; color: var(--bk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* words being selected keep the page's own ink: the site's light one vanished on white and sepia paper */
+.bk-reader ::selection { color: var(--bk-fg); background: color-mix(in srgb, var(--bk-accent) 28%, transparent); }
 .bk-r-body { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; outline: none; }
 .bk-r-pct { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 3px; background: var(--bk-line); pointer-events: none; }
 .bk-r-pct i { display: block; height: 100%; width: 0; background: var(--bk-accent); transition: width .3s; }
@@ -825,7 +826,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   margin: 6px 0 10px; max-height: 9.6em; overflow: hidden; font: 15.5px/1.5 "Iowan Old Style", Palatino, Georgia, serif; color: var(--bk-dim);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.4em); mask-image: linear-gradient(to bottom, transparent, #000 2.4em);
 }
-.bk-r-return { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); bottom: calc(var(--safe-bottom) + 48px); }
+.bk-r-return { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 48px); width: max-content; max-width: calc(100% - 24px); }
 .bk-r-return[hidden] { display: none; }
 /* "You read further on another device": under the bar, a chip and its × (book-reader.js offerAhead) */
 .bk-r-ahead { position: absolute; z-index: 4; top: calc(var(--safe-top) + 66px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px);
@@ -833,7 +834,9 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   box-shadow: 0 10px 30px rgb(0 0 0 / .25); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: bk-sheet-in var(--d-2) var(--ease-out); }
 .bk-r-ahead[hidden] { display: none; }
 .bk-reader[role] .bk-r-ahead .chip { min-width: 0; white-space: normal; text-align: left; color: var(--bk-fg); background-color: transparent; border-color: transparent; }
-.bk-r-ahead .bk-r-btn { width: 36px; height: 36px; }
+.bk-r-ahead.is-tip { top: auto; bottom: calc(var(--safe-bottom) + 44px); }
+.bk-r-tip { margin: 0; padding: 8px 4px 8px 14px; font: 600 14px/1.4 var(--body); color: var(--bk-fg); text-wrap: balance; }
+.bk-r-ahead .bk-r-btn { width: 36px; height: 36px; flex: none; }
 .bk-r-ahead .bk-r-btn svg { width: 18px; height: 18px; }
 .bk-r-return .chip { gap: 6px; background: var(--bk-chrome); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .bk-tts {

@@ -18,7 +18,7 @@
 // notification (something else already does).
 //
 // Each person's settings remember the newest update they've seen (seenUpdate). People who have never
-// seen one see the updates published since they joined, so a newcomer isn't shown the whole history.
+// seen one see the updates published after the day they joined: what was there when they arrived isn't news.
 import { currentLanguage } from './i18n.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -114,8 +114,8 @@ export function unseenFor(user, list = entries()) {
     const seenDate = list.find((e) => e.id === seenId)?.date || seenId.slice(0, 10);
     unseen = DATE.test(seenDate) ? mine.filter((e) => e.date > seenDate) : [];
   } else {
-    const joined = new Date(user?.createdAt || 0).toISOString().slice(0, 10);
-    unseen = mine.filter((e) => e.date >= joined);
+    const joined = localDate(user?.createdAt || 0);
+    unseen = mine.filter((e) => e.date > joined);
   }
   return unseen.slice(0, MAX_UNSEEN);
 }

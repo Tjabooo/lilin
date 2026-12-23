@@ -1,4 +1,25 @@
 {
+  "2026-12-23-first-visit": {
+    "title": "Hitta rätt",
+    "items": {
+      "Search leads to books and comics too": {
+        "title": "Sök leder till böcker och manga också",
+        "text": "Vilken flik du än söker från tar ett tryck med det du skrev till Böcker eller Manga."
+      },
+      "Find friends by @username": {
+        "title": "Hitta vänner med @användarnamn",
+        "text": "Att söka på någons @användarnamn hittar dem nu, inte bara namnet. Vänförfrågningar syns också på fliken Vänner."
+      },
+      "A kinder start for new people": {
+        "title": "En snällare start för nya",
+        "text": "Tomma sidor säger vad de är till för och vad du kan göra, läsarna visar hur man bläddrar första gången, och registreringen behåller det du skrev om något behöver rättas."
+      },
+      "Smaller fixes for getting around": {
+        "title": "Mindre rättningar när du hittar runt",
+        "text": "Tillbaka stänger sökningen och går tillbaka från Visa alla, stämningar och genrer i stället för att lämna Lilin. Ett mangakapitel som stängs medan det laddas förblir stängt, bokens ljusstyrka går åt rätt håll, och en bok som hämtas säger till när den är klar."
+      }
+    }
+  },
   "2026-12-23-activity": {
     "title": "Aktivitet",
     "items": {
