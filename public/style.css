@@ -1050,25 +1050,31 @@ html.has-vt .view { animation: none; }
 .dl-stats strong { color: var(--text); font-weight: 600; }
 
 /* ---------- empty and error states ---------- */
-.notice {
+/* The two cards a page can be: .notice (couldn't load) and .empty-page (empty.js: nothing here yet). One frame, one padding,
+   one heading in each design. Inside a settings card (.set-stack) that card is the frame. */
+.notice, .empty-page {
   position: relative;
-  padding: var(--s6) var(--s5);
+  padding: 28px 16px;
   text-align: center;
   color: var(--text-2);
   background: radial-gradient(90% 120% at 50% 0%, color-mix(in srgb, var(--bulb) 6%, transparent), transparent 60%), var(--surface-1);
   border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
 }
-.notice h3 { margin: 0 0 6px; font: 700 var(--t-h3)/1.3 var(--display); color: var(--text); }
-.notice p { margin: 0 auto; max-width: 40ch; }
+.notice h3, .empty-page h3 { margin: 0; font: 800 var(--t-h2)/1.25 var(--display); color: var(--text); text-wrap: balance; }
+.notice p, .empty-page p { margin: 0; max-width: 42ch; line-height: 1.5; text-wrap: pretty; }
+.notice p { margin: 10px auto 0; }
+.set-stack :is(.notice, .empty-page) { max-width: none; margin-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+/* some of those cards hold a padded box: the empty card fills it, so the space around it is the same everywhere */
+.set-stack :is(.friends, .offline-page) > :is(.notice, .empty-page) { margin-inline: -16px; }
+.set-stack :is(.friends, .offline-page) > :is(.notice, .empty-page):first-child { margin-top: -16px; }
+.set-stack :is(.friends, .offline-page) > :is(.notice, .empty-page):last-child { margin-bottom: -16px; }
 .notice code { font-size: 14px; color: var(--bulb-ink); }
 /* An unlit lilin sign above empty states */
 /* empty.js: the page a new account meets before there's anything in it (what it's for, one next step) */
-.empty-page { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin-inline: auto; padding: 28px 16px; text-align: center; }
+.empty-page { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin-inline: auto; }
 .empty-page-art { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: var(--bulb-ink); background: color-mix(in srgb, var(--bulb) 14%, transparent); }
 .empty-page-art svg { width: 26px; height: 26px; }
-.empty-page h3 { margin: 0; color: var(--text); font: 800 var(--t-h2) var(--display); }
-.empty-page p { margin: 0; max-width: 42ch; color: var(--text-2); line-height: 1.5; text-wrap: pretty; }
 .empty-page .empty-page-go { min-height: 44px; margin-top: 6px; }
 .lilin-sign { display: inline-flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: var(--s4); }
 .lilin-sign-bulbs { display: flex; gap: 9px; }
@@ -4646,7 +4652,7 @@ html.wrapped-on { overflow: hidden; }
 /* Watch with someone (app.js loadParties): Pick together + planned parties, in the parties' cards */
 .together .live-sub { margin-top: 0; }
 #you-page .together .live-sub { display: none; } /* the page's own title says it (Live parked) */
-.together .party-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.together .party-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
 .together-how { margin: 0; padding: 14px 16px; }
 .together-pick { width: 100%; height: 100%; flex-wrap: nowrap; justify-content: flex-start; color: var(--text); text-align: left; }
 .together-pick:hover { border-color: var(--glow-color); }

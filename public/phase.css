@@ -674,7 +674,6 @@ html.ph-hidden .ph-loader .ph-lw > span { animation-play-state: paused; }
 .ph-cd.is-today small + small { color: inherit; }
 
 /* empty and error states: a flatline with one red blip */
-.notice { border-radius: 24px; }
 .notice:not(:has(.lilin-sign))::before { content: ""; display: block; height: 34px; margin: 0 auto 14px; max-width: 320px;
   background: linear-gradient(90deg, var(--ph-dim) 0 41%, var(--ph-you) 41% 55%, var(--ph-dim) 55%);
   -webkit-mask: var(--ph-flat) center / 100% 100% no-repeat; mask: var(--ph-flat) center / 100% 100% no-repeat; }
@@ -766,11 +765,11 @@ html.ph-hidden .live-mark { animation-play-state: paused; }
 #you-rows .you-group:not(.you-group-watching) > .set-stack > .lrow::after { display: none; }
 #you-rows .you-group:not(.you-group-watching) .lrow .you-icon { width: 36px; height: 36px; border-radius: 50%; background: none; color: var(--ph-you-ink);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ph-you) 60%, transparent); }
-#you-rows .you-group:not(.you-group-watching) .lrow .lrow-text { min-width: 0; }
+#you-rows .you-group:not(.you-group-watching) .lrow .lrow-text { min-width: 0; align-content: start; }
 #you-rows .you-group:not(.you-group-watching) .lrow .set-label { font: 700 15px/1.2 var(--display); }
 #you-rows .you-group:not(.you-group-watching) .lrow .set-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.35; }
 #you-rows .you-group:not(.you-group-watching) .lrow .lrow-chev { position: absolute; right: 16px; top: 22px; }
-#you-rows .lrow[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--ph-lock); }
+#you-rows .lrow[aria-current="page"], #you-rows .you-group:not(.you-group-watching) > .set-stack > .lrow[aria-current="page"][data-route] { box-shadow: inset 0 0 0 1.5px var(--ph-lock); }
 .set-stack.you-me { border-radius: 22px; }
 
 /* ---------- the player (round 2f): one chrome, after the FUI frames ----------
@@ -1137,6 +1136,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   position: relative; border-radius: 0; border: 0; box-shadow: none; overflow: hidden;
   background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl); }
 #you-rows > .set-group, #you-page > .set-stack, #view-you .ph-you-hero { padding: 18px 16px 18px; }
+.taste-panel:not(.taste-hero) { background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl); }
 #you-rows > .set-stack.you-me { padding: 0; }
 #you-rows > .set-stack.you-me .lrow { background: none; border: 0; box-shadow: none; }
 #you-list, #you-rows, #you-page { gap: 10px; }
@@ -1295,7 +1295,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .chip:hover:not(:disabled, [aria-pressed="true"]) { --chip-bg: color-mix(in srgb, var(--paper) 6%, transparent); }
 .chip[aria-pressed="true"] { --bl: var(--paper); --hl: var(--velvet); }
 /* filled chips: no hairline, a light top edge (their fill is their own, see .chip in style.css) */
-:is(.chip.primary, .chip.friend-yes, .chip.pf-friend, .chip.ff-cta, .chip.notice-write, .chip.notice-send:not(:disabled), .chip.moment-next, .chip.compose-thumb[aria-pressed="true"]) { --bl: transparent; --hl: rgb(255 255 255 / .6); }
+:is(.chip.primary, .chip.friend-yes, .chip.pf-friend, .chip.notice-write, .chip.notice-send:not(:disabled), .chip.moment-next, .chip.compose-thumb[aria-pressed="true"]) { --bl: transparent; --hl: rgb(255 255 255 / .6); }
 /* filter words stay words; only the current one is outlined */
 .dc-line .chip:not(.genres-toggle):not(.instant-toggle) { --bl: transparent; --hl: transparent; }
 .dc-line .chip[aria-pressed="true"] { --bl: color-mix(in srgb, var(--text) 55%, transparent); --hl: var(--text); }
@@ -1494,11 +1494,11 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
    cards: they sit one level deeper (.set-group > .set-stack) than the 2e panel rule reaches. Now square with the
    same cut as the buttons: top-left + bottom-right chamfer, hairline frame drawn in ::after so row fills can't cover
    it. The theme tiles' little previews lose their radius too (the colour dot stays round). */
-:is(#you-page, #house-body) .set-group > .set-stack, :is(#you-page, #house-body) .set-card:not(.set-stack > *) {
+:is(#you-page, #house-body) .set-group > .set-stack, :is(#you-page, #house-body) .set-card:not(.set-stack > *), :is(.notice, .empty-page):not(.set-stack *, #picker *) {
   --c: 14px; --bl: var(--hairline-2);
   position: relative; border: 0; border-radius: 0;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
-:is(#you-page, #house-body) .set-group > .set-stack::after, :is(#you-page, #house-body) .set-card:not(.set-stack > *)::after {
+:is(#you-page, #house-body) .set-group > .set-stack::after, :is(#you-page, #house-body) .set-card:not(.set-stack > *)::after, :is(.notice, .empty-page):not(.set-stack *, #picker *)::after {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
     linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) left top / var(--c) var(--c) no-repeat,

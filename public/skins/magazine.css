@@ -75,7 +75,8 @@
   font: 600 clamp(34px, 26px + 2.2vw, 64px)/1.02 var(--mz-serif); letter-spacing: -.02em;
   padding-bottom: 10px; border-bottom: 1px solid var(--mz-rule-strong);
 }
-:root[data-skin="magazine"] .view-head { border-bottom: 1px solid var(--mz-rule-strong); padding-bottom: 10px; }
+:root[data-skin="magazine"] .ff-top .view-heading { border-bottom: 0; padding-bottom: 0; }
+:root[data-skin="magazine"] :is(.view-head, .ff-top) { border-bottom: 1px solid var(--mz-rule-strong); padding-bottom: 10px; }
 :root[data-skin="magazine"] .view-head :is(.view-heading, h2) { border-bottom: 0; padding-bottom: 0; }
 /* the page change: a quiet page turn (opacity + a few px), nothing more */
 :root[data-skin="magazine"] .view { animation: mz-turn 320ms cubic-bezier(.2, .7, .2, 1); }
@@ -482,7 +483,7 @@
 :root[data-skin="magazine"] :is(.row-menu, .cc-menu) { border-radius: 0 !important; background: var(--curtain); border: 1px solid var(--mz-rule-2); box-shadow: 0 16px 40px -20px rgb(0 0 0 / .6); }
 :root[data-skin="magazine"] .row-menu-item { border-radius: 0 !important; }
 :root[data-skin="magazine"] .row-menu-item + .row-menu-item { border-top: 1px solid var(--mz-rule); }
-:root[data-skin="magazine"] .notice h3 { font-family: var(--mz-serif); font-weight: 600; font-size: 26px; }
+:root[data-skin="magazine"] :is(.notice, .empty-page) h3 { font-family: var(--mz-serif); font-weight: 600; font-size: 26px; }
 :root[data-skin="magazine"] .lilin-sign { display: none; }
 
 /* themed dropdowns (ph-select.css loads after this sheet: these selectors outrank its) */

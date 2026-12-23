@@ -271,7 +271,8 @@
 .pf-diary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .pf-diary-head .pf-diary-title { margin-bottom: 0; }
 .pf-diary-filter { display: flex; gap: 6px; }
-.pf-diary-filter .chip { min-height: 32px; padding-inline: 12px; font-size: 13px; }
+.pf-diary-filter .chip { min-height: 32px; padding-inline: 12px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 430px) { .pf-diary-filter .chip { padding-inline: 10px; } }
 .pf-entry-day.is-range { margin-inline: -4px; font-size: 12px; letter-spacing: -.03em; white-space: nowrap; }
 .pf-show-run { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; border-bottom: 1px solid var(--hairline); }
 .pf-show-run > .pf-entry { border-bottom: 0; }
