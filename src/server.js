@@ -159,7 +159,7 @@ import { svg as qrSvg } from './qr.js';
 import { waitProgress, waitFetch } from './travel-waits.js';
 import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
-import { createTrust } from './trust.js';
+import { createTrust, unresolved } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress, addressBucket, TV_HEADER, isRemote } from './auth.js';
 import { osOf, nameIpad, deviceName } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
@@ -1696,12 +1696,20 @@ function librarySource(id) {
   const full = path.resolve(MEDIA_DIR, rel);
   // Reject paths outside MEDIA_DIR, and ids that decode to something no path can hold.
   if (!full.startsWith(MEDIA_DIR + path.sep) || full.includes('\0')) throw new HttpError(400, 'Invalid file.');
+  // The library lists videos only: whatever else lies in the folder (text files, images) has no id.
+  if (!VIDEO_EXT.has(path.extname(full).toLowerCase())) throw new HttpError(400, 'Invalid file.');
   return full;
 }
 const libraryPath = (id) => converter.preferConverted(librarySource(id));
 
 // ---------- qBittorrent ----------
 let qbitCookie = '';
+let qbitWarned = 0; // the pages ask every few seconds: one line in the log every 10 minutes is enough
+function qbitUnreachable() {
+  if (Date.now() - qbitWarned < 10 * 60_000) return;
+  qbitWarned = Date.now();
+  console.warn(`[downloads] qBittorrent isn’t reachable at ${QBIT_URL}`);
+}
 let qbitSigningIn = null;
 
 function qbitLogin() {
@@ -1748,7 +1756,8 @@ async function qbitRequest(endpoint, init = {}, retry = true) {
     if (qbitCookie) headers.cookie = qbitCookie;
     r = await fetch(QBIT_URL + endpoint, { ...init, headers, signal: AbortSignal.timeout(15000) });
   } catch {
-    throw new HttpError(503, 'qBittorrent isn’t reachable. Is it running with Web UI turned on?'); // its address is on the server's start-up lines, not for every member
+    qbitUnreachable(); // the address goes in the log: everyone who downloads can see the message
+    throw new HttpError(503, 'qBittorrent isn’t reachable. Is it running with Web UI turned on?');
   }
   if ((r.status === 401 || r.status === 403) && retry) {
     await qbitLogin();
@@ -7157,6 +7166,7 @@ async function handleApi(req, res, url) {
     // "Server: FlareSolverr: no answer at …" ends in a service's own detail line.
     const speakIssue = (line) => { const whole = translate(line); return whole !== line ? whole : line.replace(/^(.*: )(.*)$/, (m, head, tail) => head + translate(tail)); };
     if (Array.isArray(report?.issues)) report.issues = report.issues.map(speakIssue);
+    report.machines = report.machines.map((x) => ({ ...x, failed: x.failed.map((line) => translate(line)) })); // "3 one-off jobs failed"
     return sendJson(res, 200, report);
   }
   if (p === '/api/house/screentime') {
@@ -8650,6 +8660,10 @@ async function handleApi(req, res, url) {
     activity.record(req, 'cast', `${session.title}${session.subtitle ? ` ${session.subtitle}` : ''} → ${session.deviceName}`);
     return sendJson(res, 200, { session: { ...session, mine: true } });
   }
+  // A TV that's playing: its remote is for people at home (like starting something on it), or whoever started this one.
+  if ((m = p.match(/^\/api\/cast\/([\w-]+)\/(?:status|control|subtitles)$/)) && !isMine(req, m[1]) && !(await castAllowed(req))) {
+    throw new HttpError(403, 'You’re away from home, so the TVs there aren’t available. Play it on this device instead.');
+  }
   if ((m = p.match(/^\/api\/cast\/([\w-]+)\/subtitles$/)) && req.method === 'POST') {
     // DLNA can't swap subtitles mid-playback: restart with the new track and seek back.
     const body = await readJson(req);
@@ -9380,7 +9394,7 @@ server.headersTimeout = server.keepAliveTimeout + 5000;
 // proxy that opens /c to everyone can take them for something under /c. Browsers and the apps never send these.
 function plainPath(target) {
   const p = String(target || '').split(/[?#]/)[0];
-  return p.startsWith('/') && !p.startsWith('//') && !p.includes('\\') && !/\/(?:\.|%2e){1,2}(?:\/|$)/i.test(p);
+  return p.startsWith('/') && !p.startsWith('//') && !unresolved(p);
 }
 // Which release runs here is for this machine's own tools (doctor, the installers, CI) and the home network. A visitor from
 // the internet only learns that Lilin is up: the exact version tells a stranger which known faults to try.

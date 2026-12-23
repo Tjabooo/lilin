@@ -418,10 +418,21 @@ async function services() {
 const pct = (d) => (d.size ? d.used / d.size : 0);
 const gb = (b) => `${Math.round(b / 1e9)} GB`;
 
+// `systemd-run` names a one-off job itself (run-p2228064-i6393322.scope, run-u12.service): once it has ended the name
+// says nothing, so those are counted. Everything with a name of its own (lilin.service, a mount) stays listed.
+const ONE_OFF = /^(?:user:)?run-(?:u\d+|r[0-9a-f]{8,}|p\d+-i\d+|\d+)\.(?:scope|service|timer|path|socket)$/;
+const oneOffs = (n) => `${n} one-off ${n === 1 ? 'job' : 'jobs'} failed`;
+export function failedUnits(failed) {
+  const named = failed.filter((u) => !ONE_OFF.test(u));
+  return { named, oneOff: failed.length - named.length };
+}
+
 function machineIssues(m) {
   const issues = [];
   for (const d of m.disks) if (pct(d) >= DISK_WARN) issues.push(`${m.host}: ${d.mount} is ${Math.round(pct(d) * 100)} % full (${gb(d.size - d.used)} free)`);
-  if (m.failed.length) issues.push(`${m.host}: failed ${m.failed.length === 1 ? 'service' : 'services'} ${m.failed.join(', ')}`);
+  const { named, oneOff } = failedUnits(m.failed);
+  if (named.length) issues.push(`${m.host}: failed ${named.length === 1 ? 'service' : 'services'} ${named.join(', ')}`);
+  if (oneOff) issues.push(`${m.host}: ${oneOffs(oneOff)}`);
   if (m.lastBackup && Date.now() - m.lastBackup * 1000 > BACKUP_WARN_MS) issues.push(`${m.host}: last backup ${Math.round((Date.now() - m.lastBackup * 1000) / 86400000)} days ago`);
   if (m.battery && m.battery.pct <= 10 && m.battery.status !== 'Charging') issues.push(`${m.host}: battery at ${m.battery.pct} %`);
   if (m.secureBoot === false) issues.push(`${m.host}: Secure Boot is off`);
@@ -430,6 +441,7 @@ function machineIssues(m) {
   return issues;
 }
 
+const shownFailed = (failed) => { const { named, oneOff } = failedUnits(failed); return oneOff ? [...named, oneOffs(oneOff)] : named; };
 export async function houseReport() {
   const [cpu, svc, disks, vpn] = await Promise.all([cpuBusy(), services(), Promise.all(dirs.map(async (d) => ({ label: d.label, dir: d.dir, ...(await disk(d.dir)) }))), torrentVpn()]);
   const server = {
@@ -447,7 +459,7 @@ export async function houseReport() {
   for (const s of svc) if (!s.ok) issues.push(`Server: ${s.name}: ${s.detail}`);
   if (vpn && !vpn.ok) issues.push(`Server: torrent VPN ${vpn.tunnel}${vpn.problems.length ? `: ${vpn.problems[0]}` : ''}`);
   const list = Object.values(machines).sort((a, b) => a.host.localeCompare(b.host)).map((m) => ({
-    ...m, away: Date.now() - m.at > QUIET_MS, issues: machineIssues(m),
+    ...m, failed: shownFailed(m.failed), away: Date.now() - m.at > QUIET_MS, issues: machineIssues(m),
   }));
   for (const m of list) if (!m.away) issues.push(...m.issues); // an away laptop's last report is old news
   const powerList = Object.values(power).sort((a, b) => a.host.localeCompare(b.host)).map(powerView);

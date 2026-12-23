@@ -138,6 +138,14 @@ export function accessTeamOf(redirectUris) {
 }
 
 // ---------- request sanitizing ----------
+// An address with dot segments or backslashes, as it was sent: "/c/../api/me" is under /c (which the proxy lets through
+// without signing anyone in, docs/remote-access.md) to a proxy that doesn't resolve it, and /api/me here. So it carries
+// no identity from the proxy. Browsers and apps resolve those themselves: nobody signed in ever sends one.
+export function unresolved(target) {
+  const p = String(target || '').split(/[?#]/)[0];
+  return p.includes('\\') || /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(p);
+}
+
 export function createTrust({
   trustedProxies = process.env.TRUSTED_PROXIES ?? '127.0.0.1,::1',
   teamDomain = process.env.CF_ACCESS_TEAM_DOMAIN,
