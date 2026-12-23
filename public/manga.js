@@ -2412,7 +2412,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     };
     document.addEventListener('keydown', keys, true);
 
-    function setBars(on) { bars = on; el.classList.toggle('bars-hidden', !on); if (!on) { menu = false; drawBar(); } }
+    // Scrolling down asks for this every few pixels: the bar (a picker with every chapter in it) is only redrawn to close its menu.
+    function setBars(on) { if (on !== bars) { bars = on; el.classList.toggle('bars-hidden', !on); } if (!on && menu) { menu = false; drawBar(); } }
 
     // Time spent reading (the streak card and the year in comics on the Comics tab): counted while someone's turning or scrolling.
     let lastActive = Date.now(), activeSecs = 0;
