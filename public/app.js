@@ -2253,6 +2253,26 @@ function mergeHomeRows(rows) {
   }
   return out;
 }
+// The first time Discover draws, the billboard's picture goes first: every poster and still on the page waits until it's
+// in. Together they'd share a phone's line and the largest picture came last, seconds later.
+const firstPicture = { wait: null, used: false, held: new Set() };
+const afterFirstPicture = (f) => (firstPicture.wait ? firstPicture.wait.then(f) : f());
+function holdForFirstPicture(bb) {
+  if (firstPicture.used) return;
+  firstPicture.used = true;
+  firstPicture.wait = bb._firstIn.then(() => {
+    firstPicture.wait = null;
+    for (const img of firstPicture.held) { for (const a of ['srcset', 'src']) if (img.dataset[a]) { img.setAttribute(a, img.dataset[a]); delete img.dataset[a]; } }
+    firstPicture.held.clear();
+  });
+}
+function holdPictures(nodes) {
+  if (!firstPicture.wait) return;
+  for (const node of nodes) for (const img of node.querySelectorAll?.('img[loading="lazy"][src]') || []) {
+    for (const a of ['srcset', 'src']) if (img.hasAttribute(a)) { img.dataset[a] = img.getAttribute(a); img.removeAttribute(a); }
+    firstPicture.held.add(img);
+  }
+}
 // Rows that arrive later fill a slot, so nothing above them jumps.
 // id: the slot keeps the room this row took last time (held.js), so nothing under it moves when it lands.
 const held = createHeld({ user: () => state.me?.id ?? 0, skin: () => document.documentElement.dataset.skin || '' });
@@ -2269,6 +2289,7 @@ function rowSlot(promise, signal, id = null) {
   promise.then((el) => {
     if (signal.aborted || !slot.isConnected) return;
     const nodes = el instanceof DocumentFragment ? [...el.childNodes] : el ? [el] : [];
+    holdPictures(nodes);
     slot.replaceWith(...nodes);
     if (name) measureRow(name, nodes, signal);
   }).catch(() => slot.remove());
@@ -2419,7 +2440,9 @@ async function renderDiscover() {
     const [trending, ...rest] = rows;
     const moods = disc.type === 'anime' ? null : anime ? vibesUi.tabRow(tabMoods, signal) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
       .then((pick) => vibesUi.row(disc.type, signal, { lead: pick })); // vibes: the Moods row
-    const fy = forYouSeeds().then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null));
+    const bb = data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null;
+    if (bb) holdForFirstPicture(bb);
+    const fy = afterFirstPicture(() => forYouSeeds()).then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null));
     // One seasonal slot: a holiday row in its week (Christmas, Halloween…), else Good morning / Late night (daypart)
     const moment = !anime && holidayUi.row(disc.type, signal).catch(() => null).then((r) => r || daypartUi.row(disc.type, signal));
     // Every block has an id, so Customize home (home-layout.js) can hide and move it per tab.
@@ -2450,11 +2473,13 @@ async function renderDiscover() {
       ...listBlocks,
     ].filter((b) => b && b.id);
     disc.home = { tab: disc.type, list: blocks.map(({ id, title }) => ({ id, title })) };
-    content.replaceChildren(...[
-      ...homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
+    const page = [
+      ...homeTop(bb),
       ...homeLayout.apply(disc.type, blocks),
       h('div', { class: 'hl-foot' }, h('button', { type: 'button', class: 'chip hl-open', onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'), h('span', {}, T('Customize home')))),
-    ].filter(Boolean));
+    ].filter(Boolean);
+    holdPictures(page);
+    content.replaceChildren(...page);
     if (popularSlot.isConnected) social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => popularReady(shelf || null), () => popularReady(null));
   } catch (err) {
     if (err.name !== 'AbortError') content.replaceChildren(notice(T('Couldn’t load Discover'), err.message, renderDiscover));
@@ -2870,7 +2895,7 @@ function stoppedFrame(id, time, art) {
     art.insertBefore(frame, art.querySelector('.poster-progress'));
     requestAnimationFrame(() => requestAnimationFrame(() => frame.classList.add('is-in')));
   };
-  img.src = url;
+  afterFirstPicture(() => { img.src = url; });
 }
 const CONTINUE_SIZES = '(min-width: 1600px) 420px, (min-width: 900px) 340px, (min-width: 600px) 300px, 74vw'; // --row-wide
 // Continue watching: landscape cards that resume playback. Episodes show their still, films a backdrop.
