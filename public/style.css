@@ -614,7 +614,7 @@ main {
 .title-card .sub:has(> .part) { --dot: .8em; margin-left: calc(-1 * var(--dot)); clip-path: inset(0 0 0 var(--dot)); }
 .sub > .part { position: relative; padding-left: var(--dot, 0); white-space: nowrap; }
 .sub .part-dot { position: absolute; left: 0; width: var(--dot); overflow: hidden; font-style: normal; letter-spacing: 0; text-align: center; }
-.title-card .sub.is-fresh { white-space: normal; }
+.title-card .sub.is-fresh { display: block; white-space: normal; }
 .sub.is-fresh > .part { display: inline-block; }
 
 /* Instant: a small lit bolt, top left, on what's on the server (it plays at once). With words on the billboard and the
