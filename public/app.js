@@ -11359,14 +11359,21 @@ function openWhatsNew(updates, { latest = null, stale = false, history = false, 
   if (!counts[whatsNewView.kind]) whatsNewView.kind = 'all';
   const list = h('div', { class: 'whats-new-list' });
   const tabs = kinds.length > 2 && h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') });
+  let drawn = 0;
   const draw = () => {
     const kind = whatsNewView.kind;
     tabs?.replaceChildren(...kinds.map(([k, label]) => h('button', {
       type: 'button', class: `is-${k}`, 'aria-pressed': String(k === kind),
       onclick: () => { if (whatsNewView.kind === k) return; whatsNewView.kind = k; draw(); list.closest('.sheet')?.scrollTo({ top: 0 }); },
     }, k !== 'all' && h('span', { class: 'update-bulb', 'aria-hidden': 'true' }), T(label), h('span', { class: 'whats-new-count' }, counts[k]))));
-    const shown = updates.map((e) => updateEntry(e, !single, kind)).filter(Boolean);
-    list.replaceChildren(...(shown.length ? shown : [h('p', { class: 'muted' }, T('No updates yet.'))]));
+    // Hundreds of updates: the first screens now, the rest a few at a time right after, so the sheet opens at once.
+    const run = ++drawn, left = updates.filter((e) => e.items.some((i) => kind === 'all' || updateKind(i) === kind));
+    const more = () => {
+      list.append(...left.splice(0, 25).map((e) => updateEntry(e, !single, kind)));
+      if (left.length) setTimeout(() => { if (run === drawn && list.isConnected) more(); }, 30);
+    };
+    list.replaceChildren(...(left.length ? [] : [h('p', { class: 'muted' }, T('No updates yet.'))]));
+    more();
   };
   draw();
   $('#picker-body').replaceChildren(h('div', { class: 'whats-new' },
