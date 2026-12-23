@@ -134,3 +134,17 @@ test('byte progress polls patch cards without reading full library; partial-pack
   await h.run('refreshMediaLibrary()');
   assert.equal(h.logs.filter(x => x[1] === '/api/library').length, initialReads + 2, 'external filesystem additions still discovered on the bounded fallback');
 });
+
+test('a page that has the library sends its tag back and keeps everything when the server says it is the same', async () => {
+  let answer = { ...data([{ id: 'a' }]), tag: 'one' };
+  const h = harness({ request: async () => answer });
+  await h.run('loadLibrary()'); const library = h.context.state.library;
+  answer = { same: true, tag: 'one' };
+  assert.equal(await h.run('loadLibrary()'), false);
+  assert.equal(h.context.state.library, library);
+  assert.deepEqual(h.logs.filter(x => x[0] === 'request').map(x => x[1]), ['/api/library', '/api/library?have=one']);
+  h.run('librarySignature = null'); answer = { ...data([{ id: 'a' }]), tag: 'one' }; // Undo puts deleted titles back
+  await h.run('loadLibrary()');
+  assert.equal(h.logs.filter(x => x[0] === 'request').at(-1)[1], '/api/library');
+  assert.notEqual(h.context.state.library, library);
+});

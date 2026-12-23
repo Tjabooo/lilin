@@ -9,7 +9,7 @@
 import { T, locale } from './i18n.js';
 import { contentsItems, contentsKinds } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
-import { createReader, localDay, readingAgain, resolveHref } from './book-reader.js';
+import { localDay, openingAt, readingAgain } from './reading-time.js';
 import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
 import { viewingAs } from './view-as.js';
 import { isAway, offline } from './books-offline.js';
@@ -40,8 +40,10 @@ const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span')
 
 // ---------- pure helpers (tests/books.test.mjs) ----------
 
-// The reader and its helpers live in book-reader.js (these stay importable from here for the tests).
-export { cleanPrefs, percentOf, resolveHref, sanitizeChapter, FONT_MIN, FONT_MAX, THEMES, FACES } from './book-reader.js';
+// The reader (book-reader.js, as big as this file) loads on its own: quietly while the Books tab shows, else with the
+// first book opened.
+let createReader = null;
+const loadReader = async () => (createReader ||= (await import('./book-reader.js')).createReader);
 
 // "1.4 MB"
 export function bytes(n) {
@@ -215,7 +217,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function loadStats(force = false) {
     if (!force && stats && Date.now() - statsAt < 60000) return;
     statsAt = Date.now();
-    api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { stats = x; if (active && tab === 'library' && !openSeriesKey) render(); }).catch(() => {});
+    api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { const same = JSON.stringify(x) === JSON.stringify(stats); stats = x; if (!same) drawStats(); }).catch(() => {});
+  }
+  // Only the reading card changes with it: the covers under it stay as they are.
+  function drawStats() {
+    if (!active) { undrawn = true; return; }
+    if (tab !== 'library' || openSeriesKey) return;
+    const top = root.querySelector('.bk-lib-top'), was = top?.querySelector(':scope > .rc'), now = filter ? null : readingCard();
+    if (!top || !now) render(); else if (was) was.replaceWith(now); else top.append(now);
   }
   let loadAgain = false;
   async function load(force = false) {
@@ -224,7 +233,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!force && lib && Date.now() - loadedAt < 30000) return null;
     loadStats(force);
     loading = (async () => {
-      try { lib = await api('/api/books/library'); libErr = null; loadedAt = Date.now(); }
+      const plain = (x) => JSON.stringify({ ...x, scan: null }), was = !force && lib && !libErr ? plain(lib) : null;
+      try { lib = await api('/api/books/library'); libErr = null; loadedAt = Date.now(); if (was && !loadAgain && was === plain(lib)) return; }
       catch (e) {
         libErr = e.message;
         // No connection and nothing loaded yet: the books saved on this device, which open as usual (sw.js).
@@ -233,7 +243,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }
       finally { loading = null; }
       if (loadAgain) { loadAgain = false; await load(true); return; }
-      if (active) render();
+      draw();
     })();
     return loading;
   }
@@ -244,7 +254,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const want = readLang;
     try { const d = await api(`/api/books/catalogue?${lq()}`); if (want === readLang) { cat.home = d; cat.at = Date.now(); } }
     catch (e) { if (want === readLang) cat.err = e.message; }
-    finally { cat.busy = false; if (active) render(); }
+    finally { cat.busy = false; draw(); }
   }
   // exact: as typed, no correction ("Search for “…” instead").
   async function runSearch(q, exact = false) {
@@ -256,7 +266,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     searching = true; searchSince = Date.now(); render();
     try { const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(q)}&${lq()}${exact ? '&exact=1' : ''}`); if (mine === searchNo) results = r; }
     catch (e) { if (mine === searchNo) searchErr = e.message; }
-    finally { if (mine === searchNo) { searching = false; if (active) render(); } }
+    finally { if (mine === searchNo) { searching = false; draw(); } }
   }
   async function moreResults() {
     if (!results?.more || searching) return;
@@ -267,7 +277,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(results.corrected?.query || q)}&page=${page}&${lq()}`);
       if (mine === searchNo) { const seen = new Set(results.items.map((c) => c.id)); results = { ...r, corrected: results.corrected, items: [...results.items, ...r.items.filter((c) => !seen.has(c.id))] }; }
     } catch (e) { if (mine === searchNo) toast(e.message); }
-    finally { if (mine === searchNo) { searching = false; if (active) render(); } }
+    finally { if (mine === searchNo) { searching = false; draw(); } }
   }
 
   // ---------- dropped files ----------
@@ -319,7 +329,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     render();
     window.scrollTo({ top: 0 });
   }
+  let undrawn = true; // something changed while another tab was showing
+  const draw = () => { if (active) render(); else undrawn = true; };
   function render() {
+    undrawn = false;
     // Typing in a search box survives the redraw.
     const ae = document.activeElement;
     const keep = ae && root.contains(ae) && ae.dataset?.keep ? { key: ae.dataset.keep, pos: ae.selectionStart } : null;
@@ -671,7 +684,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       btn.querySelector('.mg-save-label').textContent = job.stop ? T('Stopping') : T('Saving');
       btn.querySelector('.mg-save-count').textContent = `${pct} %`;
     } else if (btn) btn.replaceWith(keepButton(sheet?.bookId === id && sheet.book ? sheet.book() : { id, title: shelf.entry(id)?.title || '' }));
-    if (!job && active && tab === 'library' && !reader) render(); // the mark on its cover
+    if (!job && tab === 'library' && !reader) draw(); // the mark on its cover
   });
   // What was read without a connection goes to Lilin once there is one: on opening, on coming back, when the line returns.
   const sendWaiting = () => {
@@ -948,7 +961,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       L.items.push(...r.items.filter((c) => !seen.has(c.id)));
       L.page = page; L.more = Boolean(r.more && r.items.length); L.error = null;
     } catch (e) { if (list === L) L.error = e.message; }
-    finally { L.busy = false; if (list === L && active) render(); }
+    finally { L.busy = false; if (list === L) draw(); }
   }
   function listBody() {
     const L = list;
@@ -1364,10 +1377,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     s.book = () => d || b;
     // Back from reading: your new place on the button, the line under it and the contents.
     s.refresh = () => api(`/api/books/${b.id}`).then((x) => { d = x; b.progress = x.progress; err = null; s.render(); }).catch(() => {});
-    api(`/api/books/${b.id}`).then((x) => { d = x; if (!readOnly()) shelf.follow(x); }).catch((e) => { err = e.message; }).finally(() => s.render());
+    api(`/api/books/${b.id}`).then((x) => { d = x; if (!readOnly()) { shelf.follow(x); fetchAhead(x); } }).catch((e) => { err = e.message; }).finally(() => s.render());
     if (b.format !== 'pdf') {
-      api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; s.render(); }).catch(() => {});
-      api(`/api/books/${b.id}/friends`).then((x) => { st.people = x.people; s.render(); }).catch(() => {});
+      api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; if (x.readers?.length) s.render(); }).catch(() => {}); // (drawn again only for what it shows: friends reading it)
+      api(`/api/books/${b.id}/friends`).then((x) => { st.people = x.people; if (x.people?.length) s.render(); }).catch(() => {});
     }
   }
   async function del(book) {
@@ -1478,6 +1491,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // The server lost the file and there's no copy saved on this device: nothing to open.
   const gone = (b) => Boolean(b?.missing) && !shelf.isSaved(b.id);
+  // The chapter Read opens, fetched while the book's page is open (one book's, the last one looked at).
+  let aheadOf = null; // { id, chapter, answer }
+  function fetchAhead(book) {
+    if (book.format === 'pdf' || !book.chapters?.length) return;
+    const chapter = openingAt(book), mine = { id: book.id, chapter, answer: api(`/api/books/${book.id}/chapter/${chapter}`) };
+    aheadOf = mine;
+    mine.answer.catch(() => { if (aheadOf === mine) aheadOf = null; });
+  }
   function openReader(book, at = null) {
     if (gone(book)) { openBook(book); return; }
     if (readOnly()) { toast(T('Books don’t open while you’re viewing as someone else.')); return; }
@@ -1489,8 +1510,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     document.documentElement.classList.add('bk-lock');
     // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
     let inner = null;
-    const r = { bookId: book.id, close: () => inner.close() };
-    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
+    const r = { bookId: book.id, close: () => (inner ? inner.close() : closeReaderNow(el)) };
+    const open = () => createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, ahead: (i) => (aheadOf?.id === book.id && aheadOf.chapter === i ? aheadOf.answer : null), onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
+    if (book.format === 'pdf') inner = pdfReader(el, book);
+    else if (createReader) inner = open();
+    else {
+      loadReader().then(() => { if (reader === r) inner = open(); })
+        .catch(() => { if (reader === r) { toast(T('No connection to Lilin. Check your Wi-Fi and try again.')); closeTopOverlay(); } });
+    }
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }
@@ -1549,10 +1576,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     setActive(on) {
       active = on;
       if (!on) return;
-      render();
+      if (undrawn || !root.querySelector('.bk')) render(); // (as it was when you left it: nothing to draw again)
       load();
       sendWaiting();
       resumeSaves();
+      setTimeout(() => { if (active) loadReader().catch(() => {}); }, 1500); // once the tab itself is in
       if (tab === 'discover') loadHome(); // the catalogue's front page; nothing is searched until someone types
       reopen();
     },

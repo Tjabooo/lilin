@@ -58,6 +58,7 @@
     } catch { /* storage blocked: English until the app has started */ }
   </script>
   <style>html.i18n-wait body { visibility: hidden; }</style>
+  <link rel="preconnect" href="https://image.tmdb.org"><!-- posters: the connection is ready when the first one is asked for -->
   <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
   <!-- media="print" … onload: fetched without holding up the first picture; app.js waits for them before it draws a page. Same order, same rules. -->
   <link rel="stylesheet" href="/style.css">
@@ -124,36 +125,36 @@
       <nav class="tabs" aria-label="Sections">
         <button class="tab" data-view="discover" aria-current="page">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M10 9.5v5l4-2.5z"/></svg>
-          <span>Discover</span>
+          <span class="tab-word">Discover</span>
         </button>
         <button class="tab" data-view="live" hidden><!-- app.js shows it unless LIVE_TV=off -->
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12.5" rx="2"/><path d="m8 3 4 4 4-4"/><circle cx="17.5" cy="10.5" r="1" fill="currentColor" stroke="none"/></svg>
-          <span>Live</span>
+          <span class="tab-word">Live</span>
         </button>
         <!-- read: manga, manhwa and manhua (shown when /api/status says manga) -->
         <button class="tab" data-view="read" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>
-          <span>Comics</span>
+          <span class="tab-word">Comics</span>
         </button>
         <!-- books: the Books tab (shown when /api/status says books) -->
         <button class="tab" data-view="books" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h4.5v15H5zM9.5 6.5H14v13H9.5z"/><path d="m15.2 7.3 3.9-1 3 12.6-3.9 1z"/></svg>
-          <span>Books</span>
+          <span class="tab-word">Books</span>
         </button>
         <!-- friends: the Friends tab (friends-feed.js), for everyone who can have friends -->
         <button class="tab" data-view="friends" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c0-3.6 2.9-5.8 6.5-5.8s6.5 2.2 6.5 5.8"/><path d="M15.5 5.2a3.4 3.4 0 0 1 0 6.6M17.5 13.9c2.4.6 4 2.5 4 5.6"/></svg>
-          <span>Friends</span>
+          <span class="tab-word">Friends</span>
         </button>
         <button class="tab" data-view="house" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>
-          <span>House</span>
+          <span class="tab-word">House</span>
           <b class="tab-dot" hidden></b>
         </button>
         <!-- You: your face (app.js); on wide screens the face at the far right of the header opens it instead -->
         <button class="tab" data-view="you">
           <i class="tab-face"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></i>
-          <span>You</span>
+          <span class="tab-word">You</span>
           <b class="tab-dot" hidden></b>
         </button>
       </nav>
@@ -472,9 +473,13 @@
       const lang = document.documentElement.classList.contains('i18n-wait') ? 'sv' : 'en';
       {
         Object.assign(headers, { 'X-Lilin-Client': id, 'X-Lilin-Lang': lang });
-        const page = { read: ['/api/manga/home'], books: ['/api/books'], friends: ['/api/feed'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
+        const page = { read: ['/api/manga/home'], books: ['/api/books/library'], friends: ['/api/feed?filter=all'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
         window.lilinEarly = Object.fromEntries(['/api/status', '/api/library', localStorage.getItem('lilin:all-downloads') ? '/api/downloads?all=1' : '/api/downloads', '/api/cast/sessions',
-          '/api/me/progress', '/api/watchlist', '/api/travel', ...page].map((p) => { const r = fetch(p, { headers }); r.catch(() => {}); return [p, r]; }));
+          '/api/me/progress', '/api/watchlist', '/api/travel', ...page].map((p) => {
+          // read to the end right away: an answer nobody picks up must not hang on to the connection
+          const r = fetch(p, { headers }).then(async (x) => new Response(await x.blob(), { status: x.status, headers: x.headers }));
+          r.catch(() => {}); return [p, r];
+        }));
       }
     } catch { /* storage blocked: app.js asks */ }
   </script>

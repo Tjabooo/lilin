@@ -468,6 +468,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page [data-lines] > [data-blank] { height: .9em; }
 .bk-page pre[data-lines] > span { white-space: pre-wrap; }
 .bk-page img[data-missing] { display: none; } /* in the file's list but not in the file (book-reader.js) */
+.bk-page img[data-wait] { width: min(var(--w) * 1px, 100%); aspect-ratio: var(--r); } /* its room until it's in */
 .bk-page img[data-inline] { display: inline; margin: 0 .05em; border-radius: 0; vertical-align: middle; }
 .bk-page a[href], .bk-page a[data-href] { color: var(--bk-accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 /* a quotation or a letter: set in and a touch smaller, as on a printed page, in the text's own colour */
@@ -699,6 +700,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader.is-spread .bk-r-frame-pages { left: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2), env(safe-area-inset-left, 0px) + 12px); right: max(var(--bk-mr), calc((100% - 2 * var(--bk-maxw) - 4em) / 2), env(safe-area-inset-right, 0px) + 12px); }
 .bk-reader[data-mode="pages"] .bk-page { position: relative; max-width: none; margin: 0; padding: 0; column-fill: auto; will-change: transform; }
 .bk-reader[data-mode="pages"] .bk-page img { width: auto; max-width: 100%; max-height: calc(var(--bk-ph, 80vh) - 1.5em); object-fit: contain; break-inside: avoid; }
+.bk-reader[data-mode="pages"] .bk-page img[data-wait] { width: min(var(--w) * 1px, 100%, (var(--bk-ph, 80vh) - 1.5em) * var(--r)); }
 .bk-reader[data-mode="pages"] .bk-page :is(h1, h2, h3, h4) { break-after: avoid; }
 .bk-reader[data-mode="pages"] .bk-page > :first-child, .bk-reader[data-mode="pages"] .bk-page [data-top] { margin-top: 0; }
 .bk-reader[data-mode="pages"] .bk-page figure { break-inside: avoid; }
@@ -1253,7 +1255,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader[data-theme="black"] { --bk-bg: #000; --bk-fg: #d6cfc5; --bk-dim: #8a8178; --bk-line: rgb(255 255 255 / .08); --bk-chrome: rgb(0 0 0 / .92); color-scheme: dark; }
 .bk-reader[data-theme="lilin"] { --bk-bg: #1a0d13; --bk-fg: #f0dcd8; --bk-dim: #a88c90; --bk-line: rgb(255 190 200 / .1); --bk-chrome: rgb(26 13 19 / .92); color-scheme: dark; }
 .bk-r-set .bk-pick:has(.bk-swatch-black) { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; } /* five in one row, not four and one */
-.bk-r-set .bk-pick:has(.bk-swatch-black) button { padding: 0; font-size: 12px; }
+.bk-r-set .bk-pick:has(.bk-swatch-black) .bk-swatch { padding: 0; font-size: 12px; }
 
 /* text: paragraphs, lines that don't strand, justified with hyphens and tighter spaces */
 .bk-page p { text-wrap: pretty; orphans: 2; widows: 2; }
