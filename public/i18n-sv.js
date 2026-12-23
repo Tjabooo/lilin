@@ -5067,7 +5067,7 @@ export default {
   "This device now plays {0}p. Change it any time in the player’s Quality menu.": "Den här enheten spelar nu {0}p. Ändra när du vill i spelarens Kvalitet-meny.",
   "This device now plays Original quality.": "Den här enheten spelar nu i originalkvalitet.",
   "Looking for a sharper copy. It downloads in the background.": "Letar efter en skarpare kopia. Den laddas ner i bakgrunden.",
-  "Early exits": "Tidiga avbrott",
+  "Early exits": "Avhopp",
   "Nothing new": "Inget nytt",
   "the file": "filen",
   "a converted copy": "en konverterad kopia",

@@ -217,7 +217,7 @@ export function createPulse({ h, api, people, segmented, clock, fmtBytes, openTi
   function page() {
     if (!view.loading && Date.now() - view.at > 60000) load().then(rerender);
     const d = view.data;
-    if (!d) return [h('div', { class: 'pulse' }, h('p', { class: 'muted' }, view.error || T('Loading…')), view.error && h('button', { type: 'button', class: 'retry', onclick: () => { view.error = null; view.at = 0; rerender(); } }, T('Try again')))];
+    if (!d) return [h('div', { class: 'pulse' }, h('p', { class: 'muted' }, view.error || T('Loading…')), view.error && h('button', { type: 'button', class: 'retry pulse-retry', onclick: () => { view.error = null; view.at = 0; rerender(); } }, T('Try again')))];
     const range = view.range === 'day' ? d.day : d.week;
     const list = d.sessions.filter((s) => view.range === 'week' || s.at >= d.now - DAY);
     return [h('div', { class: 'pulse' },
