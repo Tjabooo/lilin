@@ -9073,6 +9073,9 @@ const staticFiles = createStaticFiles();
 // The live index.html points at versioned asset URLs (asset-versions.js), so a deploy can't leave a browser with
 // new scripts and old stylesheets; a ?v that matches the file is cached for good. Preview browsers get plain URLs.
 const indexHtml = createAssetVersions(PUBLIC_DIR);
+setTimeout(() => {
+  try { staticFiles.warm(fs.readdirSync(PUBLIC_DIR).filter((n) => /\.(css|js)$/.test(n)).map((n) => [path.join(PUBLIC_DIR, n), MIME[path.extname(n)]])); } catch { /* made on demand */ }
+}, 1500).unref();
 async function serveStatic(req, res, pathname, query = null) {
   // The player for saved videos asks for the app's files under /kept/, where sw.js answers with its stored set. A browser
   // without sw.js yet gets them here.
@@ -9083,8 +9086,10 @@ async function serveStatic(req, res, pathname, query = null) {
     const full = preview.staticFile(root, pathname);
     if (!full) throw new HttpError(400, 'Bad path.');
     const body = !preview_ && root === PUBLIC_DIR && full === path.join(PUBLIC_DIR, 'index.html') ? indexHtml() : null;
+    // A typeface never changes under its name (a new one gets a new name): no asking about it on every visit.
+    const font = !preview_ && full.endsWith('.woff2');
     if (await staticFiles.send(req, res, full, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', {
-      'Cache-Control': 'no-cache',
+      'Cache-Control': font ? 'public, max-age=2592000' : 'no-cache',
       'CDN-Cache-Control': 'no-store', // keeps Cloudflare from serving an old copy after an update
       ...(PREVIEW_DIR && { Vary: 'Cookie' }),
     }, { body, immutableIf: !preview_ && v?.length === VERSION_LENGTH ? v : null })) return;

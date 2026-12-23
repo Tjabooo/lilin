@@ -7,11 +7,15 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
+import { slim } from './slim.js';
 
 const brotli = promisify(zlib.brotliCompress);
 const gzip = promisify(zlib.gzip);
 
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json|manifest\+json|wasm|xml)|image\/svg\+xml)/;
+// A versioned address (?v=<hash>) never changes what it means, so the browser and Cloudflare may both keep it: a phone far
+// away gets Lilin's code from the nearest Cloudflare city instead of from the server at home. It's code only, public anyway.
+const FOREVER = { 'Cache-Control': 'public, max-age=31536000, immutable', 'CDN-Cache-Control': 'public, max-age=31536000' };
 const MIN_SIZE = 1024;          // smaller files gain nothing worth a Vary
 const MAX_FILE = 8 << 20;       // bigger files are sent as they are, uncached and uncompressed
 const MAX_TOTAL = 96 << 20;     // all cached copies together
@@ -51,13 +55,15 @@ export function createStaticFiles({ maxTotal = MAX_TOTAL, maxFile = MAX_FILE, br
     for (const [k] of cache) { if (total <= maxTotal) break; if (cache.get(k) !== entry) drop(k); }
   };
 
-  async function load(full, stat) {
+  async function load(full, stat, contentType) {
     const key = `${stat.size}:${stat.mtimeMs}`;
     const hit = cache.get(full);
     if (hit && hit.key === key) { cache.delete(full); cache.set(full, hit); return hit; } // most recently used last
     drop(full);
-    const raw = await fs.promises.readFile(full);
-    const entry = { key, hash: crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 27), raw, gz: null, br: null, brPending: null, bytes: 0 };
+    const file = await fs.promises.readFile(full);
+    // Sent without comments and indentation (slim.js); the hash stays the file's own, as asset-versions.js counts it.
+    const raw = slim(file, contentType) || file;
+    const entry = { key, hash: crypto.createHash('sha1').update(file).digest('base64url').slice(0, 27), raw, gz: null, br: null, brPending: null, bytes: 0 };
     cache.set(full, entry);
     grow(entry, raw);
     return entry;
@@ -107,12 +113,12 @@ export function createStaticFiles({ maxTotal = MAX_TOTAL, maxFile = MAX_FILE, br
       const raw = await fs.promises.readFile(full);
       entry = { hash: crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 27), raw, gz: null, br: null, loose: true, bytes: 0 };
     } else {
-      entry = await load(full, stat);
+      entry = await load(full, stat, contentType);
       entry.full = full;
     }
     const compressible = !entry.loose && COMPRESSIBLE.test(contentType) && entry.raw.length >= MIN_SIZE;
     const base = { 'Content-Type': contentType, ...headers };
-    if (immutableIf && entry.hash.startsWith(immutableIf) && immutableIf.length >= 8) base['Cache-Control'] = 'private, max-age=31536000, immutable';
+    if (immutableIf && entry.hash.startsWith(immutableIf) && immutableIf.length >= 8) Object.assign(base, FOREVER);
     if (compressible) base.Vary = base.Vary ? `${base.Vary}, Accept-Encoding` : 'Accept-Encoding';
     if (matches(req.headers['if-none-match'], entry.hash)) {
       res.writeHead(304, { ...base, ETag: `"${entry.hash}"` });
@@ -132,7 +138,23 @@ export function createStaticFiles({ maxTotal = MAX_TOTAL, maxFile = MAX_FILE, br
     return true;
   }
 
+  // Makes the brotli copies before anyone asks, one after another: without this the first visitors after a restart or
+  // an update got the bigger gzip ones. list: [[full path, content type], …].
+  async function warm(list) {
+    for (const [full, contentType] of list) {
+      try {
+        const stat = await fs.promises.stat(full);
+        if (!stat.isFile() || stat.size > maxFile || !COMPRESSIBLE.test(contentType)) continue;
+        const entry = await load(full, stat, contentType);
+        entry.full = full;
+        if (entry.raw.length < MIN_SIZE) continue;
+        await encoded(entry, 'br');
+        await entry.brPending;
+      } catch { /* that one is made when it's asked for */ }
+    }
+  }
+
   // Waits for background brotli work (tests).
   const settle = () => Promise.all([...cache.values()].map((e) => e.brPending).filter(Boolean));
-  return { send, settle, size: () => total, entries: () => cache.size };
+  return { send, warm, settle, size: () => total, entries: () => cache.size };
 }
