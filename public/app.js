@@ -11677,9 +11677,10 @@ function loadYouData() {
   Promise.allSettled(jobs).then(() => { youView.loading = false; updateYouDot(); if (state.view === 'you') renderSettingsWhenStill(); });
 }
 // The tab's dot, from anywhere: Lilin opening, a live update, an answer in the friend popup.
-async function loadForYou() {
+async function loadForYou() { // only what You hasn't fetched already
   if (!state.me) return;
-  await Promise.allSettled([sharesSocial() && friendsUI.load(), momentsUI.load(), !state.me.isOwner && loadIdeas()].filter(Boolean));
+  await Promise.allSettled([sharesSocial() && !friendsUI.summary().loaded && friendsUI.load(), !momentsUI.summary().loaded && momentsUI.load(),
+    !state.me.isOwner && !ideasView.loaded && loadIdeas()].filter(Boolean));
   updateYouDot();
 }
 
@@ -16098,7 +16099,7 @@ async function setView(target, { address = true } = {}) {
   if (view === 'editor') await editorUI.load();
   if (view === 'live') await Promise.all([liveView.load(true), loadParties()]);
   if (view === 'notes') await notesView.load();
-  const news = view !== 'you' || await loadLibrary();
+  const news = view !== 'you' || (Date.now() - libraryLastChecked > 30000 && await loadLibrary()); // asked a moment ago (Lilin just opened): live updates tell the rest
   if (state.route === id) { if (view !== 'you') renderView(); else if (news) renderSettingsWhenStill(); } // You: only when the library changed, the page is drawn already
   schedulePoll();
 }
