@@ -9253,7 +9253,7 @@ const settingsMenu = $('#settings-menu');
 const tuckedMenus = () => [
   { btn: ccBtn, menu: ccMenu, label: T('Subtitles'), value: () => ccLangs.find((l) => l.code === ccActive)?.name || T('Off') },
   { btn: audioBtn, menu: audioMenu, label: T('Audio'), value: () => afterColon(audioBtn) },
-  { btn: nightBtn, menu: nightMenu, label: T('Night mode'), value: () => (nightBtn.classList.contains('is-on') ? nightBtn.getAttribute('aria-label') : T('Off')) },
+  { btn: nightBtn, menu: nightMenu, label: T('Bedtime'), value: () => (nightBtn.classList.contains('is-on') ? nightBtn.getAttribute('aria-label') : T('Off')) },
   { btn: qualityBtn, menu: qualityMenu, label: T('Quality'), value: () => afterColon(qualityBtn) },
 ];
 function afterColon(btn) {
@@ -9389,7 +9389,7 @@ const nightfall = createNightfall({ h, host: playerEl, video, // nightfall (src/
     && !playerEl.hidden && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   played: () => { if (state.me) state.me.fx = null; api('/api/me/fx', jsonPost({ played: 'nightfall' })).catch(() => {}); } });
 const pauseScreen = createPauseScreen({ h, playerEl, stage, video,
-  canRest: () => Boolean(current?.ready) && !nightfall.active() && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
+  canRest: () => Boolean(current?.ready) && !nightfall.active() && hsNudge.hidden && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   info: pauseInfo,
   onRest: (on) => { if (on) { clearTimeout(uiTimer); setUi(false); } else showPlayerUi(); } });
 async function pauseInfo(s) {

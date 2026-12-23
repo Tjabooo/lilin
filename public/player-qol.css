@@ -57,3 +57,12 @@
 @media (prefers-reduced-motion: reduce) {
   .hold-pill, .player.is-hold .hold-pill, .seek-legend { transition: none; }
 }
+
+/* ---- one look per panel ---- */
+/* The subtitle timing buttons are the same keys as Size, Style and Height right above them (they came out violet). */
+.player .cc-nudge-buttons button { color: var(--paper); background-color: rgb(255 255 255 / .06); }
+.player .cc-nudge-buttons button:active { color: var(--on-bulb); background-color: var(--bulb); }
+/* The pause screen's words reach across a phone: Skip intro steps aside until the controls are back. */
+@media (max-width: 759px) { .player.is-resting .skip-intro { opacity: 0; pointer-events: none; } }
+/* Getting it ready that failed, or can't come yet: the line under it says so, the title no longer promises otherwise. */
+.getting-ready:is(.is-failed, .is-unavailable) .gr-kicker { visibility: hidden; }

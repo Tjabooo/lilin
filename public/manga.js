@@ -2565,7 +2565,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         for (let i = Math.max(0, pin.page - 1); i <= Math.min(imgs.length - 1, pin.page + 2); i++) loadImg(imgs[i]);
         // Back to the same spot on the page (strip pages can be many screens tall), held there while pages
         // above it load in and change their height, until the reader scrolls by hand.
-        const hold = () => { if (pin && imgs[pin.page]) { body.scrollTop = Math.max(0, posTop(imgs[pin.page], pin.pos)); lastY = body.scrollTop; } }; // not the reader scrolling: the bars stay
+        const hold = () => { if (pin && imgs[pin.page]) body.scrollTop = Math.max(0, posTop(imgs[pin.page], pin.pos)); };
         requestAnimationFrame(hold);
         imgs.forEach((img) => img.addEventListener('load', () => requestAnimationFrame(hold), { once: true }));
       }
@@ -3009,6 +3009,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     body.addEventListener('scroll', () => {
       if (view?.mode !== 'strip') return;
       const y = body.scrollTop;
+      if (pin) { lastY = y; return; } // still settling on the saved place while pages load: not the reader scrolling, the bars stay
       if (Math.abs(y - lastY) > 24) { if (y > lastY && y > 80) setBars(false); else if (y < lastY && !auto.on) setBars(true); lastY = y; }
       touched();
       if (!pin && ch) queueSave();
