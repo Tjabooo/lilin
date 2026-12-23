@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-23-speed",
+    "date": "2026-12-23",
+    "title": "A faster Lilin",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Everything opens faster, mostly on phones",
+        "text": "Pages come up sooner, what’s on screen loads before the rest, and switching tabs, searching and going back to Discover take a fraction of the work. Nothing looks different: there’s just less waiting."
+      },
+      {
+        "kind": "improved",
+        "title": "Comics and books load ahead",
+        "text": "The page you’re looking at always comes first, the next ones are on their way before you get there, and heavy comic pages are sent in a lighter format."
+      }
+    ]
+  },
+  {
     "id": "2026-12-23-activity",
     "date": "2026-12-23",
     "title": "Activity",
