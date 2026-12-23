@@ -567,15 +567,18 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (prefs.foot === 'page') return pageOf;
     return isPages() ? `${chLeft} · ${T('{0} of {1}', spread + 1, spreads)}` : chLeft;
   }
+  let said = null; // the line as it stands
   function drawStatus() {
-    if (!ch || !d) { status.replaceChildren(); return; }
-    const text = footText();
+    if (!ch || !d) { status.replaceChildren(); said = null; return; }
+    const text = footText(), label = chapterLabelOf(chapterLabel());
+    pctBar.style.width = `${pctNow()}%`;
+    if (said === `${label}\n${text}` && status.firstChild) return; // (asked on every scroll step: the same line stays)
+    said = `${label}\n${text}`;
     status.style.visibility = text || isPages() ? '' : 'hidden'; // (scrolling, the line is a box of its own: no empty one)
     status.replaceChildren(
-      h('span', { class: 'bk-r-st-l' }, chapterLabelOf(chapterLabel())),
+      h('span', { class: 'bk-r-st-l' }, label),
       text ? h('button', { type: 'button', class: 'bk-r-st-r', title: T('Tap to switch: chapter, book, time left, page'), 'aria-label': `${text}. ${T('Tap to switch: chapter, book, time left, page')}`,
         onclick: () => { prefs = cleanPrefs({ ...prefs, foot: FOOTS[(FOOTS.indexOf(prefs.foot) + 1) % FOOTS.length] }); savePrefs(prefs); drawStatus(); } }, text) : '');
-    pctBar.style.width = `${pctNow()}%`;
   }
   // Minutes left in the whole book at your pace (null before the chapter's words are counted).
   function bookMinutesLeft() {
