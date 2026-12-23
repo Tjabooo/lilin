@@ -223,6 +223,7 @@
 .cs-date.is-near { color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
 .cs-date.is-near small { color: inherit; opacity: .75; }
 .poster:has(> .instant-mark) > .cs-date { left: 38px; max-width: calc(100% - 80px); } /* a new season of something already here: the bolt keeps the corner */
+@container (max-width: 132px) { .poster:has(> .instant-mark) > .cs-date { left: 8px; top: 38px; max-width: calc(100% - 16px); } } /* phones: under the bolt */
 /* Save / Follow, top right of the art: a small cut-corner cell with a hairline, not a floating glass circle.
    Outside the card's button (buttons can't nest), so it's placed over it. */
 .cs-save {
@@ -888,7 +889,7 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 .dc-line .chip[aria-pressed="true"], .segmented button[aria-pressed="true"], .segmented [aria-checked="true"] { background-color: transparent; color: var(--text); border-color: transparent;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent); }
 .segmented { background: none; border-color: transparent; box-shadow: none; }
-.dc-line .genres-toggle, .dc-line .instant-toggle { background: none; box-shadow: inset 0 0 0 1px var(--hairline-2); border-color: transparent; }
+.dc-line .genres-toggle, .dc-line .instant-toggle:not([aria-pressed="true"]) { background: none; box-shadow: inset 0 0 0 1px var(--hairline-2); border-color: transparent; }
 /* "Plays instantly" and the like: a quiet line, not a filled badge */
 .title-state .instant-mark.has-words { background: none; color: var(--ph-warn); box-shadow: none; padding: 0; font: 650 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; }
 /* alignment marks: four hairline corners on the billboard picture and the title backdrop */
@@ -908,7 +909,7 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 /* section numbers on the sheet (Episodes, Cast, Reviews, More like this) and on every settings page */
 #sheet .sheet-content { counter-reset: ph-sec; }
 #sheet .sheet-content :is(.page-section, .page-shelf) h3:first-child, #sheet .sheet-content .shelf-head h3 { counter-increment: ph-sec; }
-#sheet .sheet-content :is(.page-section > h3, .shelf-head h3)::before { content: counter(ph-sec, decimal-leading-zero); margin-right: 10px; font: 800 12px/1 var(--display);
+#sheet .sheet-content :is(.page-section > h3, .reviews-head h3, .shelf-head h3)::before { content: counter(ph-sec, decimal-leading-zero); margin-right: 10px; font: 800 12px/1 var(--display);
   color: var(--ph-warn); font-variant-numeric: tabular-nums; vertical-align: 3px; }
 #view-you { counter-reset: ph-you; }
 #view-you .set-group:has(> .set-head) { counter-increment: ph-you; } /* a card without a heading isn't counted */
@@ -1296,6 +1297,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 /* filter words stay words; only the current one is outlined */
 .dc-line .chip:not(.genres-toggle):not(.instant-toggle) { --bl: transparent; --hl: transparent; }
 .dc-line .chip[aria-pressed="true"] { --bl: color-mix(in srgb, var(--text) 55%, transparent); --hl: var(--text); }
+.dc-line .instant-toggle[aria-pressed="true"] { background-color: color-mix(in srgb, var(--text) 8%, transparent); } /* the switches' current cell */
 /* icon-only: small chamfered cells (close, ⋯, like/dislike) */
 .icon-btn:not(.player *), .row-more-btn { --c: 8px; border-radius: 0; }
 .title-bar .row-more { --chip-bg: transparent; }
@@ -1326,6 +1328,9 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .poster > .new-badge { max-width: calc(100% - 16px); height: 20px; padding: 0 9px 0 7px; display: block; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font: 800 11px/20px var(--body); letter-spacing: .08em; text-transform: uppercase; }
 .poster:has(> .instant-mark) > .new-badge { max-width: calc(100% - 46px); }
+@container (max-width: 132px) { .poster > .new-badge { padding: 0 6px; font-size: 10.5px; letter-spacing: 0; } }
+/* friends' faces stand in the corner the index uses */
+:is(.shelf-items, .poster-grid, .grid) > li .poster:has(> .tg-card-faces)::after { content: ""; }
 .poster > .dub-mark { border-radius: 0; border: 0; right: 8px; bottom: 8px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3);
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
 
@@ -1988,6 +1993,11 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   .ep-credits .md-list { grid-template-columns: max-content minmax(0, 1fr); }
 }
 
+/* Phones and tablets: the "06 / 15" tag clears a last card with a two-line title */
+@media (max-width: 899px) {
+  #discover-body .shelf:not(.vibes-shelf) { padding-bottom: 20px; }
+  #discover-body .shelf:not(.vibes-shelf)::after { bottom: 3px; }
+}
 /* Phones: shelf titles get the whole width (ebi 12-08). The hairline after the title gives its room back, so most fit on
    one line; a long one ("Because you watched …") wraps into two even lines instead of being cut or leaving one word alone. */
 @media (max-width: 599px) {

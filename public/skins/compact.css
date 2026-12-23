@@ -248,9 +248,9 @@
   margin-top: 1px; font-size: 12px; line-height: 1.3;
   white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-@container (max-width: 132px) { :root[data-skin="compact"] .title-card .sub .kind { display: inline-block; } }
+@container (max-width: 132px) { :root[data-skin="compact"] .title-card .sub .part:has(> .kind) { display: inline-block; } }
 :where(:root[data-skin="compact"]) .title-card .sub .star { color: var(--text); font-weight: 600; }
-:where(:root[data-skin="compact"]) .title-card .sub :is(.kind, .star) { display: inline-block; white-space: nowrap; }
+:where(:root[data-skin="compact"]) .title-card .sub > .part { display: inline-block; }
 /* badges on the art: small, square, solid */
 :where(:root[data-skin="compact"]) .poster > .instant-mark, :where(:root[data-skin="compact"]) .peek-art > .instant-mark { top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 3px; box-shadow: none; }
 :where(:root[data-skin="compact"]) .poster > .instant-mark svg { width: 11px; height: 11px; }

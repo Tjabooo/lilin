@@ -279,6 +279,7 @@
 }
 :root[data-skin="cinema"] .title-card:focus-visible :is(.poster, .wide-art) { transform: scale(1.025); box-shadow: 0 0 0 2px var(--cn-house), 0 0 0 3.5px var(--paper); }
 :root[data-skin="cinema"] .title-card .name { margin-top: 11px; font-family: var(--cn-serif); font-weight: 500; font-size: clamp(14.5px, 13.5px + .2vw, 17px); line-height: 1.25; letter-spacing: 0; }
+:root[data-skin="cinema"] .title-card .sub:has(> .part) { --dot: 1.25em; }
 :root[data-skin="cinema"] .title-card .sub { margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
 :root[data-skin="cinema"] .title-card .sub .star { color: var(--text); }
 :root[data-skin="cinema"] .poster-progress { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: rgb(0 0 0 / .55); }

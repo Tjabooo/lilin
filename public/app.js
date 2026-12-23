@@ -1489,28 +1489,29 @@ function titleCard(t) {
     h('div', { class: 'poster', style: tone ? `--tone:${tone}` : null },
       art
         ? toneArt(art, tone)
-        : h('div', { class: 'poster-fallback' }, t.title),
+        : h('div', { class: 'poster-fallback' }, h('span', {}, t.title)),
       ownershipBadge(t),
       dubMark(t),
       t.fresh && h('span', { class: 'new-badge' }, freshTag(t.fresh)),
       svt && h('span', { class: 'svt-mark' }, 'SVT Play')),
     h('div', { class: 'name' }, t.title),
     // Narrow grid cards drop the Film/Series word (style.css) so the rating always fits.
-    t.fresh ? h('div', { class: 'sub' }, freshLine(t.fresh),
-      t.rating ? h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, ` · ★ ${fmtRating(t.rating)}`) : null)
-    : h('div', { class: 'sub' }, t.year ? String(t.year) : '',
-      h('span', { class: t.year ? 'kind' : null }, `${t.year ? ' · ' : ''}${isSeries(t) ? T('Series') : T('Film')}`),
-      t.rating ? h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, ` · ★ ${fmtRating(t.rating)}`) : null));
+    h('div', { class: `sub${t.fresh ? ' is-fresh' : ''}` }, subParts([
+      ...(t.fresh ? freshParts(t.fresh) : [t.year ? String(t.year) : null, h('span', { class: t.year ? 'kind' : null }, isSeries(t) ? T('Series') : T('Film'))]),
+      t.rating && h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, `★ ${fmtRating(t.rating)}`)])));
   button._title = t; // peek.js: the preview on hover or long press
   return h('li', {}, button);
 }
+// A caption in parts, "1998 · Series · ★ 7.3". Each part carries the dot before it, and a dot that ends up first on a
+// line is clipped away (style.css .part), so a caption that wraps never starts or ends a line with one.
+const subParts = (parts) => parts.filter(Boolean).map((part, i) => h('span', { class: 'part' }, i ? h('i', { class: 'part-dot' }, ' · ') : null, part));
 // New episodes this week (src/new-episodes.js): what just came out. The tag: New season / New series for a month,
 // New episode for a week; the line under the card: "S3 · E5 · 2 days ago".
 const freshTag = (f) => (f.kind === 'series' ? T('New series') : f.kind === 'season' ? T('New season') : T('New episode'));
-function freshLine(f) {
+function freshParts(f) {
   const days = Math.round((Date.parse(`${isoToday()}T00:00:00Z`) - Date.parse(`${f.date}T00:00:00Z`)) / 86400000);
   const when = days <= 0 ? T('today') : days === 1 ? T('yesterday') : T('{0} days ago', days);
-  return `S${f.season} · E${f.episode} · ${when}`;
+  return [`S${f.season} · E${f.episode}`, when];
 }
 // An episode that aired in the last week gets a New tag in the season list.
 const freshEpisode = (airDate) => /^\d{4}-\d{2}-\d{2}$/.test(airDate || '') && airDate <= isoToday()
@@ -2055,7 +2056,9 @@ async function newEpisodesRow(signal) {
   const cards = items.map(({ s, e }) => {
     const li = titleCard({ type: 'tv', id: s.tmdbId, title: s.title, year: s.year, poster: s.poster, backdrop: s.backdrop, overview: s.overview });
     li.querySelector('.poster').append(h('span', { class: 'new-badge' }, T('New episodes')));
-    li.querySelector('.sub').textContent = freshLine(e);
+    const sub = li.querySelector('.sub');
+    sub.classList.add('is-fresh');
+    sub.replaceChildren(...subParts(freshParts(e)));
     return li;
   });
   return carousel(T('New episodes'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('New episodes') }, cards), null, 'home-shelf');

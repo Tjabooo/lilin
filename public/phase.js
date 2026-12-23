@@ -606,7 +606,7 @@ function enhanceEpisodes(sheet) {
   if (eps.length >= 2 && eps.length <= 60) {
     if (!cells) { keyEl = deco('div', 'ph-cells-key'); cells = deco('div', 'ph-cells'); list.before(keyEl, cells); }
     const seen = eps.filter((e) => e.classList.contains('is-watched')).length;
-    keyEl.innerHTML = `<span><b>${seen}</b> / ${eps.length} ${W_('watched')}</span>${next ? `<span><b class="n">${pad2(next.dataset.episode || '')}</b> ${T('Up next')}</span>` : ''}`;
+    keyEl.innerHTML = `<span><b>${seen}</b> / ${eps.length} ${sv() ? 'sedda' : 'watched'}</span>${next ? `<span><b class="n">${pad2(next.dataset.episode || '')}</b> ${T('Up next')}</span>` : ''}`;
     cells.innerHTML = eps.map((e) => `<i class="${e === next ? 'n' : e.classList.contains('is-watched') ? 'w' : e._phSoon ? 's' : e.classList.contains('is-missing') ? 'u' : ''}">${e.dataset.episode || ''}</i>`).join('');
   } else { cells?.remove(); keyEl?.remove(); }
   // B7: the countdown band for the next episode with a date ahead
