@@ -19,8 +19,13 @@ function h(tag, props = {}, ...kids) {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
   return el;
 }
-const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-const size = (b) => `${b >= 1e7 ? Math.round(b / 1e6) : nf.format(Math.max(0.1, b / 1e6))} MB`;
+// Counted and written the way books.js does it (1 MB = 1024 KB), so a book has the same size on both pages.
+const size = (n) => {
+  const u = ['B', 'KB', 'MB', 'GB'];
+  let i = 0, v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${u[i]}`;
+};
 const shelf = offline();
 let toastTimer = null;
 function toast(msg) {

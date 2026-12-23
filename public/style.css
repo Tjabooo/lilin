@@ -2787,6 +2787,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .clip-poster-name { display: block; margin-top: var(--s2); font-size: clamp(13.5px, 12.5px + .2vw, 16px); line-height: 1.28; font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clip-poster-meta { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-empty > .clip-poster .clip-poster-meta { white-space: normal; }
 /* inside a game: back to the shelf */
 .clips-game-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: var(--s1); }
 .clips-back { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px 0 2px; margin-left: -4px; font: 650 14px/1 var(--body);
@@ -4882,7 +4883,8 @@ html.wrapped-on { overflow: hidden; }
 .fb-tab:not(.has-new) .fb-tab-n { color: var(--text-3); }
 .fb-tab-line { max-width: 100%; font-size: 12.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 520px) {
-  .fb-tabs { gap: 6px; padding: 12px 12px 2px; }
+  /* the three tabs share the width by the length of their labels */
+  .fb-tabs { gap: 6px; padding: 12px 12px 2px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
   .fb-tab { padding: 12px 11px 11px; gap: 6px; }
   .fb-tab-top { font-size: 11px; letter-spacing: .06em; }
   .fb-tab-n { font-size: 26px; }

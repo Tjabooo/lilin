@@ -49,7 +49,7 @@ export function bytes(n) {
   const u = ['B', 'KB', 'MB', 'GB'];
   let i = 0, v = n;
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${u[i]}`;
 }
 // A colour for a book without a cover, the same every time for the same title.
 export function hueOf(s) {
@@ -1532,10 +1532,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function savedList() {
     const list = shelf.list();
     if (!list.length) return null;
-    const mb = (n) => `${n >= 1e7 ? Math.round(n / 1e6) : Math.max(0.1, Math.round(n / 1e5) / 10).toLocaleString(locale)} MB`;
     return h('section', { class: 'travel-saved bk-saved-list' }, h('h3', {}, T('Books')), h('ul', { class: 'rows travel-list' }, list.map((b) => h('li', { class: 'row travel-row' },
       h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, b.title || ''), h('div', { class: 'row-meta' },
-        h('span', {}, [(b.authors || [])[0], b.done ? (b.bytes ? mb(b.bytes) : null) : T('Not all of it is here yet')].filter(Boolean).join(' · ')))),
+        h('span', {}, [(b.authors || [])[0], b.done ? (b.bytes ? bytes(b.bytes) : null) : T('Not all of it is here yet')].filter(Boolean).join(' · ')))),
       h('div', { class: 'row-actions' },
         b.done ? h('a', { class: 'chip travel-get', href: `/kept-book.html#${b.id}` }, svg('book'), T('Read')) : h('button', { type: 'button', class: 'chip travel-get', onclick: () => keepBook(b) }, T('Go on saving')),
         h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove from this device'), 'aria-label': T('Remove {0}', b.title), onclick: () => unkeep(b) }, svg('trash')))))));
