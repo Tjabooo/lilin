@@ -12,6 +12,7 @@ import { background, pauseProcess } from './priority.js';
 import { GB, freeBytes, pickEvictions, sameDrive } from './disk-space.js';
 import { diskSlot, diskSlotNow } from './disk-slots.js';
 import { writeStateFile } from './state-file.js';
+import { withoutPaths } from './plain-error.js';
 import { isPaused } from './lifecycle.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
@@ -547,7 +548,7 @@ function browserJob(file) {
 
 function runFirst(job) {
   const failed = failedFor(failureKey(job.file));
-  if (failed) return { fixable: false, error: failed.error };
+  if (failed) return { fixable: false, error: withoutPaths(failed.error) };
   const kind = kindOf(job);
   const running = [...active.values()].find((a) => a.job.file === job.file && kindOf(a.job) === kind);
   if (running) { running.job.force = true; syncPauses(); return { fixable: true, state: 'converting', percent: running.slot.percent ?? 0 }; }
@@ -579,7 +580,7 @@ export function requestBrowserVideo(file) {
     // Just downloaded: its MP4 copy (which the H.264 copy is made from) is still being made. Say so
     // instead of "can't play"; the player keeps asking and the H.264 copy starts once the MP4 is there.
     const failed = failedFor(failureKey(file));
-    if (failed) return { fixable: false, error: failed.error };
+    if (failed) return { fixable: false, error: withoutPaths(failed.error) };
     const running = [...active.values()].find((a) => a.job.file === file && kindOf(a.job) === 'mp4');
     if (running) return { fixable: true, state: 'converting', percent: running.slot.percent ?? 0 };
     if (hasJob(file, 'mp4')) return { fixable: true, state: 'queued', percent: null };
@@ -669,7 +670,7 @@ export function syncState(file) {
 
 export const jobState = (file) => (isActive(file) ? 'converting' : queue.some((q) => q.file === file && !q.retire) ? 'queued' : null);
 // Title doctor (title-doctor.js): the failure on record for a file ({ error, at, retryAt }), or null. Nothing is retried by asking.
-export const failureOf = (file) => { const f = failedFor(failureKey(file)); return f ? { error: f.error, at: f.at || null, retryAt: f.retryAt || null } : null; };
+export const failureOf = (file) => { const f = failedFor(failureKey(file)); return f ? { error: withoutPaths(f.error), at: f.at || null, retryAt: f.retryAt || null } : null; };
 
 // `current` (the first running job) is kept for older callers; `active` lists every running lane.
 // Running and waiting jobs with their files, so the server can show each person only their own videos
@@ -1739,8 +1740,8 @@ async function runJob(lane, job, adopted = null) {
       console.warn(`[convert] ${path.basename(job.file)}: ${why}.`);
       return;
     }
-    const msg = e.message || String(e);
-    console.warn(`[convert] failed: ${path.basename(job.file)}: ${msg}`);
+    const full = e.message || String(e), msg = withoutPaths(full); // the log keeps the paths; the status goes to every browser
+    console.warn(`[convert] failed: ${path.basename(job.file)}: ${full}`);
     const key = failureKey(job.file);
     // A crash without an error line (transient) is tried again after 30 min, 1 h, 2 h; then it sticks like any failure.
     const tries = e.transient ? (failures[key]?.tries || 0) + 1 : 0;

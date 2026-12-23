@@ -5,6 +5,7 @@
 // Reading falls back to the first copy that parses when the main file is gone.
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseOutsideJson } from './json-body.js';
 
 const EMAIL = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/;
 const MAX_EMAILS = 5000;
@@ -28,7 +29,7 @@ export function createClosedNotify({ file, backupRoots = [], isMount = isMountPo
   function writeAtomic(target, text) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, text);
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
     fs.renameSync(tmp, target);
   }
   function save(data) {
@@ -77,7 +78,7 @@ export function createClosedNotify({ file, backupRoots = [], isMount = isMountPo
     req.on('data', (c) => { size += c.length; if (size > 2048) { req.destroy(); return; } chunks.push(c); });
     req.on('end', () => {
       let body = {};
-      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return send(400, { error: 'Bad request' }); }
+      try { body = parseOutsideJson(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return send(400, { error: 'Bad request' }); }
       let r;
       try { r = add(body.email, body.lang); } catch (e) { console.error(`[closed-notify] save: ${e.message}`); return send(500, { error: 'Could not save' }); }
       if (r === 'invalid') return send(400, { error: 'Not an email address' });

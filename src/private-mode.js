@@ -30,7 +30,7 @@ export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = 
   const save = () => {
     try {
       fs.mkdirSync(path.dirname(queueFile), { recursive: true });
-      fs.writeFileSync(`${queueFile}.tmp`, JSON.stringify(queue, null, 2) + '\n');
+      fs.writeFileSync(`${queueFile}.tmp`, JSON.stringify(queue, null, 2) + '\n', { mode: 0o600 });
       fs.renameSync(`${queueFile}.tmp`, queueFile);
     } catch (e) { log.warn(`[private-mode] queue: ${e.message}`); }
   };

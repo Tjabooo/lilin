@@ -133,6 +133,7 @@ export class PlayheadService {
     fs.mkdirSync(dir, { recursive: true });
     this.token = crypto.randomBytes(24).toString('hex');
     const tokenFile = path.join(dir, 'token');
+    fs.rmSync(tokenFile, { force: true }); // an old file would keep its old permissions
     fs.writeFileSync(tokenFile, this.token, { mode: 0o600 });
     // --exit-with-stdin: playhead ends when this pipe closes, so it never outlives Lilin (Windows doesn't
     // end child processes with their parent, and a leftover one would block its own upgrade).

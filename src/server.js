@@ -187,6 +187,8 @@ import { isHollow } from './hollow.js'; // a switched-off episode's file with ha
 import { KeepAhead, WATCHING_DAYS } from './keep-ahead.js'; // the next episodes of what someone watches, until they're here
 import { createNewEpisodes } from './new-episodes.js'; // New episodes this week: shows that just aired one
 import { writeStateFile } from './state-file.js';
+import { parseOutsideJson } from './json-body.js';
+import { withoutPaths } from './plain-error.js';
 import * as nightfall from './nightfall.js'; // nightfall: a one-off scene in one account's player
 
 {
@@ -253,7 +255,7 @@ function writeRoomsFile() {
   const occupied = [...watchRooms.rooms.values()].filter((r) => r.members.size);
   const body = JSON.stringify({ at: Date.now(), occupied: occupied.length, people: occupied.reduce((n, r) => n + r.members.size, 0),
     live: occupied.filter((r) => r.live).length });
-  fs.writeFile(`${ROOMS_FILE}.tmp`, body, (e) => { if (!e) fs.rename(`${ROOMS_FILE}.tmp`, ROOMS_FILE, () => {}); });
+  fs.writeFile(`${ROOMS_FILE}.tmp`, body, { mode: 0o600 }, (e) => { if (!e) fs.rename(`${ROOMS_FILE}.tmp`, ROOMS_FILE, () => {}); });
 }
 setInterval(writeRoomsFile, 15000).unref();
 // Live TV (live-tv.js, channels.js): always-on channels from the library, played in Watch Together rooms.
@@ -1746,7 +1748,7 @@ async function qbitRequest(endpoint, init = {}, retry = true) {
     if (qbitCookie) headers.cookie = qbitCookie;
     r = await fetch(QBIT_URL + endpoint, { ...init, headers, signal: AbortSignal.timeout(15000) });
   } catch {
-    throw new HttpError(503, `qBittorrent isn’t reachable at ${QBIT_URL}. Is it running with Web UI turned on?`);
+    throw new HttpError(503, 'qBittorrent isn’t reachable. Is it running with Web UI turned on?'); // its address is on the server's start-up lines, not for every member
   }
   if ((r.status === 401 || r.status === 403) && retry) {
     await qbitLogin();
@@ -5634,7 +5636,7 @@ async function readJson(req, maxBytes = 100_000) {
     if (size > maxBytes) throw new HttpError(413, 'Request too large.');
     chunks.push(c);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { throw new HttpError(400, 'Invalid JSON.'); }
+  try { return parseOutsideJson(Buffer.concat(chunks).toString() || '{}'); } catch { throw new HttpError(400, 'Invalid JSON.'); }
 }
 
 // ---------- API routes ----------
@@ -8618,7 +8620,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { bitrates: out });
   }
   if (p === '/api/network') {
-    return sendJson(res, 200, { ...(await describeRequest(req)), castAllowed: await castAllowed(req), castWhenAwaySetting: CAST_WHEN_AWAY });
+    return sendJson(res, 200, { ...(await describeRequest(req, { full: user.isOwner })), castAllowed: await castAllowed(req), castWhenAwaySetting: CAST_WHEN_AWAY });
   }
   if (p === '/api/cast/devices') {
     if (!(await castAllowed(req))) return sendJson(res, 200, { devices: [], notes: [], away: true });
@@ -9056,7 +9058,7 @@ async function handleApi(req, res, url) {
   }
 
   // A /sub-<lang>/ segment means the TV was sent subtitles; advertise them via CaptionInfo.sec.
-  const caption = (kind, id, lang) => (lang ? { captionUrl: `http://${LAN_IP}:${PORT}/api/subs/file/${kind}/${id}/${lang}.srt` } : {});
+  const caption = (kind, id, lang) => (lang && !req.auth.remote ? { captionUrl: `http://${LAN_IP}:${PORT}/api/subs/file/${kind}/${id}/${lang}.srt` } : {});
   if ((m = p.match(/^\/api\/stream\/lib\/([A-Za-z0-9_-]+)(?:\/sub-([a-z-]+))?(?:\/[^/]*)?$/))) {
     const file = url.searchParams.has('browser') ? converter.preferConverted(librarySource(m[1]), { browser: true, hevc: url.searchParams.has('hevc') }) : castFile('lib', m[1]) || libraryPath(m[1]);
     return sendVideo(req, res, file, caption('lib', m[1], m[2]));
@@ -9082,7 +9084,7 @@ async function serveStatic(req, res, pathname, query = null) {
   if (/^\/kept\/[\w-]+\.(?:js|css)$/.test(pathname)) pathname = pathname.slice('/kept'.length);
   const preview_ = preview.inPreview(req, PREVIEW_DIR);
   const v = query?.get('v');
-  for (const root of preview.staticRoots(req, PUBLIC_DIR, PREVIEW_DIR)) {
+  for (const root of preview.staticRoots(req, PUBLIC_DIR, PREVIEW_DIR, pathname)) {
     const full = preview.staticFile(root, pathname);
     if (!full) throw new HttpError(400, 'Bad path.');
     const body = !preview_ && root === PUBLIC_DIR && full === path.join(PUBLIC_DIR, 'index.html') ? indexHtml() : null;
@@ -9380,10 +9382,15 @@ function plainPath(target) {
   const p = String(target || '').split(/[?#]/)[0];
   return p.startsWith('/') && !p.startsWith('//') && !p.includes('\\') && !/\/(?:\.|%2e){1,2}(?:\/|$)/i.test(p);
 }
+// Which release runs here is for this machine's own tools (doctor, the installers, CI) and the home network. A visitor from
+// the internet only learns that Lilin is up: the exact version tells a stranger which known faults to try.
+const healthOf = (req) => (['cf-ray', 'cf-connecting-ip', 'x-forwarded-for'].some((h) => req.headers[h]) ? { status: 'ok' } : { status: 'ok', version: VERSION });
+
 async function handleRequest(req, res) {
   try {
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch { throw new HttpError(400, 'Bad path.'); } // "//": not an address
     if (!plainPath(req.url)) throw new HttpError(404, 'Not found.');
-    let url = new URL(req.url, 'http://localhost');
     // TV apps from outside the home network come in under /c/tv (tv-gateway.js): served as the path behind it.
     const tvInner = tvGatewayPath(url.pathname);
     if (tvInner !== null) {
@@ -9395,7 +9402,7 @@ async function handleRequest(req, res) {
     }
     nameIpad(req); // an iPad says it's a Mac (device.js)
     // Liveness for Docker, service managers and setup.js doctor. Says nothing about the library.
-    if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD') && !ownersOnly.active()) return sendJson(res, 200, { status: 'ok', version: VERSION });
+    if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD') && !ownersOnly.active()) return sendJson(res, 200, healthOf(req));
     // Through the TV gateway only the TV's own session says who it is, and Cloudflare signs nobody in under /c.
     await trust.sanitize(req, { open: Boolean(req.tvGateway) || (Boolean(req.headers['cf-ray']) && /^\/c(\/|$)/.test(url.pathname)) });
     auth.guard(req, res);       // DNS rebinding, cross-site requests, security headers (auth.js)
@@ -9425,7 +9432,7 @@ async function handleRequest(req, res) {
       // What players and home machines fetch without anyone's session, each with its own check, same as when open:
       // subtitles for TVs/cast on the home network, the Android TV app's update (home or /c/tv), and the token routes.
       if (!owner && closedMachinePath(req, url.pathname)) owner = true;
-      if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
+      if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, healthOf(req));
       // With an allow list, signing in stays possible from the home network only; from outside it stays shut.
       const homeSignIn = everyone && allow.length > 0 && !isRemote(req);
       // Shared clips stay watchable while Lilin is closed (Oliver 2026-12-17): the clip pages (/c/<token>), their
@@ -9519,7 +9526,7 @@ async function handleRequest(req, res) {
     if (!res.headersSent && err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
     // A mistyped or cut-off address typed or tapped in a browser gets the "This link doesn’t work" card, never raw JSON.
     if (!res.headersSent && status === 404 && req.method === 'GET' && !/^\/(api|play)\//.test(String(req.url || '')) && clips.sendDeadLink(req, res)) return;
-    if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'Something broke on the server. Check the console.' : err.message });
+    if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'Something broke on the server. Check the console.' : withoutPaths(err.message) });
     else res.destroy();
   }
 }
@@ -10592,7 +10599,7 @@ server.listen(PORT, HOST, () => {
   svtQueue?.start();
   console.log(`Lilin is running: http://localhost:${PORT} (version ${VERSION})`);
   console.log(`  Data:      ${DATA_DIR}`);
-  // The signing key, the sign-in key and the accounts database are for Lilin's own account only (paths.js).
+  // The signing key, the sign-in key, the accounts and what people do here are for Lilin's own account only (paths.js).
   const closed = closeSecrets();
   if (closed.length) console.log(`  Secrets:   ${closed.map((f) => path.basename(f)).join(', ')} could be read by other users of this machine; now only by the account Lilin runs as`);
   console.log(`  Cache:     ${CACHE_DIR}`);

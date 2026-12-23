@@ -28,7 +28,10 @@ test('preview helpers', async () => {
   // No preview folder: /preview is just another unknown path, and the cookie changes nothing.
   assert.equal(previewRoute({ headers: {} }, {}, '/preview', ''), false);
   assert.deepEqual(staticRoots({ headers: { cookie: 'lilin_preview=1' } }, '/pub', ''), ['/pub']);
-  assert.deepEqual(staticRoots({ headers: { cookie: 'a=b; lilin_preview=1' } }, '/pub', '/pre'), ['/pre', '/pub']);
+  assert.deepEqual(staticRoots({ auth: { via: 'session' }, headers: { cookie: 'a=b; lilin_preview=1' } }, '/pub', '/pre'), ['/pre', '/pub']);
+  // Signed out, the cookie alone opens only the stylesheet of the pages drawn before sign-in.
+  assert.deepEqual(staticRoots({ auth: { via: null }, headers: { cookie: 'lilin_preview=1' } }, '/pub', '/pre', '/draft.js'), ['/pub']);
+  assert.deepEqual(staticRoots({ auth: { via: null }, headers: { cookie: 'lilin_preview=1' } }, '/pub', '/pre', '/pages.css'), ['/pre', '/pub']);
   assert.deepEqual(staticRoots({ headers: { cookie: 'lilin_preview=10' } }, '/pub', '/pre'), ['/pub']);
   await fs.rm(dir, { recursive: true, force: true });
 });

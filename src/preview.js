@@ -53,7 +53,9 @@ export function staticFile(root, pathname) {
 }
 
 // Folders to look in, in order: the preview's first when this browser has it switched on.
-export const staticRoots = (req, publicDir, dir) => (inPreview(req, dir) ? [dir, publicDir] : [publicDir]);
+// The cookie is only a switch: anyone can type it. Someone who isn't signed in gets nothing from the preview folder
+// (drafts, notes and screenshots lie there too) but the stylesheet its sign-in and share pages ask for.
+export const staticRoots = (req, publicDir, dir, pathname = '') => (inPreview(req, dir) && (req.auth?.via || pathname === '/pages.css') ? [dir, publicDir] : [publicDir]);
 
 // The web-app build id (whats-new.js buildId) for the preview folder, recomputed when its files change,
 // so open preview pages offer a reload after the preview is updated, like the live app does.

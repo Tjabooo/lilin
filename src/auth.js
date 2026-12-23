@@ -272,23 +272,30 @@ export function createAuth({
   const mode = String(homeNetworkAccess).toLowerCase() === 'signin' ? 'signin' : 'shared';
   const days = Math.min(Math.max(sessionDays, 1), 365);
   const hosts = parseHosts(allowedHosts);
-  let publicHost = '';
-  try { if (publicUrl) { publicHost = new URL(publicUrl).hostname.toLowerCase(); hosts.push(publicHost); } } catch { /* config-check reports it */ }
+  let publicHost = '', publicHttps = false;
+  try { if (publicUrl) { const u = new URL(publicUrl); publicHost = u.hostname.toLowerCase(); publicHttps = u.protocol === 'https:'; hosts.push(publicHost); } } catch { /* config-check reports it */ }
   // Spent on unknown emails so a miss takes as long as a wrong password (no account probing by timing).
   const decoy = hashPassword(crypto.randomBytes(16).toString('hex'));
 
   // Public share links (/c/) stay embeddable: their clip cards offer an embedded player.
-  function setSecurityHeaders(res, embeddable) {
+  function setSecurityHeaders(req, res, embeddable) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (!embeddable) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Content-Security-Policy', `${embeddable ? '' : "frame-ancestors 'self'; "}base-uri 'self'; object-src 'none'`);
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    // Lilin asks for none of these; a script that got onto a page can't either.
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=()');
+    // Once someone reached PUBLIC_URL over HTTPS, their browser goes straight there for the next 30 days: no first plain-HTTP
+    // request a café's Wi-Fi could answer. Only for that one name (no subdomains, no preload), never at home by IP address.
+    if (publicHttps && secure(req) && ownHosts(req).some((h) => hostOnly(h) === publicHost)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
   }
+
+  const ownHosts = (req) => [req.headers.host, req.headers['x-forwarded-host']].filter(Boolean).map((s) => String(s).split(',')[0].trim().toLowerCase());
 
   // Throws for requests Lilin won't handle at all.
   function guard(req, res) {
-    setSecurityHeaders(res, /^\/c(\/|$)/.test(String(req.url || '')));
+    setSecurityHeaders(req, res, /^\/c(\/|$)/.test(String(req.url || '')));
     const throughCloudflare = Boolean(req.headers['cf-ray']); // Cloudflare only routes your own hostnames
     if (!throughCloudflare && !hostAllowed(req.headers.host, hosts)) {
       throw httpError(421, `Lilin doesn’t answer to “${hostOnly(req.headers.host)}”. Add it to ALLOWED_HOSTS in .env if it’s yours.`);
@@ -306,7 +313,7 @@ export function createAuth({
     if (origin !== undefined) {
       let host = '';
       try { host = origin === 'null' ? '' : new URL(origin).host.toLowerCase(); } catch { /* refused below */ }
-      const own = [req.headers.host, req.headers['x-forwarded-host']].filter(Boolean).map((s) => String(s).split(',')[0].trim().toLowerCase());
+      const own = ownHosts(req);
       const ok = host && (own.includes(host) || (publicHost && hostOnly(host) === publicHost) || hosts.includes(hostOnly(host)));
       if (!ok) throw httpError(403, 'This request came from another website, so Lilin refused it.');
     } else if (fetchSite === 'cross-site') {

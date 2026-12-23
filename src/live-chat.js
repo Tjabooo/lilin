@@ -50,7 +50,7 @@ export class LiveChat {
     const channels = {};
     for (const [id, c] of this.channels) if (c.messages.length || c.seq) channels[id] = c;
     try {
-      fs.writeFileSync(`${this.file}.tmp`, JSON.stringify({ v: 1, channels }));
+      fs.writeFileSync(`${this.file}.tmp`, JSON.stringify({ v: 1, channels }), { mode: 0o600 });
       fs.renameSync(`${this.file}.tmp`, this.file);
     } catch (e) { console.warn(`[live-chat] ${e.message}`); }
   }

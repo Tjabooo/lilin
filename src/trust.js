@@ -18,6 +18,7 @@
 // the shared "Home network" account, never someone's own account or the owner's rights.
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { parseOutsideJson } from './json-body.js';
 
 const IDENTITY = 'cf-access-authenticated-user-email';
 const JWT = 'cf-access-jwt-assertion';
@@ -111,7 +112,7 @@ export function createAccessVerifier({ teamDomain, audience, anyAudience = false
     const parts = String(token || '').split('.');
     if (parts.length !== 3) return null;
     let header, payload;
-    try { header = JSON.parse(b64url(parts[0])); payload = JSON.parse(b64url(parts[1])); } catch { return null; }
+    try { header = parseOutsideJson(b64url(parts[0])); payload = parseOutsideJson(b64url(parts[1])); } catch { return null; }
     if (header.alg !== 'RS256' || !header.kid) return null;
     let key = (await loadKeys()).get(header.kid);
     if (!key) key = (await loadKeys(true)).get(header.kid);
