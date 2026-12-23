@@ -687,11 +687,20 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     if (osHeroAt >= items.length) osHeroAt = 0;
     // The sharp cover is always there: wide screens hide it when a banner fills the slide, phones always show it
     // (a banner blown up to a phone-shaped box is just blurry pixels; ebi 12-14).
+    // Only the slide on show asks for its pictures at once; the hidden ones when the page has settled (or on their turn).
+    // On a phone the banner is a dark blur behind the cover: a small copy of it looks the same.
+    const late = [];
+    const pic = (i, src, props) => {
+      const img = h('img', { alt: '', decoding: 'async', ...(i === osHeroAt ? { src, fetchpriority: 'high' } : {}), ...props });
+      if (i !== osHeroAt) (late[i] ||= []).push(() => { img.src = src; });
+      return img;
+    };
+    const fetchSlide = (i) => { const l = late[i]; late[i] = null; l?.forEach((f) => f()); };
+    const wideArt = (src) => (onPhone() && src.startsWith('/api/manga/art') ? src.replace('&w=wide', '&w=mid') : src);
     const slides = items.map((m, i) => h('article', { class: `os-slide${m.banner ? ' has-banner' : ''}`, 'aria-hidden': String(i !== osHeroAt), 'aria-label': m.title },
       h('span', { class: 'os-slide-art' },
-        m.banner ? h('img', { class: 'os-slide-bg', src: m.banner, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async', onload: lowRes })
-          : h('img', { class: 'os-slide-bg blur', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
-        h('img', { class: 'os-slide-cover', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })),
+        m.banner ? pic(i, wideArt(m.banner), { class: 'os-slide-bg', onload: lowRes }) : pic(i, m.cover, { class: 'os-slide-bg blur' }),
+        pic(i, m.cover, { class: 'os-slide-cover' })),
       h('div', { class: 'os-slide-body' },
         h('div', { class: 'os-slide-head' },
           h('p', { class: 'os-slide-meta' }, badge(m.kind),
@@ -715,7 +724,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Previous'), onclick: () => go(osHeroAt - 1) }, svg('prev')),
         h('span', { class: 'os-dock-no' }, no, h('span', {}, ` / ${items.length}`)),
         h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Next'), onclick: () => go(osHeroAt + 1) }, svg('next'))));
+    setTimeout(() => { if (root.isConnected) items.forEach((_, i) => fetchSlide(i)); }, 3000);
     function sync(restart = false) {
+      fetchSlide(osHeroAt);
       slides.forEach((s, i) => { s.setAttribute('aria-hidden', String(i !== osHeroAt)); s.querySelectorAll('button').forEach((b) => { if (i === osHeroAt) b.removeAttribute('tabindex'); else b.tabIndex = -1; }); });
       thumbs.forEach((t, i) => t.setAttribute('aria-current', String(i === osHeroAt)));
       no.textContent = String(osHeroAt + 1);
@@ -729,9 +740,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       if (restart || osHeroDue < now) osHeroDue = now + HERO_MS;
       const left = osHeroDue - now;
       // Restart the bar: all off, one layout, then the current one on (a layout per thumbnail took ~0.5 s on a phone).
+      // Only a bar that already ran needs the layout in between; on a fresh page that was a whole extra layout.
       const bars = thumbs.map((t) => t.querySelector('.os-thumb-fill'));
+      const again = bars[osHeroAt].style.animation && bars[osHeroAt].style.animation !== 'none';
       bars.forEach((f) => { f.style.animation = 'none'; });
-      void root.offsetWidth;
+      if (again) void root.offsetWidth;
       bars[osHeroAt].style.animation = `os-bar ${HERO_MS}ms linear -${HERO_MS - left}ms forwards`;
       clearTimeout(osHeroTimer);
       if (!osHeroPaused) osHeroTimer = setTimeout(() => { if (!root.isConnected) return; if (active && !document.hidden) go(osHeroAt + 1); else sync(true); }, left);
@@ -928,12 +941,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       ul.classList.toggle('fade-start', !atStart); ul.classList.toggle('fade-end', !atEnd);
     };
     ul.addEventListener('scroll', () => apply(measure()), { passive: true });
-    railCheck(measure, apply);
+    if (!('IntersectionObserver' in window)) railCheck(measure, apply); // else the observer below measures it as it shows
     // Off-screen sections skip layout (content-visibility in manga.css), so a rail measured there reads as
     // "all fits": measure it again when it comes into view.
-    ul.lilinCheck = () => apply(measure());
+    ul.lilinCheck = [measure, apply];
     railSeen ||= 'IntersectionObserver' in window
-      ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) e.target.lilinCheck?.(); }))
+      ? new IntersectionObserver((es) => { const q = es.filter((e) => e.isIntersecting && e.target.lilinCheck).map((e) => e.target.lilinCheck); q.map(([m, a]) => [m(), a]).forEach(([v, a]) => a(v)); }) // all read, then all set
       : null;
     railSeen?.observe(ul);
     return { ul, arrows: h('span', { class: 'os-arrows' }, prev, next) };
@@ -2203,6 +2216,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     s.usualGroup = usualGroup(d.chapters);
     const tiles = chapterView(s) === 'grid';
     const shown = s.showAll || q ? list : list.slice(0, tiles ? 600 : LIMIT);
+    const saved = keptComics(); // read once, not once per tile
     const filter = h('input', { type: 'search', class: 'mg-ch-filter', placeholder: T('Find a chapter'), value: s.filter, 'aria-label': T('Find a chapter'), inputmode: 'search' });
     filter.addEventListener('input', () => { s.filter = filter.value; const pos = filter.selectionStart; s.render(); const f = s.el.querySelector('.mg-ch-filter'); f?.focus(); f?.setSelectionRange(pos, pos); });
     const ask = s.ask && h('div', { class: 'mg-ask', role: 'status' },
@@ -2221,7 +2235,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       s.epub ? epubPanel(s) : null,
       ask,
       !d.chapters.length ? h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.'))
-        : tiles ? h('ol', { class: 'mg-tiles' }, shown.map((c) => chapterTile(s, c)))
+        : tiles ? h('ol', { class: 'mg-tiles' }, shown.map((c) => chapterTile(s, c, saved)))
           : h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))),
       !s.showAll && !q && list.length > (tiles ? 600 : LIMIT) ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
   }
@@ -2287,12 +2301,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     try { pick = localStorage.getItem(VIEW_KEY); } catch {}
     return pick === 'list' ? 'list' : 'grid';
   }
-  function chapterTile(s, c) {
+  function chapterTile(s, c, saved) {
     const r = c.read;
     const here = s.data.resume?.chapterId === c.id;
     const n0 = c.number != null && c.number >= 0 ? String(c.number) : (chapterLabel(c.name).match(/[\d.]+/) || [shortName(c.name)])[0];
     const num = c.vol != null ? `${c.vol}·${n0}` : n0; // a series numbered per volume: "2·1" is volume 2, chapter 1
-    const kept = keptComics()[c.id];
+    const kept = saved[c.id];
     const part = r && !r.done && r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
     const word = !/^[\d.·]+$/.test(num); // "Oneshot", "Extra": smaller, so it fits the square
     return h('li', { class: `mg-tile${r?.done ? ' done' : r ? ' part' : ''}${here ? ' here' : ''}${kept ? ' kept' : ''}${word ? ' word' : ''}`, 'data-ch': String(c.id) },
@@ -2434,6 +2448,17 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       api('/api/reading/time', { ...jsonPost({ kind: 'comic', id: ch?.series?.id ?? hint?.id ?? null, secs, day }), keepalive: leaving }).catch(() => {});
     }
 
+    // The next chapter's answer, asked for while this one still has a few pages left: on a slow source the list of
+    // pages alone takes seconds, and that used to start only at the end of the chapter.
+    const early = new Map();
+    const fetchChapter = (id) => { const p = early.get(id); early.delete(id); return p || api(`/api/manga/chapter/${id}`); };
+    function comeUp() {
+      const id = ch?.next?.id;
+      if (!id || early.has(id) || at < Math.min(ch.pages.length - 4, ch.pages.length * 0.6) || segs.at(-1)?.c.chapter.id === id) return;
+      const p = api(`/api/manga/chapter/${id}`);
+      p.catch(() => { if (early.get(id) === p) early.delete(id); }); // asked again when it's really needed
+      early.clear(); early.set(id, p);
+    }
     async function go(id, { fromEnd = false } = {}) {
       flush();
       quiet = false;
@@ -2446,7 +2471,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('span', { class: 'mg-spin' }), T('Loading the chapter…')));
       drawBar(); drawFoot();
       let c;
-      try { c = await api(`/api/manga/chapter/${id}`); }
+      try { c = await fetchChapter(id); }
       catch (e) {
         if (mine !== token) return;
         body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => go(id) }, T('Try again'))));
@@ -2553,7 +2578,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           if (!e.isIntersecting) continue;
           const s = segOf(e.target.dataset.ch);
           if (s && s.c !== ch) switchTo(s);
-          at = Number(e.target.dataset.i); drawFoot(); queueSave(); pump();
+          at = Number(e.target.dataset.i); drawFoot(); queueSave(); pump(); comeUp();
         }
       }, { root: body, rootMargin: '-45% 0px -45% 0px' });
       ends = new IntersectionObserver((es) => {
@@ -2597,7 +2622,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       let c;
       // Slow sources take a while to hand over a chapter's pages: say so instead of a strip that just stops.
       const slow = setTimeout(() => say(T('Loading {0}…', s.c.next.name)), 1200);
-      try { c = await api(`/api/manga/chapter/${s.c.next.id}`); }
+      try { c = await fetchChapter(s.c.next.id); }
       catch {
         clearTimeout(slow);
         s.joining = false;
@@ -2747,7 +2772,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       };
       Promise.all(imgs.map((x) => (x.complete ? null : new Promise((ok) => { x.addEventListener('load', ok, { once: true }); x.addEventListener('error', ok, { once: true }); })))).then(next);
       setTimeout(next, 4000);
-      drawFoot(); queueSave(last === ch.pages.length - 1);
+      drawFoot(); queueSave(last === ch.pages.length - 1); comeUp();
     }
     function turn(d) {
       if (!ch) return;

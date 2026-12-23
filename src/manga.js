@@ -18,6 +18,7 @@ import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
 import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies, newerIn, mergeBorrowed } from './manga-standin.js';
 import { initPages, lightPage } from './manga-pages.js';
+import { keeper } from './manga-keep.js';
 import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex, kitsuBlurb } from './manga-blurb.js';
 
 const MIN = 60000;
@@ -290,6 +291,20 @@ function card(m, source) {
 }
 const chapterOut = (c) => ({ id: c.id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, date: Number(c.uploadDate) || null });
 
+// The front page's lists (and the chapters on their cards) outlive a restart: see manga-keep.js.
+const kept = keeper('manga-lists', () => coverDir && path.dirname(coverDir));
+const frontPage = ([key, e]) => e.data && /^[^|]*\|(?:LATEST|POPULAR)\|1\|$/.test(key);
+const keepLists = () => kept.save(() => {
+  const front = [...lists].filter(frontPage).map(([key, e]) => [key, { at: e.at, data: e.data }]);
+  const ids = new Set(front.flatMap(([, e]) => e.data.items.map((m) => m.id)));
+  return { lists: front, recent: [...recent].filter(([id]) => ids.has(id)), pages: [...pagesOf].slice(-200) };
+}, 20000);
+function loadKept() {
+  const d = kept.load();
+  for (const [key, e] of d?.lists || []) if (!lists.has(key) && e?.data?.items) lists.set(key, e);
+  for (const [id, r] of d?.recent || []) if (!recent.has(id)) recent.set(id, r);
+  for (const [id, p] of d?.pages || []) if (!pagesOf.has(id) && p?.urls?.length) pagesOf.set(id, p);
+}
 // A page of a source's Latest, Popular or search results. Old answers are served while a fresh one loads.
 export async function listing(sourceId, type, page = 1, query = '') {
   const key = `${sourceId}|${type}|${page}|${query}`;
@@ -304,6 +319,7 @@ export async function listing(sourceId, type, page = 1, query = '') {
     downUntil.delete(String(sourceId));
     const data = { items: d.fetchSourceManga.mangas, hasNext: d.fetchSourceManga.hasNextPage };
     lists.set(key, { at: Date.now(), data });
+    if (type !== 'SEARCH' && page === 1) keepLists();
     if (lists.size > 400) lists.delete(lists.keys().next().value);
     return data;
   });
@@ -661,6 +677,7 @@ async function shelf(user) {
       faces: others.slice(0, 3).map((id) => ({ id, name: nameOf(id), avatar: userById(id)?.avatar || null })).filter((p) => p.name),
       youLiked: r.likedBy.includes(user.id) };
   }).filter((m) => m.title);
+  openSoon(reading.slice(0, 4).map((m) => m.resume.chapterId));
   return { reading: reading.slice(0, 16), following, popular, unreachable };
 }
 const slim = ({ chapters, ...c }) => c;
@@ -1050,6 +1067,7 @@ export async function series(user, id) {
   const perVolume = restartsPerVolume(chapters);
   const src = m.source ? sourceName(m.source.displayName) : '';
   const resume = resumeOf(chapters, reads);
+  openSoon([resume?.chapterId || chapters[0]?.id]);
   counts.set(id, { at: Date.now(), ...reach(chapters) });
   const [alts, facts] = await Promise.all([otherCopies(m).catch(() => []), seriesFacts(m).catch(() => ({}))]);
   return {
@@ -1105,6 +1123,25 @@ export async function chapter(user, id) {
   };
 }
 
+// The page lists of chapters someone is about to open (the top of Continue reading, a series' Read button), fetched
+// ahead: a source can take seconds to hand one over, and that was the whole wait after a tap. One at a time.
+const soon = new Set();
+let soonBusy = false;
+function openSoon(ids) {
+  if ([...downUntil.keys()].some(isDown)) return; // a source is out: finding stand-ins is for chapters really opened
+  for (const id of ids) if (id && !(Date.now() - pagesOf.get(id)?.at < PAGES_TTL) && !(Date.now() - soonTried.get(id) < HOUR)) soon.add(id);
+  if (soonBusy || !soon.size) return;
+  soonBusy = true;
+  (async () => {
+    for (const id of soon) {
+      soon.delete(id);
+      soonTried.set(id, Date.now());
+      if (soonTried.size > 1000) soonTried.delete(soonTried.keys().next().value);
+      await pageUrls(id).catch(() => {});
+    }
+  })().finally(() => { soonBusy = false; });
+}
+const soonTried = new Map(); // chapter → when (a source that says no isn't asked again on every visit)
 const pageLoads = new Map();
 async function pageUrls(chapterId) {
   const hit = pagesOf.get(chapterId);
@@ -1126,6 +1163,7 @@ async function sourcePages(chapterId) {
 async function loadPageUrls(chapterId) {
   const keep = (urls, from = null) => {
     pagesOf.set(chapterId, { at: Date.now(), urls, from });
+    keepLists();
     if (pagesOf.size > 500) pagesOf.delete(pagesOf.keys().next().value);
     return urls;
   };
@@ -1271,10 +1309,12 @@ let coverDir = null;
 const COVER_DAYS = 7;
 const coverJobs = new Map();
 export const cacheDirOf = () => coverDir && path.dirname(coverDir);
-export function initManga({ cacheDir } = {}) { if (cacheDir) coverDir = path.join(cacheDir, 'manga-covers'); initPages(cacheDir); }
-export function shrink(buf, width = 360) {
+export function initManga({ cacheDir } = {}) { if (cacheDir) { coverDir = path.join(cacheDir, 'manga-covers'); loadKept(); } initPages(cacheDir); }
+// { webp }: as WebP, about a third lighter for the same picture.
+export function shrink(buf, width = 360, { webp = false } = {}) {
   return new Promise((resolve) => {
-    const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${width},iw)':-2:flags=lanczos`, '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${width},iw)':-2:flags=lanczos`,
+      ...(webp ? ['-c:v', 'libwebp', '-quality', '78', '-compression_level', '4', '-f', 'webp'] : ['-q:v', '4', '-f', 'mjpeg']), 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
     const out = [];
     const timer = setTimeout(() => ff.kill('SIGKILL'), 15000);
     ff.stdout.on('data', (d) => out.push(d));
@@ -1284,29 +1324,44 @@ export function shrink(buf, width = 360) {
     ff.stdin.end(buf);
   });
 }
-async function coverFile(mangaId) {
-  const file = path.join(coverDir, `${mangaId}.jpg`);
-  try { if (Date.now() - fs.statSync(file).mtimeMs < COVER_DAYS * DAY_MS) return { file }; } catch { /* not yet */ }
+// The small copy of a picture: the WebP for a browser that shows it, made in the background while the JPEG that's
+// already here answers (nobody waits for a conversion of something they could see before).
+export const isFresh = (file, days = COVER_DAYS) => { try { return Date.now() - fs.statSync(file).mtimeMs < days * DAY_MS; } catch { return false; } };
+export const imageType = (file) => (file.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+let remaking = Promise.resolve(); const remakes = new Set();
+export function remakeLater(work, key) { // one at a time
+  if (remakes.has(key)) return;
+  remakes.add(key);
+  remaking = remaking.then(work).catch(() => {}).finally(() => remakes.delete(key));
+}
+async function coverFile(mangaId, webp, remake = false) {
+  const jpg = path.join(coverDir, `${mangaId}.jpg`), file = webp ? path.join(coverDir, `${mangaId}.webp`) : jpg;
+  if (isFresh(file)) return { file };
+  if (webp && !remake && isFresh(jpg)) { remakeLater(() => coverOnce(mangaId, true, true), jpg); return { file: jpg }; }
   let r;
   try { r = await fetch(`${baseUrl()}/api/v1/manga/${mangaId}/thumbnail`, { headers: headers(), signal: AbortSignal.timeout(30000) }); }
   catch { throw fail(502, 'The manga server isn’t answering.'); }
   const type = r.headers.get('content-type') || '';
   if (!r.ok || !/^image\//.test(type)) throw fail(r.status === 404 ? 404 : 502, 'Couldn’t load that image.');
   const buf = Buffer.from(await r.arrayBuffer());
-  const small = await shrink(buf);
+  const small = await shrink(buf, 360, { webp });
   if (!small) return { buf, type }; // no ffmpeg, or a format it can't read: the original
   try { fs.mkdirSync(coverDir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, small); fs.renameSync(`${file}.tmp`, file); return { file }; }
-  catch { return { buf: small, type: 'image/jpeg' }; }
+  catch { return { buf: small, type: imageType(file) }; }
 }
-export async function cover(res, mangaId) {
+function coverOnce(mangaId, webp, remake = false) {
+  const key = `${mangaId}|${webp}|${remake}`;
+  let job = coverJobs.get(key);
+  if (!job) { job = coverFile(mangaId, webp, remake).finally(() => coverJobs.delete(key)); coverJobs.set(key, job); }
+  return job;
+}
+export async function cover(res, mangaId, { webp = false } = {}) {
   if (!coverDir) return pipeImage(res, await imageResponse(`/api/v1/manga/${mangaId}/thumbnail`), 'private, max-age=86400');
-  let job = coverJobs.get(mangaId);
-  if (!job) { job = coverFile(mangaId).finally(() => coverJobs.delete(mangaId)); coverJobs.set(mangaId, job); }
-  const got = await job;
+  const got = await coverOnce(mangaId, webp);
   const h = { 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
   if (got.file) {
     const size = fs.statSync(got.file).size;
-    res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': size });
+    res.writeHead(200, { ...h, 'Content-Type': imageType(got.file), 'Content-Length': size });
     return fs.createReadStream(got.file).pipe(res);
   }
   res.writeHead(200, { ...h, 'Content-Type': got.type, 'Content-Length': got.buf.length });

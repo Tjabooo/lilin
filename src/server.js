@@ -7285,13 +7285,13 @@ async function handleApi(req, res, url) {
       if ((m = p.match(/^\/api\/manga\/series\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, { ...await manga.series(user, Number(m[1])), readers: manga.readersOf(user.id, Number(m[1]), personName, avatarOf, socialSight(user)) });
       if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
       if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]), { webp: /image\/webp/.test(req.headers.accept || '') });
-      if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]));
+      if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]), { webp: /image\/webp/.test(req.headers.accept || '') });
       // A run of chapters as one EPUB for an e-reader (manga-epub.js), made while it downloads.
       if (p === '/api/manga/epub' && req.method === 'GET') return await mangaEpubDownload(req, res, user, Number(sp.get('from')), Number(sp.get('to')), sp.get('check') === '1');
       if (p === '/api/manga/discover' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.discover(sp.get('kind') || ''));
       if (p === '/api/manga/row' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.row(sp.get('id') || mangaDiscover.genreRow(sp.get('kind') || '', sp.get('genre'), sp.get('sort') || 'popular'), sp.get('page')));
       if (p === '/api/manga/open' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.open(sp.get('key')));
-      if (p === '/api/manga/art' && req.method === 'GET') return await mangaDiscover.artImage(res, sp.get('u'), sp.get('w'));
+      if (p === '/api/manga/art' && req.method === 'GET') return await mangaDiscover.artImage(res, sp.get('u'), sp.get('w'), { webp: /image\/webp/.test(req.headers.accept || '') });
       if (p === '/api/manga/progress' && req.method === 'POST') {
         const r = await manga.progress(user, await readJson(req));
         if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { comic: r.mangaId } });
