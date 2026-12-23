@@ -129,6 +129,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const nested = nestedNow();
     const page = h('div', { class: `pf${nested ? ' pf-nested' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': target.name ? T('{0}’s profile', target.name) : T('Profile'), tabindex: '-1' });
     const ctx = { page, nested, data: null, target, draft: null, diary: null, allReviews: null, likedAll: null };
+    const nameOf = (el) => el.getAttribute('aria-label') || el.textContent;
+    const from = opener?.classList?.[0] && { css: `.${CSS.escape(opener.classList[0])}`, name: nameOf(opener) };
     page.append(skeleton(target, ctx));
     document.body.append(page);
     openPages.add(ctx);
@@ -146,7 +148,9 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       page.classList.remove('open');
       setTimeout(() => page.remove(), 320);
       if (location.hash.startsWith('#@') && hashBefore !== location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}${hashBefore.startsWith('#@') ? '' : hashBefore}`);
-      opener?.isConnected && opener.focus?.({ preventScroll: true });
+      // The page under it may have been drawn again meanwhile (a live update): then the keyboard goes back to the same button in the new one.
+      const back = opener?.isConnected ? opener : from && [...document.querySelectorAll(from.css)].find((el) => !page.contains(el) && el.getClientRects().length && nameOf(el) === from.name);
+      back?.focus?.({ preventScroll: true });
     });
     load(ctx);
     return ctx;

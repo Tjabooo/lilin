@@ -9,7 +9,7 @@ import { T, locale } from './i18n.js';
 const FILTERS = [['all', 'All'], ['watch', 'Watching'], ['review', 'Reviews'], ['read', 'Reading']];
 const NOW_EVERY = 30000;
 
-export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, joinRoom, isSaved, savePick }) {
+export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, joinRoom, isSaved, savePick, notice }) {
   const st = { data: null, error: null, filter: 'all', active: false, timer: 0, request: 0, pageBusy: false, pageError: null,
     weekOpen: null, weekAll: false, picksAll: false, reaction: null };
   const wide = matchMedia('(min-width: 900px)');
@@ -502,7 +502,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
     reactionBox = h('section', { class: 'ff-reaction ff-panel', hidden: true });
     drawReaction();
     if (!d) {
-      root.replaceChildren(head, reactionBox, st.error ? h('div', { class: 'ff-empty ff-panel' }, h('h3', {}, T('Couldn’t load Friends')), h('p', {}, st.error), h('button', { type: 'button', class: 'chip', onclick: load }, T('Try again')))
+      root.replaceChildren(head, reactionBox, st.error ? notice(T('Couldn’t load Friends'), st.error, load)
         : h('div', { class: 'ff-loading', 'aria-busy': 'true' }, [0, 1, 2, 3].map(() => h('div', { class: 'ff-skel' }))));
     } else if (!d.hasFriends) {
       root.replaceChildren(head, reactionBox, h('div', { class: 'ff-welcome ff-panel' },
