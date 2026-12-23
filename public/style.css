@@ -394,7 +394,7 @@ body.searching .top-actions { flex: 1; margin-left: 0; }
   -webkit-appearance: none; appearance: none;
   transition: border-color var(--d-1), background-color var(--d-1), width var(--d-2) var(--ease-out);
 }
-.search input::placeholder { color: var(--text-2); }
+.search input::placeholder { color: var(--q-hint, var(--text-2)); } /* --q-hint, not a body.x …::placeholder rule: that one restyles the whole page on every change of x */
 .search input::-webkit-search-cancel-button { display: none; }
 .search input:focus { outline: none; border-color: color-mix(in srgb, var(--bulb) 70%, transparent); box-shadow: 0 0 0 3px var(--bulb-dim); }
 .search-clear {
