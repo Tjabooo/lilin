@@ -37,11 +37,11 @@
 @keyframes taste-pop { 0% { transform: scale(.9); } 60% { transform: scale(1.07); } 100% { transform: scale(1); } }
 
 .taste-faves-head { display: flex; align-items: baseline; gap: 10px; }
-.taste-count { font: 700 13px/1 var(--body); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.taste-count { font: 700 13px/1 var(--body); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .taste-faves { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 0 0 12px; padding: 2px; list-style: none; }
 @media (min-width: 600px) { .taste-faves { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); } }
 .taste-faves .taste-faves-empty { grid-column: 1 / -1; }
-.taste-faves-empty { color: var(--text-3); font-size: 14px; padding: 0 0 4px; list-style: none; }
+.taste-faves-empty { color: var(--text-2); font-size: 14px; padding: 0 0 4px; list-style: none; }
 .taste-wall .taste-faves-empty { grid-column: 1 / -1; }
 .taste-fave { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border: 0;
   border-radius: var(--r-sm); background: var(--surface-2); box-shadow: 0 0 0 2px var(--bulb); animation: taste-in .3s ease-out; }

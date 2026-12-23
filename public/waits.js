@@ -59,7 +59,7 @@ export function waitLine(w, now = Date.now()) {
 
 // deps: h, icon, api, jsonPost, toast, me() (the signed-in person), canWait() (may download), openTitle(t, opener),
 // ago(ms), onChange() (the waits changed: redraw what shows them).
-export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTitle, ago, onChange = () => {} }) {
+export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTitle, ago, onChange = () => {}, notice = null }) {
   const view = { mine: null, everyone: null, loading: null, at: 0 };
   const titles = new Map(); // "movie:603" -> { at, promise }: the title page's look (/api/waits/title)
   const drawn = new Set();  // buttons and notes on screen, redrawn when the waits change
@@ -73,9 +73,9 @@ export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTi
     if (!force && view.mine && Date.now() - view.at < 30_000) return Promise.resolve(view.mine);
     const owner = Boolean(me()?.isOwner);
     view.loading = api(`/api/waits${owner ? '?all=1' : ''}`).then((d) => {
-      view.mine = d.waits || []; view.everyone = owner ? d.everyone || [] : null; view.at = Date.now();
+      view.mine = d.waits || []; view.everyone = owner ? d.everyone || [] : null; view.at = Date.now(); view.error = null;
       return view.mine;
-    }).catch(() => view.mine || []).finally(() => { view.loading = null; });
+    }).catch((err) => { view.error = err.message; return view.mine || []; }).finally(() => { view.loading = null; });
     return view.loading;
   }
   // A live update (/api/events 'waits') or a wait made or cancelled here.
@@ -255,7 +255,10 @@ export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTi
     const draw = () => {
       const mine = view.mine;
       field.set(mine);
-      if (mine == null) { body.replaceChildren(h('p', { class: 'set-hint' }, T('Loading…'))); return; }
+      if (mine == null) {
+        body.replaceChildren(view.error && notice ? notice(T('Couldn’t load this'), view.error, () => { view.error = null; draw(); load(true).then(draw); }) : h('p', { class: 'set-hint' }, T('Loading…')));
+        return;
+      }
       const intro = h('p', { class: 'set-hint wt-intro' }, T('When something can’t play yet, Lilin can wait for it: it looks again on its own, downloads it the moment a good copy is out and sends you a notification. Press “Get it when it’s out” on the title.'));
       const order = { coming: 0, waiting: 1, here: 2, 'gave-up': 3 };
       const sorted = (list) => [...list].sort((a, b) => order[a.state] - order[b.state] || (a.nextCheck || Infinity) - (b.nextCheck || Infinity));

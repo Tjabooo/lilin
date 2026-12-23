@@ -45,7 +45,7 @@ const get = (k) => { try { return localStorage.getItem(k); } catch { return null
 const set = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 const patch = (key, more) => { const all = read(STORE); if (all[key]) { Object.assign(all[key], more); write(STORE, all); } };
 const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-const size = (b) => (b >= 1e9 ? `${nf.format(b / 1e9)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+const size = (b) => (b >= 2 ** 30 ? `${nf.format(b / 2 ** 30)} GB` : `${Math.max(1, Math.round(b / 2 ** 20))} MB`); // counted as the app does, so a video weighs the same in both
 function clock(s) {
   s = Math.max(0, Math.floor(s || 0));
   const hr = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = (n) => String(n).padStart(2, '0');
@@ -78,6 +78,7 @@ function row(key, v, place) {
   if (bar) bar.firstChild.style.width = `${Math.min(100, at / total * 100)}%`;
   const drop = h('button', { type: 'button', class: 'kv-drop', 'aria-label': T('Remove {0}', v.title), onclick: () => {
     if (drop.classList.contains('sure')) { remove(key, v); return; }
+    drop.style.minWidth = `${drop.offsetWidth}px`; // the title beside it stays put
     drop.classList.add('sure'); drop.textContent = T('Sure?');
     setTimeout(() => { drop.classList.remove('sure'); drop.textContent = T('Remove'); }, 4000);
   } }, T('Remove'));

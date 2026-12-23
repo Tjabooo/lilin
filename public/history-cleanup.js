@@ -32,7 +32,7 @@ export function createHistoryCleanup({ h, icon, api, toast, ago, onChange = () =
     if (item.kind === 'book') return [T('Book'), item.finished ? T('Finished') : T('{0}% read', item.percent || 0)];
     const mins = Math.round((item.seconds || 0) / 60);
     const time = mins < 1 ? T('under a minute') : mins < 60 ? T('{0} min', mins) : T('{0} h {1} min', Math.floor(mins / 60), mins % 60);
-    if (item.show) return [T('Show'), item.episodes === 1 ? T('1 episode') : T('{0} episodes', item.episodes), time];
+    if (item.show) return [T('TV show'), item.episodes === 1 ? T('1 episode') : T('{0} episodes', item.episodes), time];
     return [item.key.startsWith('file:') ? T('Video') : T('Film'), item.finished ? T('Watched') : time];
   }
 

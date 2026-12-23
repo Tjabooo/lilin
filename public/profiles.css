@@ -102,7 +102,7 @@
 .pf-align-center .pf-sub { justify-content: center; }
 .pf-handle { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-dot { opacity: .6; }
-.pf-bio { max-width: 34em; margin: 12px 0 0; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; color: color-mix(in srgb, var(--text) 92%, var(--text-2)); }
+.pf-bio { text-wrap: pretty; max-width: 34em; margin: 12px 0 0; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; color: color-mix(in srgb, var(--text) 92%, var(--text-2)); }
 .pf-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: 8px 14px; margin-top: 16px; }
 .pf-align-center .pf-actions { justify-content: center; }
 .pf-actions .chip { min-height: 38px; }
@@ -137,7 +137,7 @@
 .pf-sec { position: relative; z-index: 2; max-width: var(--pf-w); margin: 0 auto; padding: var(--s6) var(--gutter) 0; }
 .pf-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 9px; margin-bottom: 14px; border-bottom: 1px solid var(--hairline-2); }
 .pf-kicker { margin: 0; font: 700 12.5px/1.2 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
-.pf-sec-note { font-size: 13px; font-weight: 600; color: var(--text-3); }
+.pf-sec-note { font-size: 13px; font-weight: 600; color: var(--text-2); }
 /* hide from my profile: your own view marks what others don't see */
 .pf-poster.is-hidden-title img { opacity: .42; filter: grayscale(.5); }
 .pf-hidden-badge { position: absolute; top: 6px; left: 6px; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
@@ -194,7 +194,7 @@
 .pf-lb-row .chip { min-height: 38px; }
 .pf-lb-who { margin: 0; font-weight: 600; }
 .pf-lb-who a { color: var(--pf-accent-ink, var(--pf-accent)); }
-.pf-eps { font-weight: 600; color: var(--text-3); white-space: nowrap; }
+.pf-eps { font-weight: 600; color: var(--text-2); white-space: nowrap; }
 /* See all / More / Show less: a small inline link under the section, not a full-width row */
 .pf-more { display: inline-flex; align-items: center; gap: 3px; margin: 12px 18px 0 0; padding: 6px 0; min-height: 32px;
   font: 600 13.5px/1.2 var(--body); color: var(--pf-accent-ink, var(--pf-accent, var(--text))); text-align: left; background: none; border: 0; cursor: pointer; }
@@ -267,7 +267,7 @@
 .pf-diary-head .pf-diary-title { margin-bottom: 0; }
 .pf-diary-filter { display: flex; gap: 6px; }
 .pf-diary-filter .chip { min-height: 32px; padding-inline: 12px; font-size: 13px; }
-.pf-entry-day.is-range { font-size: 12px; letter-spacing: -.03em; white-space: nowrap; }
+.pf-entry-day.is-range { margin-inline: -4px; font-size: 12px; letter-spacing: -.03em; white-space: nowrap; }
 .pf-show-run { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; border-bottom: 1px solid var(--hairline); }
 .pf-show-run > .pf-entry { border-bottom: 0; }
 .pf-run-toggle { display: grid; place-items: center; width: 36px; height: 100%; min-height: 44px; padding: 0; color: var(--text-2); background: none; border: 0; }
@@ -285,11 +285,11 @@
 .pf-lockcard p { margin: 0; font-size: 15px; }
 .pf-lock-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--pf-accent-ink, var(--pf-accent)); background: color-mix(in srgb, var(--pf-accent) 14%, transparent); }
 .pf-lock-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
-.pf-since { position: relative; z-index: 2; margin: var(--s7) auto 0; padding: 0 var(--gutter); text-align: center; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; color: var(--text-3); }
+.pf-since { position: relative; z-index: 2; margin: var(--s7) auto 0; padding: 0 var(--gutter); text-align: center; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; color: var(--text-2); }
 .pf-skel .pf-head { padding-top: 0; }
 .pf-line { width: 180px; height: 16px; margin-top: 14px; border-radius: 8px; }
 .pf-line.short { width: 110px; height: 12px; }
-.pf-gone { display: grid; place-items: center; gap: 6px; min-height: 70dvh; padding: var(--pf-bar) var(--gutter) 0; text-align: center; }
+.pf-gone { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 70dvh; padding: var(--pf-bar) var(--gutter) 0; text-align: center; }
 .pf-gone h2 { margin: 0; font: 800 24px/1.2 var(--display); }
 
 /* ---------- the editor (in the picker) ----------
@@ -334,7 +334,7 @@
 .pf-editor .pf-ed-title { margin: 0; font: 800 17px/1.2 var(--display); letter-spacing: -0.01em; }
 .pf-ed-block { display: grid; gap: 10px; }
 .pf-ed-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
-.pf-ed-hint, .pf-ed-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-3); }
+.pf-ed-hint, .pf-ed-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
 .pf-ed-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: -10px; padding: 0 4px; }
 .pf-ed-section .pf-ed-hint, .pf-ed-block .pf-ed-hint { margin-top: 0; padding: 0; }
 
@@ -348,8 +348,8 @@
 .pf-ed-input::placeholder { color: var(--text-3); }
 .pf-ed-bio-input { height: auto; min-height: 66px; max-height: 220px; padding-top: 2px; resize: none; field-sizing: content; }
 .pf-ed-at { display: flex; align-items: center; }
-.pf-ed-at > span { margin-right: 1px; font-size: 16px; font-weight: 600; color: var(--text-3); }
-.pf-count { font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.pf-ed-at > span { margin-right: 1px; font-size: 16px; font-weight: 600; color: var(--text-2); }
+.pf-count { font-size: 12px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
 /* the other text boxes in the editor (search, Letterboxd): the same rounded rectangle, not a pill */
 .pf-editor .invite-note { height: 44px; padding: 0 14px; font-size: 16px; border-radius: var(--r-md); border-color: var(--hairline); }
 .pf-editor .pf-lb-row .chip { min-height: 44px; }
@@ -392,7 +392,7 @@
 .pf-posters-polaroid .pf-mini { padding: 2px 2px 7px; background: #f3ede6; }
 .pf-posters-polaroid .pf-mini::before { content: ""; display: block; width: 100%; height: 100%; background: linear-gradient(160deg, #ff8c1a, #7b5cff); }
 
-.pf-order { display: grid; margin: 0; padding: 0; overflow: hidden; list-style: none; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.pf-order { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; overflow: hidden; list-style: none; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-md); }
 .pf-order li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 6px 4px 14px; transition: opacity var(--d-1); }
 .pf-order li + li { border-top: 1px solid var(--hairline); }
 .pf-order li.off .pf-order-name { color: var(--text-3); }
@@ -491,6 +491,13 @@
 .pf-rec .pf-heart { font-size: 11px; color: var(--heart); }
 .pf-rec-tag { padding: 2px 6px; font-size: 11px; font-weight: 600; color: var(--text-2); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--hairline-2); }
 .pf-rec-tag.is-lb { color: var(--text); }
+.pf-rec-again svg { display: none; }
+@media (max-width: 560px) { /* no room for the word: the sign the rest of the profile uses */
+  .pf-rec .pf-rec-data { flex-wrap: wrap; row-gap: 8px; height: 15px; } /* what doesn't fit goes, instead of being cut in half */
+  .pf-rec .pf-rec-again { flex: none; display: grid; padding: 0; box-shadow: none; }
+  .pf-rec-again svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .pf-rec-again span { display: none; }
+}
 .pf-rec-sync { display: grid; justify-items: end; }
 .pf-rec-stars { font-size: 13px; }
 @media (max-width: 420px) {
@@ -688,13 +695,13 @@ a.pf-anime-tile { text-decoration: none; }
 .pf-al-from a { color: var(--bulb-ink); text-decoration: none; }
 .pf-al-from a:hover { text-decoration: underline; }
 .pf-al-tabs button { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.pf-al-count { font: 600 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.pf-al-count { font: 600 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--text-2); }
 .pf-al-tabs button[aria-selected="true"] .pf-al-count { color: var(--bulb-ink); }
 .pf-al-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; margin: 18px 0 8px; }
 .pf-al-search { flex: 1 1 220px; min-width: 0; }
 .pf-al-sort { display: flex; gap: 18px; margin-left: auto; }
 .pf-al-sort button { position: relative; padding: 8px 0; border: 0; background: none; cursor: pointer;
-  font: 600 13px/1 var(--body); color: var(--text-3); }
+  font: 600 13px/1 var(--body); color: var(--text-2); }
 .pf-al-sort button:hover { color: var(--text); }
 .pf-al-sort button[aria-pressed="true"] { color: var(--text); }
 .pf-al-sort button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px;
@@ -755,7 +762,7 @@ a.pf-anime-tile { text-decoration: none; }
 .pf-when-save { min-width: 120px; justify-content: center; }
 
 /* Comments (profile-comments.js): a guestbook under the sections. Write box, then newest first. */
-.pf-comment-form { display: grid; grid-template-columns: 36px minmax(0, 1fr) 40px; align-items: end; gap: 10px; margin: 0 0 var(--s4); }
+.pf-comment-form { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: end; gap: 10px; margin: 0 0 var(--s4); }
 .pf-comment-me { display: grid; align-self: start; padding-top: 2px; }
 .pf-comment-input { position: relative; min-width: 0; }
 .pf-comment-field { display: block; width: 100%; min-height: 40px; max-height: 220px; padding: 9px 12px; resize: none; overflow-y: auto;
@@ -775,6 +782,7 @@ a.pf-anime-tile { text-decoration: none; }
 .pf-comment-body { min-width: 0; }
 .pf-comment-meta { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 13px; color: var(--text-2); }
 .pf-comment-name { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.2 var(--body); color: var(--text); background: none; border: 0; }
+.pf-comment-meta time { flex: none; white-space: nowrap; }
 .pf-comment-name:hover { text-decoration: underline; }
 .pf-comment-del { display: inline-grid; place-items: center; min-width: 28px; height: 28px; margin-left: auto; padding: 0 6px; color: var(--text-2);
   background: none; border: 0; border-radius: var(--r-xs); font: 600 12px/1 var(--body); }
@@ -798,7 +806,7 @@ span.pf-comment-like { pointer-events: none; }
 .pf-comment-report:disabled { opacity: .7; }
 .pf-replies { display: grid; margin: 6px 0 0; padding: 0 0 0 12px; list-style: none; border-left: 2px solid color-mix(in srgb, var(--pf-accent) 30%, var(--hairline)); }
 .pf-comment.is-reply { grid-template-columns: 28px minmax(0, 1fr); padding: 8px 0; border-top: 0; }
-.pf-reply-form { grid-template-columns: 28px minmax(0, 1fr) 36px; margin: 8px 0 0; }
+.pf-reply-form { grid-template-columns: 28px minmax(0, 1fr) auto; margin: 8px 0 0; }
 .pf-reply-form .pf-comment-send { width: 36px; height: 36px; }
 .pf-reply-form .pf-comment-field { min-height: 36px; padding: 7px 11px; font-size: 14px; }
 .pf-fav-anime-more { display: block; margin: 4px auto 0; }
@@ -808,6 +816,7 @@ span.pf-comment-like { pointer-events: none; }
 .pf-comment-input .pf-comment-count { right: 44px; }
 .pf-comment-pic-btn { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--text-2);
   background: none; border: 0; border-radius: var(--r-xs); transition: color var(--d-2); }
+@media (pointer: coarse) { .pf-comment-pic-btn { top: 0; right: 0; } } /* 44 px there (touch.css): fits the field */
 .pf-comment-pic-btn:hover, .pf-comment-pic-btn:focus-visible { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-comment-pic-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 .pf-comment-pic-btn:disabled { opacity: .4; }
@@ -836,7 +845,7 @@ span.pf-comment-like { pointer-events: none; }
 .pf-quotes li { display: grid; gap: 8px; align-content: start; padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
 .pf-quotes blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--pf-accent, var(--bulb)); font: 16px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
 .pf-quote-note { margin: 0; font-size: var(--t-small); color: var(--text-2); white-space: pre-wrap; }
-.pf-quote-src { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-3); }
+.pf-quote-src { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-2); }
 .pf-quote-src img { width: 22px; height: 32px; object-fit: cover; border-radius: 3px; }
 /* Liked: the Comics strip under the films and shows (profiles.js comicPoster) */
 .pf-liked-sub { margin: var(--s4, 16px) 0 var(--s2, 8px); font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
