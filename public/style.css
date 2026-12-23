@@ -3047,8 +3047,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .sign-in-row .set-text { flex: 1 1 0; }
 .sign-ins-more { display: block; margin: 4px 0 12px; }
 .privacy-switch { flex-wrap: nowrap; }
-#privacy-hide-search { cursor: pointer; }
-#privacy-hide-search + .pf-search { margin-top: var(--s3); }
+#privacy-hide-search + .pf-search { padding: 0 16px 16px; }
 /* a choice that doesn't fit beside its label (long Swedish options) goes under it, full width, instead of wrapping inside its pill */
 @media (max-width: 599px) {
   .set-control:has(> .segmented) { flex: 1 1 100%; }
