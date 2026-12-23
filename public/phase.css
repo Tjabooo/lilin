@@ -2278,6 +2278,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 #house-body .fb-tab:hover { background-color: var(--ph-pnl2); }
 #house-body .fb-tab[aria-selected="true"] { background: linear-gradient(var(--ph-you), var(--ph-you)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl2); box-shadow: inset 0 -2px 0 var(--ph-you); }
 #house-body .fb-tab-top { font-size: 11px; letter-spacing: .22em; }
+@media (max-width: 640px) { #house-body .fb-tab-top { letter-spacing: .06em; } }
 #house-body .fb-tab.has-new .fb-tab-n { color: var(--ph-warn); }
 #house-body .fb-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
 #house-body .idea-inbox .idea-item { --c: 10px; border: 0; background: var(--ph-pnl);

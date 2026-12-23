@@ -191,7 +191,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
   }
   function card(p) {
     const r = RATIO[p.aspect] || 16 / 9;
-    const art = h('span', { class: 'ed-proj-art' }, h('span', { class: 'ed-proj-shape', style: `aspect-ratio:${r}` }, p.cover ? h('img', { src: `/api/clips/${p.cover}/thumb.jpg`, alt: '', loading: 'lazy' }) : ico('film')));
+    const art = h('span', { class: 'ed-proj-art' }, h('span', { class: 'ed-proj-shape', style: `aspect-ratio:${r}` }, p.cover ? h('img', { src: `/api/clips/${p.cover}/thumb.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(ico('film')) }) : ico('film')));
     let armed = null;
     const del = h('button', { type: 'button', class: 'ed-proj-del', 'aria-label': T('Delete {0}', p.name), title: T('Delete') }, ico('trash'));
     del.addEventListener('click', async (e) => {
