@@ -2325,6 +2325,7 @@ function rowSlot(promise, signal, id = null) {
 const rowSig = (nodes) => nodes.map((n) => `${n.textContent}|${[...(n.querySelectorAll?.('img') || [])].map((i) => i.dataset.src || i.getAttribute('src')).join()}`).join('\n');
 const homeSig = () => JSON.stringify([disc.type, state.me?.settings, canGet(), new Date().toDateString(), document.documentElement.dataset.skin,
   watch.items, watch.autoDownload, state.downloads.map((d) => [d.hash, d.done, d.mine]), playQueue.homeRow()?.textContent, disc.page?.featured.map((t) => quickAction(t)?.label)]);
+$('#discover-body').addEventListener('scroll', (e) => { if (e.target.matches?.('.bb-track, .shelf-items')) disc.page?.moved.add(e.target); }, { capture: true, passive: true });
 function showDiscover() {
   const p = disc.page;
   if (!p?.content.isConnected || !discoverAtHome() || Date.now() - p.at > 3600e3 || p.library !== state.library || p.server !== state.server
@@ -2332,8 +2333,11 @@ function showDiscover() {
   if (Date.now() - p.shown < 1000) return; // the same visit
   p.shown = Date.now();
   // from the top, like a new page: the billboard's first title, every row from its start
-  const moved = [...p.content.querySelectorAll('.bb-track, .shelf-items')].filter((el) => el.scrollLeft);
-  for (const el of moved) el.scrollTo({ left: 0, behavior: 'instant' });
+  const rows = [...p.moved].filter((el) => el.isConnected);
+  p.moved.clear();
+  for (const el of rows) el.style.contentVisibility = 'visible'; // a row the browser is still skipping doesn't know its place
+  for (const el of rows) el.scrollTo({ left: 0, behavior: 'instant' });
+  for (const el of rows) el.style.contentVisibility = '';
   followContinueShelf();
   daypartUi.apply();
   setTimeout(() => { if (disc.page === p && state.view === 'discover' && Date.now() - p.asked > 30e3) { p.asked = Date.now(); refreshLateRows(p); } }, 1500);
@@ -2549,7 +2553,7 @@ async function renderDiscover() {
     holdPictures(page);
     content.replaceChildren(...page);
     if (popularSlot.isConnected) popular().then(popularReady, () => popularReady(null));
-    disc.page = { content, late, signal, library: state.library, server: state.server, featured: (data.featured || []).slice(0, 6), at: Date.now(), shown: Date.now(), asked: Date.now(),
+    disc.page = { content, late, moved: new Set(), signal, library: state.library, server: state.server, featured: (data.featured || []).slice(0, 6), at: Date.now(), shown: Date.now(), asked: Date.now(),
       watching: continueItems(state.library.filter(homeType), homeType).length > 0 };
     disc.page.sig = homeSig();
   } catch (err) {
