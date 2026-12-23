@@ -1310,11 +1310,11 @@ const COVER_DAYS = 7;
 const coverJobs = new Map();
 export const cacheDirOf = () => coverDir && path.dirname(coverDir);
 export function initManga({ cacheDir } = {}) { if (cacheDir) { coverDir = path.join(cacheDir, 'manga-covers'); loadKept(); } initPages(cacheDir); }
-// { webp }: as WebP, about a third lighter for the same picture.
+// { webp }: as WebP: at least as close to the original as the JPEG, and lighter.
 export function shrink(buf, width = 360, { webp = false } = {}) {
   return new Promise((resolve) => {
     const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${width},iw)':-2:flags=lanczos`,
-      ...(webp ? ['-c:v', 'libwebp', '-quality', '78', '-compression_level', '4', '-f', 'webp'] : ['-q:v', '4', '-f', 'mjpeg']), 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+      ...(webp ? ['-c:v', 'libwebp', '-quality', '88', '-compression_level', '4', '-f', 'webp'] : ['-q:v', '4', '-f', 'mjpeg']), 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
     const out = [];
     const timer = setTimeout(() => ff.kill('SIGKILL'), 15000);
     ff.stdout.on('data', (d) => out.push(d));
