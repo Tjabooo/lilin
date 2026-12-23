@@ -22,7 +22,7 @@
       {
         "kind": "fix",
         "title": "Smaller fixes for getting around",
-        "text": "Back closes search and returns from See all, moods and genres instead of leaving Lilin. A comic closed while it was loading stays closed, a book’s brightness slider goes the right way, and a book being fetched says when it’s ready."
+        "text": "Back closes search and returns from See all, moods and genres instead of leaving Lilin. A comic closed while it was loading stays closed, a book’s brightness slider goes the right way, a book being fetched says when it’s ready, and a book’s own contents page shows every chapter."
       }
     ]
   },

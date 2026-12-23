@@ -16,7 +16,7 @@
       },
       "Smaller fixes for getting around": {
         "title": "Mindre rättningar när du hittar runt",
-        "text": "Tillbaka stänger sökningen och går tillbaka från Visa alla, stämningar och genrer i stället för att lämna Lilin. Ett mangakapitel som stängs medan det laddas förblir stängt, bokens ljusstyrka går åt rätt håll, och en bok som hämtas säger till när den är klar."
+        "text": "Tillbaka stänger sökningen och går tillbaka från Visa alla, stämningar och genrer i stället för att lämna Lilin. Ett mangakapitel som stängs medan det laddas förblir stängt, bokens ljusstyrka går åt rätt håll, en bok som hämtas säger till när den är klar, och bokens egen innehållssida visar alla kapitel."
       }
     }
   },

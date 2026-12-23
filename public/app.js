@@ -11585,7 +11585,7 @@ function renderSkinTip() {
   if (old || !$('#top')) return;
   const tip = h('div', { class: 'skin-tip', id: 'skin-tip', role: 'region', 'aria-label': T('Lilin designs') },
     h('p', { class: 'skin-tip-text' }, T('Lilin comes in six designs. Change yours any time in You → Language and look.')),
-    h('button', { type: 'button', class: 'skin-tip-go', onclick: async () => { saveMe({ skinTip: true }, null); await setView('you/look', { push: true }); showDesigns(); } }, T('Choose a design')),
+    h('button', { type: 'button', class: 'skin-tip-go', onclick: async () => { tip.remove(); saveMe({ skinTip: true }, null); await setView('you/look', { push: true }); showDesigns(); } }, T('Choose a design')),
     h('button', { type: 'button', class: 'skin-tip-x', 'aria-label': T('Close'), title: T('Close'), onclick: () => { tip.remove(); saveMe({ skinTip: true }, null); } }, '×'));
   $('#top').append(tip);
   // The page starts under the banner (--tip-h, style.css), so it never lies on a tab's own buttons.
