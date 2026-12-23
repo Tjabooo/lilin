@@ -61,7 +61,7 @@ import { createThemeMusic, themeUrl } from './theme-music.js'; // theme: theme m
 import { ROUTES, allowedRoute, tabsFor, pagesOf, resolve, linkRoute, startRoute } from './routes.js'; // the shell: tabs, addresses, Back
 import { createMedialog, targetOf as medialogTarget, logo as medialogLogo } from './medialog.js'; // medialog: a connected Medialog account
 import { createFinishCard } from './finish-card.js'; // finish: a show's own Wrapped when you finish it
-import { createSearch } from './search.js'; // search: titles + Go to (places.js)
+import { createSearch, titleHas } from './search.js'; // search: titles + Go to (places.js)
 import { createQuoteLines } from './quote-search.js'; // lines: quote search in the search layer
 import { titleModel } from './title-model.js'; // the one title page: its state, gold button, chips and ⋯ menu
 import { createCreditsCard } from './credits-card.js'; // the credits card: picture in the corner, song + Up next
@@ -1489,28 +1489,29 @@ function titleCard(t) {
     h('div', { class: 'poster', style: tone ? `--tone:${tone}` : null },
       art
         ? toneArt(art, tone)
-        : h('div', { class: 'poster-fallback' }, t.title),
+        : h('div', { class: 'poster-fallback' }, h('span', {}, t.title)),
       ownershipBadge(t),
       dubMark(t),
       t.fresh && h('span', { class: 'new-badge' }, freshTag(t.fresh)),
       svt && h('span', { class: 'svt-mark' }, 'SVT Play')),
     h('div', { class: 'name' }, t.title),
     // Narrow grid cards drop the Film/Series word (style.css) so the rating always fits.
-    t.fresh ? h('div', { class: 'sub' }, freshLine(t.fresh),
-      t.rating ? h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, ` · ★ ${fmtRating(t.rating)}`) : null)
-    : h('div', { class: 'sub' }, t.year ? String(t.year) : '',
-      h('span', { class: t.year ? 'kind' : null }, `${t.year ? ' · ' : ''}${isSeries(t) ? T('Series') : T('Film')}`),
-      t.rating ? h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, ` · ★ ${fmtRating(t.rating)}`) : null));
+    h('div', { class: `sub${t.fresh ? ' is-fresh' : ''}` }, subParts([
+      ...(t.fresh ? freshParts(t.fresh) : [t.year ? String(t.year) : null, h('span', { class: t.year ? 'kind' : null }, isSeries(t) ? T('Series') : T('Film'))]),
+      t.rating && h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, `★ ${fmtRating(t.rating)}`)])));
   button._title = t; // peek.js: the preview on hover or long press
   return h('li', {}, button);
 }
+// A caption in parts, "1998 · Series · ★ 7.3". Each part carries the dot before it, and a dot that ends up first on a
+// line is clipped away (style.css .part), so a caption that wraps never starts or ends a line with one.
+const subParts = (parts) => parts.filter(Boolean).map((part, i) => h('span', { class: 'part' }, i ? h('i', { class: 'part-dot' }, ' · ') : null, part));
 // New episodes this week (src/new-episodes.js): what just came out. The tag: New season / New series for a month,
 // New episode for a week; the line under the card: "S3 · E5 · 2 days ago".
 const freshTag = (f) => (f.kind === 'series' ? T('New series') : f.kind === 'season' ? T('New season') : T('New episode'));
-function freshLine(f) {
+function freshParts(f) {
   const days = Math.round((Date.parse(`${isoToday()}T00:00:00Z`) - Date.parse(`${f.date}T00:00:00Z`)) / 86400000);
   const when = days <= 0 ? T('today') : days === 1 ? T('yesterday') : T('{0} days ago', days);
-  return `S${f.season} · E${f.episode} · ${when}`;
+  return [`S${f.season} · E${f.episode}`, when];
 }
 // An episode that aired in the last week gets a New tag in the season list.
 const freshEpisode = (airDate) => /^\d{4}-\d{2}-\d{2}$/.test(airDate || '') && airDate <= isoToday()
@@ -1622,9 +1623,17 @@ function discoverControls() {
   // Customize home (home-layout.js): on the home of every tab but Documentaries
   const custom = disc.type !== 'docs' && !instantPage() && !disc.list && !disc.genre && h('button', { type: 'button', class: 'chip hl-chip',
     title: T('Customize home'), 'aria-label': T('Customize home'), onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'));
-  return h('div', { class: 'discover-controls' },
-    h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
-      : segmented(disc.list?.key === 'for-you' ? TYPE_LABELS.filter(([t]) => t !== 'docs') : TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom),
+  const line = h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
+      : segmented(disc.list?.key === 'for-you' ? TYPE_LABELS.filter(([t]) => t !== 'docs') : TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom);
+  // Phones: the row slides sideways, and it's drawn anew on every tab. The picked tab (Documentaries, or "Comedy ✕") is
+  // brought into view before the first paint, so it's always clear where you are.
+  new ResizeObserver((entries, watcher) => {
+    if (!line.clientWidth) return;
+    watcher.disconnect();
+    const on = line.querySelector('.genres-toggle[aria-pressed="true"]') || line.querySelector('[aria-pressed="true"]');
+    if (on) line.scrollLeft += Math.max(0, on.getBoundingClientRect().right + 40 - line.getBoundingClientRect().right);
+  }).observe(line);
+  return h('div', { class: 'discover-controls' }, line,
     disc.type !== 'docs' && !disc.genre && !instantPage() && chips);
 }
 const instantPage = () => state.route === 'discover/instant';
@@ -2055,7 +2064,9 @@ async function newEpisodesRow(signal) {
   const cards = items.map(({ s, e }) => {
     const li = titleCard({ type: 'tv', id: s.tmdbId, title: s.title, year: s.year, poster: s.poster, backdrop: s.backdrop, overview: s.overview });
     li.querySelector('.poster').append(h('span', { class: 'new-badge' }, T('New episodes')));
-    li.querySelector('.sub').textContent = freshLine(e);
+    const sub = li.querySelector('.sub');
+    sub.classList.add('is-fresh');
+    sub.replaceChildren(...subParts(freshParts(e)));
     return li;
   });
   return carousel(T('New episodes'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('New episodes') }, cards), null, 'home-shelf');
@@ -9250,7 +9261,7 @@ const settingsMenu = $('#settings-menu');
 const tuckedMenus = () => [
   { btn: ccBtn, menu: ccMenu, label: T('Subtitles'), value: () => ccLangs.find((l) => l.code === ccActive)?.name || T('Off') },
   { btn: audioBtn, menu: audioMenu, label: T('Audio'), value: () => afterColon(audioBtn) },
-  { btn: nightBtn, menu: nightMenu, label: T('Night mode'), value: () => (nightBtn.classList.contains('is-on') ? nightBtn.getAttribute('aria-label') : T('Off')) },
+  { btn: nightBtn, menu: nightMenu, label: T('Bedtime'), value: () => (nightBtn.classList.contains('is-on') ? nightBtn.getAttribute('aria-label') : T('Off')) },
   { btn: qualityBtn, menu: qualityMenu, label: T('Quality'), value: () => afterColon(qualityBtn) },
 ];
 function afterColon(btn) {
@@ -9386,7 +9397,7 @@ const nightfall = createNightfall({ h, host: playerEl, video, // nightfall (src/
     && !playerEl.hidden && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   played: () => { if (state.me) state.me.fx = null; api('/api/me/fx', jsonPost({ played: 'nightfall' })).catch(() => {}); } });
 const pauseScreen = createPauseScreen({ h, playerEl, stage, video,
-  canRest: () => Boolean(current?.ready) && !nightfall.active() && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
+  canRest: () => Boolean(current?.ready) && !nightfall.active() && hsNudge.hidden && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   info: pauseInfo,
   onRest: (on) => { if (on) { clearTimeout(uiTimer); setUi(false); } else showPlayerUi(); } });
 async function pauseInfo(s) {
@@ -11316,7 +11327,7 @@ function openWhatsNew(updates, { latest = null, stale = false, history = false, 
   const kinds = UPDATE_KINDS.filter(([k]) => counts[k]);
   if (!counts[whatsNewView.kind]) whatsNewView.kind = 'all';
   const list = h('div', { class: 'whats-new-list' });
-  const tabs = kinds.length > 2 && h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') });
+  const tabs = kinds.length > 2 ? h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') }) : null;
   const draw = () => {
     const kind = whatsNewView.kind;
     tabs?.replaceChildren(...kinds.map(([k, label]) => h('button', {
@@ -11432,7 +11443,12 @@ function appearanceSection() {
   // The custom editor starts from whatever is showing now.
   const customColors = () => {
     if (theme?.preset === 'custom') return { ...theme.colors };
-    const c = themeColors(theme);
+    // PHASE LOCK draws the presets in its own colours (phase.js): what's on the page, not what app.js calls the preset.
+    const css = getComputedStyle(document.documentElement), c = { ...themeColors(theme) };
+    for (const [k, name] of [['bg', '--velvet'], ['surface', '--curtain'], ['text', '--paper'], ['accent', '--bulb']]) {
+      const shown = css.getPropertyValue(name).trim();
+      if (/^#[0-9a-f]{6}$/i.test(shown)) c[k] = shown;
+    }
     return { bg: c.bg.toLowerCase(), surface: c.surface.toLowerCase(), text: c.text.toLowerCase(), accent: c.accent.toLowerCase() };
   };
   const grid = h('div', { class: 'swatches', role: 'group', 'aria-label': T('Colour themes') },
@@ -15819,7 +15835,7 @@ const searchInstantRow = ({ t }) => h('button', { type: 'button', class: 'sr-row
 function instantMatches(q) {
   const n = norm(q).trim();
   if (!n) return [];
-  const hits = instantTitles().filter((x) => norm(x.t.title).includes(n));
+  const hits = instantTitles().filter((x) => titleHas(x.t.title, n, norm));
   return [...hits.filter((x) => norm(x.t.title).startsWith(n)), ...hits.filter((x) => !norm(x.t.title).startsWith(n))].slice(0, 4);
 }
 const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'), me: () => state.me, status: () => state.status,

@@ -850,6 +850,8 @@ span.pf-comment-like { pointer-events: none; }
 /* Liked: the Comics strip under the films and shows (profiles.js comicPoster) */
 .pf-liked-sub { margin: var(--s4, 16px) 0 var(--s2, 8px); font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
 
+/* Your own pages in You wear the theme's accent, so its words use the theme's readable shade of it. */
+.you-own { --pf-accent-ink: var(--bulb-ink); }
 /* Light themes: a person's pastel colour can't be read as words on a light page, so words take a deeper shade of it.
    Pages with their own page colour (pf-painted) already pick a readable pair. */
 :root[data-scheme="light"] :is(.pf, .pf-ed-card, .you-own):not(.pf-painted) { --pf-accent-ink: color-mix(in oklab, var(--pf-accent) 42%, var(--paper)); }

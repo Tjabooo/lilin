@@ -22,7 +22,7 @@
 .ls-new:hover .ls-fan-new { color: var(--pf-accent, var(--bulb)); border-color: var(--pf-accent, var(--bulb)); }
 
 /* a list's page */
-.ls-page { --pf-accent: var(--bulb); }
+.ls-page { --pf-accent: var(--bulb); --pf-accent-ink: var(--bulb-ink); }
 .ls-wash { height: min(700px, 90vh); }
 .ls-head { position: relative; z-index: 2; display: grid; justify-items: start; gap: 8px; max-width: var(--pf-w); margin: 0 auto;
   padding: calc(var(--pf-bar, 60px) + var(--s5)) var(--gutter) 0; }

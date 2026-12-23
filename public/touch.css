@@ -12,7 +12,8 @@
     .pf-comment-field, .people-find-input, .clips-back):not(.player *) { min-height: var(--tap); }
   :root :is(.filter-field input, .you-search input, .search input, .tv-code, .hc-search, .taste-search):not(.player *) { height: var(--tap); min-height: var(--tap); }
   :root .segmented:not(.player *) { height: auto; }
-  :root .segmented button:not(.player *) { min-width: var(--tap); }
+  :root :is(.segmented button, .thumb):not(.player *) { min-width: var(--tap); }
+  :root .title-bar > .play-btn { min-height: var(--tap); }
   :root :is(.icon-btn, .friend-x, .ff-heart, .search-clear, .search-toggle, .news-btn, .note-attach, .note-reminder-toggle, .note-send, .idea-delete, .pf-comment-pic-btn, .pf-comment-send, button.bk-ico, .clip-fav):not(.player *, .bk-reader *, .mg-reader *, .hit44 > *) {
     min-width: var(--tap); min-height: var(--tap);
   }
@@ -22,10 +23,13 @@
   :root :is(.see-all, .back-link, .you-back, .view-back, .pf-more, .review-link, .review-more, .idea-link, .fold-btn, .pf-comment-act) { min-height: var(--tap); margin-block: -8px; }
   :root :is(.st-setup a, .wordmark a) { display: inline-flex; align-items: center; min-height: var(--tap); margin-block: -8px; }
   :root .review-more { margin-block: -6px -10px; }
+  :root .sr-fix-to { padding-block: 20px 2px; margin-block: -20px -2px; } /* two lines close together: each grows away from the other */
+  :root .sr-fix-undo { padding-block: 2px 20px; margin-block: -2px -20px; }
   :root .ep-credits > summary { padding-block: 8px; margin-block: -6px; }
   :root .idea-mine > summary { padding-block: 12px; margin-block: -12px; }
   :root .pf-comment-act { min-width: var(--tap); }
   :root .bb-bulb { min-height: var(--tap); margin-block: -8px; }
+  :root[data-skin="phase"] .bb-bulbs { padding-block: 8px; margin-block: -8px; } /* the row clips its height */
   :root .see-all { min-width: var(--tap); justify-content: flex-end; }
   /* faces: the picture keeps its size in the middle of a 44 px button */
   :root :is(.ff-face, .face-btn, .review-face-btn, .pf-comment-face):not(.faces *, span) { padding: 4px; margin: -4px; border-radius: 0; }

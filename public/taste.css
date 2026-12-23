@@ -25,12 +25,13 @@
   transition: background .2s, color .2s, opacity .2s, border-color .2s; }
 .taste-chip-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--ga);
   background: color-mix(in srgb, var(--ga) 14%, transparent); }
+:root[data-scheme="light"] .taste-chip-mark { color: color-mix(in srgb, var(--ga) 45%, var(--text)); }
 .taste-chip-mark svg { width: 14px; height: 14px; }
 .taste-chip[data-state="love"] { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--ga), var(--gb));
   box-shadow: 0 6px 18px -8px var(--ga); text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
 .taste-chip[data-state="love"] .taste-chip-mark { color: #fff; background: rgb(255 255 255 / .22); }
 .taste-chip[data-state="love"] .taste-chip-mark svg { fill: currentColor; }
-.taste-chip[data-state="nope"] { opacity: .5; border-style: dashed; }
+.taste-chip[data-state="nope"] { color: var(--text-2); background: transparent; border-style: dashed; }
 .taste-chip[data-state="nope"] .taste-chip-name { text-decoration: line-through; }
 .taste-chip[data-state="nope"] .taste-chip-mark { color: var(--text-2); background: var(--surface-2); }
 .taste-chip.pop { animation: taste-pop .32s cubic-bezier(.3, 1.8, .5, 1); }

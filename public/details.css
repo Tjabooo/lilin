@@ -4,7 +4,7 @@
 .more-details-section { margin-top: var(--s6); padding-bottom: var(--s5); }
 .more-details { border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
 .more-details > summary {
-  display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s3) 2px;
+  display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s3) 0;
   list-style: none; cursor: pointer; color: var(--text-2); border-radius: var(--r-xs);
   transition: color var(--d-1);
 }
@@ -110,7 +110,7 @@ details[open] > summary > .md-chev { transform: rotate(225deg) translate(-2px, -
 /* An episode's Credits fold in the episode list: a small text button, nothing more until opened */
 .ep-credits { margin-top: 4px; font-size: 13px; }
 .ep-credits > summary {
-  display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; list-style: none; cursor: pointer;
+  display: inline-flex; align-items: center; min-height: 32px; margin-left: -2px; padding: 0 2px; list-style: none; cursor: pointer;
   color: var(--text-3); font-weight: 600; font-size: 12.5px;
 }
 .ep-credits > summary::-webkit-details-marker { display: none; }

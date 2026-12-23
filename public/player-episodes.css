@@ -112,7 +112,7 @@
 .eps-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   font: 650 15.5px/1.3 var(--body); color: var(--eps-ink); }
 .eps-status { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 0; font: 600 12.5px/1.3 var(--body); color: var(--eps-ink-2); }
-.eps-now { font: var(--eps-label); letter-spacing: var(--eps-label-ls); text-transform: uppercase; color: var(--eps-accent); }
+.eps-now { font: var(--eps-label); letter-spacing: var(--eps-label-ls); text-transform: uppercase; color: color-mix(in srgb, var(--eps-accent) 80%, var(--eps-ink)); }
 .eps-seen { display: inline-flex; align-items: center; gap: 4px; color: var(--eps-ink-2); }
 .eps-seen svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .eps-get, .eps-soon { color: var(--eps-ink-2); }
@@ -154,7 +154,7 @@
 /* ================= each experience ================= */
 
 /* PHASE LOCK (default): chamfered hairline panel, the picture accent, tight letterspaced labels */
-:root[data-skin="phase"] .player { --eps-accent: var(--ph-pa, var(--bulb)); --eps-label: 700 10.5px/1.2 var(--body); --eps-label-ls: .16em;
+:root[data-skin="phase"] .player { --eps-accent: var(--ph-pa, var(--bulb)); --eps-label: 700 11px/1.2 var(--body); --eps-label-ls: .16em;
   --eps-bg: color-mix(in srgb, color-mix(in srgb, var(--velvet) 60%, #000) 96%, transparent); }
 :root[data-skin="phase"] .eps-panel { --ph-c: 18px; border-left: 0; box-shadow: inset 1px 0 0 var(--hairline-2), -40px 0 80px -30px rgb(0 0 0 / .8);
   clip-path: polygon(var(--ph-c) 0, 100% 0, 100% 100%, 0 100%, 0 var(--ph-c)); }
@@ -172,8 +172,8 @@
 /* Cinema: the dark auditorium, a serif title, letterspaced small labels, the accent only as a thin exit-sign line */
 :root[data-skin="cinema"] .player {
   --eps-bg: color-mix(in srgb, var(--velvet) 30%, #040304); --eps-ink: var(--cn-screen, var(--paper));
-  --eps-ink-2: rgb(243 238 230 / .66); --eps-ink-3: rgb(243 238 230 / .42); --eps-rule: rgb(243 238 230 / .1); --eps-raise: rgb(243 238 230 / .05);
-  --eps-label: 600 10.5px/1.2 var(--body); --eps-label-ls: var(--cn-label-ls, .2em); --eps-art-w: 176px;
+  --eps-ink-2: rgb(243 238 230 / .66); --eps-ink-3: rgb(243 238 230 / .56); --eps-rule: rgb(243 238 230 / .1); --eps-raise: rgb(243 238 230 / .05);
+  --eps-label: 600 11px/1.2 var(--body); --eps-label-ls: var(--cn-label-ls, .2em); --eps-art-w: 176px;
 }
 :root[data-skin="cinema"] .eps-panel { -webkit-backdrop-filter: none; backdrop-filter: none; animation-duration: var(--d-3, 520ms); }
 :root[data-skin="cinema"] .eps-kick { color: var(--eps-ink-3); }

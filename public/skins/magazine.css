@@ -116,6 +116,7 @@
 :root[data-skin="magazine"] .quality-rail button { border-radius: 1px; }
 :root[data-skin="magazine"] .carousel-arrow { border-radius: 2px; background: transparent; border-color: var(--mz-rule-2); width: 40px; height: 40px; }
 :root[data-skin="magazine"] .carousel-arrow:hover:not(:disabled) { background: var(--mz-wash); border-color: var(--paper); }
+@container (max-width: 132px) { :root[data-skin="magazine"] .poster > .new-badge { letter-spacing: .02em; } }
 :root[data-skin="magazine"] .new-badge { border-radius: 0; box-shadow: none; animation: none; font-family: var(--mz-sans); letter-spacing: .1em; }
 :root[data-skin="magazine"] .instant-mark.has-words { border-radius: 0; padding: 0 8px 0 6px; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
 :root[data-skin="magazine"] .poster > .instant-mark { border-radius: 0; box-shadow: none; width: 22px; height: 22px; top: 0; left: 0; }
@@ -165,7 +166,7 @@
   background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none;
   border-top: 3px double var(--mz-rule-2);
 }
-:root[data-skin="magazine"] .tab { border-radius: 0; font: 600 11px/1 var(--mz-sans); letter-spacing: .08em; text-transform: uppercase; }
+:root[data-skin="magazine"] .tab { border-radius: 0; font: 600 11px/1 var(--mz-sans); letter-spacing: .04em; text-transform: uppercase; }
 :root[data-skin="magazine"] .tab svg { width: 21px; height: 21px; stroke-width: 1.6; }
 :root[data-skin="magazine"] .tab[aria-current="page"] svg { filter: none; color: var(--paper); }
 :root[data-skin="magazine"] .tab[aria-current="page"] span { color: var(--paper); }

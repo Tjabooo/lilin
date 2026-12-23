@@ -105,3 +105,13 @@
   border-radius: 999px; background: rgb(var(--picture-dark) / .72);
 }
 .tg-card-faces .faces { --ring: rgb(var(--picture-dark)); }
+
+/* ---------- the room on an upright tablet ----------
+   The sheet takes what a 16:9 picture leaves, like on phones, and the chat keeps room for a few lines (it was squeezed
+   to a sliver under the people and the link). */
+@media (min-width: 700px) and (max-width: 1099.98px) and (orientation: portrait) {
+  .player { --room-h: clamp(min(58dvh, 520px), calc(100dvh - var(--safe-top) - 56.25vw - 56px), 64dvh); }
+  .player .room-body { max-height: 34%; }
+  .player .room-chat { min-height: 220px; }
+  .player .room-roster { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}

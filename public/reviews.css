@@ -30,6 +30,8 @@
 }
 .review-link:hover { color: var(--text); text-decoration-color: currentColor; }
 .review-more { display: block; margin-top: 2px; min-height: 28px; }
+/* the focus ring's 2px stay outside the text's edge, so the words line up with the review */
+:is(.review-more, .review-actions .review-link:first-child) { margin-left: -2px; }
 .review-more[hidden] { display: none; }
 .review-link.armed, .chip.armed { color: var(--alert); }
 

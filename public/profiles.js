@@ -980,7 +980,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
             card?.poster ? h('img', { class: 'pf-entry-poster', src: small(card.poster, 'w92'), alt: '', loading: 'lazy' }) : h('span', { class: 'pf-entry-poster' }),
             h('span', { class: 'pf-entry-text' },
               h('strong', {}, card?.title || e.title),
-              eps.length ? h('small', {}, several ? `${episodeSpan(eps)} · ${T('{0} days', lines.length)}` : episodesText(eps)) : null),
+              eps.length ? h('small', {}, several ? `${episodeSpan(eps)} · ${T('{0} days', lines.length).replace(' ', '\u00a0')}` : episodesText(eps)) : null),
             entryMarks(e, ctx));
           const li = h('li', { class: several ? 'pf-show-run' : '' }, row);
           if (several) {
@@ -1215,7 +1215,11 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       } catch (err) { toast(err.message); btn.disabled = false; }
     }
     draw();
-    picker.open([body], opener, () => { if (!saved) { ctx.draft = null; paint(ctx); } }, ctx.nested);
+    picker.open([body], opener, () => {
+      if (!saved) { ctx.draft = null; paint(ctx); }
+      // the page was painted again, so the button that opened this is gone: the keyboard goes on from the new one
+      if (!opener?.isConnected) ctx.page?.querySelector('.pf-edit')?.focus({ preventScroll: true });
+    }, ctx.nested);
   }
 
   // Letterboxd (letterboxd.js). Linking happens right away, not on Save: it reads their feed, and a typo should say so

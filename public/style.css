@@ -522,7 +522,7 @@ body:not(.searching) .search-cancel { display: none; }
 /* the face's ring marks You on its own: no bulb bar above it */
 .tab[data-view="you"]:has(.face)::before { display: none; }
 .tab[aria-current="page"] .tab-face .face { box-shadow: 0 0 0 2px var(--velvet), 0 0 0 3.5px var(--bulb); }
-.tab-dot { position: absolute; top: 6px; left: calc(50% + 7px); width: 10px; height: 10px; font-size: 0; background: var(--bulb); border-radius: 50%; box-shadow: 0 0 0 2px var(--velvet); }
+.tab-dot { position: absolute; top: 6px; left: calc(50% + 7px); width: 10px; height: 10px; font-size: 0; background: var(--bulb-ink); border-radius: 50%; box-shadow: 0 0 0 2px var(--velvet); }
 .me-btn .tab-dot { top: 1px; left: auto; right: 1px; }
 .me-btn > svg { width: 24px; height: 24px; color: var(--text-2); }
 @media (min-width: 900px) { .tab[data-view="you"] { display: none; } .tab-dot { position: static; margin-left: 6px; } .me-btn .tab-dot { position: absolute; } }
@@ -594,6 +594,8 @@ main {
   background: radial-gradient(120% 80% at 30% 0%, color-mix(in srgb, var(--bulb) 10%, transparent), transparent 60%), var(--surface-2);
   overflow-wrap: anywhere;
 }
+/* no poster: a long title stays in the lower half, clear of the marks in the top corners */
+.poster-fallback > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 @media (hover: hover) {
   .title-card:hover .poster, .title-card:hover .wide-art { transform: translateY(-4px) scale(1.035); box-shadow: var(--e2); }
 }
@@ -607,6 +609,13 @@ main {
 }
 .title-card .sub { margin-top: 2px; font-size: clamp(12px, 11.5px + .12vw, 14px); line-height: 1.35; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title-card .sub .star { color: var(--bulb-ink); }
+/* the parts of a caption (app.js subParts): the dot hangs in front of its part, and the strip where a line's first dot
+   would be is clipped off. New episodes and Coming soon may use a second line; everything else stays on one. */
+.title-card .sub:has(> .part) { --dot: .8em; margin-left: calc(-1 * var(--dot)); clip-path: inset(0 0 0 var(--dot)); }
+.sub > .part { position: relative; padding-left: var(--dot, 0); white-space: nowrap; }
+.sub .part-dot { position: absolute; left: 0; width: var(--dot); overflow: hidden; font-style: normal; letter-spacing: 0; text-align: center; }
+.title-card .sub.is-fresh { white-space: normal; }
+.sub.is-fresh > .part { display: inline-block; }
 
 /* Instant: a small lit bolt, top left, on what's on the server (it plays at once). With words on the billboard and the
    title page's state line; inline in search rows and episode lines. */
@@ -618,7 +627,10 @@ main {
 }
 .instant-mark.has-words { height: 24px; padding: 0 9px 0 7px; font-size: 12px; color: var(--on-bulb); background: var(--bulb); border-radius: 999px; }
 .instant-mark.has-words svg { width: 12px; height: 12px; }
-@container (max-width: 132px) { .title-card .sub .kind { display: none; } }
+@container (max-width: 132px) {
+  .title-card .sub .part:has(> .kind) { display: none; }
+  .poster > .new-badge { height: 19px; padding: 0 6px; font-size: 10.5px; letter-spacing: 0; white-space: nowrap; }
+}
 /* bottom right: an anime with an English dub on the server */
 .poster > .dub-mark {
   position: absolute; right: 7px; bottom: 7px; z-index: 1; height: 18px; padding: 0 7px;
@@ -1249,7 +1261,7 @@ html.sheet-lock { overflow: hidden; } /* a sheet is open (app.js showSheet): the
 .cast-person:hover .cast-face { transform: scale(1.05); box-shadow: var(--e2); }
 .cast-person:focus-visible { outline: none; }
 .cast-person:focus-visible .cast-face { box-shadow: var(--ring); }
-.cast-name { display: block; font-size: 13.5px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.cast-name { display: block; margin-inline: -7px; font-size: 13.5px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .cast-role { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.25; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Episodes: season chips (a picker above 8), then the still, number and title, running time, a line of description,
@@ -1930,7 +1942,7 @@ body.in-player:has(#player.room-docked) .toast { left: calc((100% - clamp(300px,
 .device-status { font-size: 13px; color: var(--bulb-ink); }
 .device-status:empty { display: none; }
 .device-status.is-error { color: var(--alert); }
-.searching { padding: 18px 4px; color: var(--dust); }
+:is(p, li).searching { padding: 18px 4px; color: var(--dust); } /* a waiting line in a dialog; <body> has the class too while search is open */
 .picker-notes p { font-size: 14px; margin: 0 0 8px; }
 
 /* Remote: full screen, big thumb-sized controls */
@@ -2332,7 +2344,7 @@ body.has-nowbar .preview-pill { bottom: calc(var(--tabs-h) + var(--safe-bottom) 
   .tab:hover { color: var(--text); }
   .tab[aria-current="page"] { color: var(--text); }
   .tab::before { top: auto; bottom: 1px; width: 20px; margin-left: -10px; height: 3px; border-radius: 3px; }
-  body.has-billboard .tab { text-shadow: 0 1px 10px rgb(0 0 0 / .5); }
+  :where(:root:not(.scrolled)) body.has-billboard:where(:not(.searching)) .tab { text-shadow: 0 1px 10px rgb(0 0 0 / .5); }
   /* light themes: over the billboard's dark scrim the tabs read as picture text, until the header turns to glass */
   :root[data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .tab { color: color-mix(in srgb, var(--on-image) 80%, transparent); }
   :root[data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .tab:hover,
@@ -2340,7 +2352,8 @@ body.has-nowbar .preview-pill { bottom: calc(var(--tabs-h) + var(--safe-bottom) 
   .search-toggle { display: none !important; }
   .search { display: flex; flex: 0 1 300px; transition: flex-basis var(--d-2) var(--ease-out); }
   .search:focus-within, .search:has(input:not(:placeholder-shown)) { flex-basis: 420px; }
-  body.searching .wordmark, body.searching .news-btn { display: revert; }
+  body.searching .wordmark { display: revert; }
+  body.searching .news-btn { display: inline-flex; }
   body.searching .top-actions { flex: 0 1 auto; margin-left: auto; }
   .search input { height: 40px; background: color-mix(in srgb, var(--velvet) 50%, transparent); }
   .news-btn:not(.has-new) .news-label { display: inline; }

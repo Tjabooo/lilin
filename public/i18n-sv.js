@@ -3006,7 +3006,7 @@ export default {
   "{0} is watching it too": "{0} tittar också på den",
   "You’re on {0}": "Du är på {0}",
   "You’re caught up": "Du har sett allt som finns",
-  "Asks you": "Frågar dig",
+  "Asks you": "Frågar",
   "Wants to watch {0} with you": "Vill se {0} med dig",
   "Watching with a friend": "Titta med en vän",
   "When a friend asks to watch a show with you, or is waiting for you to catch up.": "När en vän vill se en serie med dig, eller väntar på att du ska komma ikapp.",
