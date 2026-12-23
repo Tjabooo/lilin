@@ -1240,6 +1240,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-lead-title > button { min-height: 44px; margin-block: -9px; text-align: left; }
   .os-index-row { min-height: 44px; }
   .mg-r-menu .mg-opt { min-height: 44px; }
+  .mg-opts:has(> :nth-child(5)) { gap: 1px; } .mg-opts:has(> :nth-child(5)) .mg-opt { padding: 0 3px; font-size: 13px; } /* five speeds, whole words in Swedish too */
   #read-body .back-link { min-height: 44px; display: inline-flex; align-items: center; }
   #read-body .mg-cog { width: 44px; height: 44px; }
   #read-body .mg-chip, .mg-sheet .mg-epub .btn-primary, .mg-sheet .mg-epub .ph-sel, .mg-sheet .mg-epub select { min-height: 44px; }
