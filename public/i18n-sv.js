@@ -927,6 +927,7 @@ export default {
   "All genres": "Alla genrer",
   "{0}: show all genres": "{0}: visa alla genrer",
   "Show": "Visa",
+  "TV show": "Serie",
   "Previous in {0}": "Föregående i {0}",
   "Next in {0}": "Nästa i {0}",
   "See all": "Visa alla",

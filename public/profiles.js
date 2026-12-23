@@ -333,7 +333,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
 
   // keys: which numbers they chose to show (Edit profile → Page → Numbers), up to four.
   function statsRow(s, keys = STATS_DEFAULT) {
-    const one = { films: T('Film'), shows: T('Show'), episodes: T('Episode'), hours: T('Hour'), reviews: T('Review'), likes: T('Like'), books: T('Book'), chapters: T('Chapter') };
+    const one = { films: T('Film'), shows: T('TV show'), episodes: T('Episode'), hours: T('Hour'), reviews: T('Review'), likes: T('Like'), books: T('Book'), chapters: T('Chapter') };
     const list = (keys?.length ? keys : STATS_DEFAULT).filter((k) => STAT_KEYS.includes(k)).slice(0, 4);
     const tiles = list.map((k) => [s[k], s[k] === 1 && one[k] ? one[k] : STAT_NAMES[k]]);
     return h('dl', { class: 'pf-stats', style: `grid-template-columns:repeat(${tiles.length},minmax(0,1fr))` },

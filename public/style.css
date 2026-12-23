@@ -3048,8 +3048,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .sign-in-row .set-text { flex: 1 1 0; }
 .sign-ins-more { display: block; margin: 4px 0 12px; }
 .privacy-switch { flex-wrap: nowrap; }
-#privacy-hide-search { cursor: pointer; }
-#privacy-hide-search + .pf-search { margin-top: var(--s3); }
+#privacy-hide-search + .pf-search { padding: 0 16px 16px; }
 /* a choice that doesn't fit beside its label (long Swedish options) goes under it, full width, instead of wrapping inside its pill */
 @media (max-width: 599px) {
   .set-control:has(> .segmented) { flex: 1 1 100%; }
@@ -3060,7 +3059,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .set-card { padding: 16px; background: var(--surface-1); border-radius: var(--r-md); }
 .set-card p { margin: 0 0 6px; }
 .set-card p:last-child { margin-bottom: 0; }
-.set-stack > .set-details { padding: 0; }
+.set-stack > details.set-details { padding: 0; } /* also over Compact's padding for a plain details */
 .set-details > summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; gap: 16px;
   padding: 14px 16px; transition: background-color var(--d-1);
