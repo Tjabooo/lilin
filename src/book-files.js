@@ -731,3 +731,38 @@ export function splitEpub(e, { minWords = SPLIT_WORDS } = {}) {
   });
   return { ...e, chapters, contents, bodyStart: e.bodyStart == null ? null : pieceAt(e.bodyStart, null), zip, relink, split: true, files: e.chapters };
 }
+
+// A picture's own size in pixels from its first bytes (PNG, GIF, JPEG, WebP), as a browser would show it; null when it
+// can't be told.
+export function imageSize(b) {
+  if (!b || b.length < 30) return null;
+  const ok = (w, h) => (w > 0 && h > 0 ? { w, h } : null);
+  if (b.readUInt32BE(0) === 0x89504e47) return ok(b.readUInt32BE(16), b.readUInt32BE(20));
+  if (b.toString('latin1', 0, 3) === 'GIF') return ok(b.readUInt16LE(6), b.readUInt16LE(8));
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
+    const kind = b.toString('latin1', 12, 16);
+    if (kind === 'VP8X') return ok(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3));
+    if (kind === 'VP8 ') return ok(b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff);
+    if (kind === 'VP8L') { const v = b.readUInt32LE(21); return ok((v & 0x3fff) + 1, ((v >>> 14) & 0x3fff) + 1); }
+    return null;
+  }
+  if (b.readUInt16BE(0) !== 0xffd8) return null;
+  let turned = false;
+  for (let p = 2; p + 9 < b.length;) {
+    if (b[p] !== 0xff) return null;
+    const m = b[p + 1];
+    if (m === 0xff) { p++; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) { const h = b.readUInt16BE(p + 5), w = b.readUInt16BE(p + 7); return turned ? ok(h, w) : ok(w, h); }
+    const len = b.readUInt16BE(p + 2);
+    // a photo stored on its side (Exif orientation 5-8) shows turned
+    if (m === 0xe1 && b.toString('latin1', p + 4, p + 8) === 'Exif') {
+      try {
+        const t = p + 10, le = b.toString('latin1', t, t + 2) === 'II', u16 = (o) => (le ? b.readUInt16LE(o) : b.readUInt16BE(o)), u32 = (o) => (le ? b.readUInt32LE(o) : b.readUInt32BE(o));
+        const ifd = t + u32(t + 4);
+        for (let i = 0; i < u16(ifd); i++) if (u16(ifd + 2 + i * 12) === 0x0112) turned = u16(ifd + 10 + i * 12) >= 5;
+      } catch { /* not a readable tag */ }
+    }
+    p += 2 + len;
+  }
+  return null;
+}

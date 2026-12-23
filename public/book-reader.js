@@ -236,6 +236,9 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
         el.loading = 'lazy';
         el.decoding = 'async';
         if (!el.hasAttribute('alt')) el.alt = '';
+        // Its room on the page until it has loaded (books.css [data-wait]); a size set by the book itself does that already.
+        const wh = /^(\d{1,5})x(\d{1,5})$/.exec(n.getAttribute('data-wh') || '');
+        if (wh && +wh[1] && +wh[2] && !/(?:^|;)\s*(?:width|height)\s*:/.test(el.getAttribute('style') || '')) { el.dataset.wait = ''; el.style.setProperty('--w', wh[1]); el.style.setProperty('--r', String(wh[1] / wh[2])); }
       }
       if (el.localName === 'a') {
         const href = n.getAttribute('href') || '';
@@ -766,13 +769,13 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
 
   // ---------- pages ----------
   // The chapter in columns the size of the frame; a spread is perView columns (2 on a wide, landscape screen).
-  function layout(keep = null) {
-    if (!isPages() || !ch) return;
+  // Set before a chapter's text goes in, too: put in first, all of it was laid out twice.
+  function columns() {
     // Two pages side by side on a wide, landscape screen; each one's line stays within the Margins setting's measure.
     const wide = body.clientWidth >= 900 && body.clientWidth > body.clientHeight * 1.15;
     el.classList.toggle('is-spread', wide);
     const W = frame.clientWidth, H = frame.clientHeight;
-    if (!W || !H) return;
+    if (!W || !H) return false;
     perView = wide ? 2 : 1;
     const gap = perView === 2 ? Math.round(Math.min(96, W * 0.07)) : Math.round(Math.max(40, W * 0.1));
     page.style.setProperty('--bk-ph', `${H}px`);
@@ -781,6 +784,10 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     page.style.width = `${W}px`;
     page.style.height = `${H}px`;
     stride = W + gap;
+    return true;
+  }
+  function layout(keep = null) {
+    if (!isPages() || !ch || !columns()) return;
     fitHeadings();
     fitTables();
     // The last page is the one holding the chapter's last words or picture (or the end screen). Counting from a mark
@@ -1384,10 +1391,13 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   async function loadMarks() {
     try { marks = await api(`/api/books/${book.id}/marks`); } catch { return; }
     if (closed) return;
-    const keep = posNow(), at0 = anchor;
-    renderMarks();
-    if (isPages()) layout(keep);
-    if (at0 != null) showOffset(at0);
+    // (nothing highlighted here, then or now: the page stays as it's laid out)
+    if (page.querySelector('.bk-hl, .bk-fr') || [...marks.mine, ...marks.shared].some((m) => m.chapter === n)) {
+      const keep = posNow(), at0 = anchor;
+      renderMarks();
+      if (isPages()) layout(keep);
+      if (at0 != null) showOffset(at0);
+    }
     drawReaders();
     if (panel === 'marks' || panel === 'toc') renderPanel();
   }
@@ -1772,6 +1782,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     while (cache.size > 4) cache.delete(cache.keys().next().value);
     return p;
   }
+  // the picture a chapter opens with, if it does: there when the page is turned
+  function pictureAhead(c, resUrl) {
+    const m = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/i.exec(c.html.slice(0, 3000));
+    const r = m && resolveHref(c.base, m[2].replace(/&amp;/g, '&'));
+    if (r) new Image().src = resUrl(r.path);
+  }
   let token = 0;
   // offset: a character in the chapter (the exact spot); pos: 0-1 down it (older saves); search: { q, index } the
   // index-th match; walked: came here by turning forward; jumped: a jump (true: Back chip for 10 s, 'sticky': until used).
@@ -1811,6 +1827,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     ch = c;
     lastSaved = '';
     const resUrl = (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}`;
+    if (isPages()) columns();
     page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
     trimEnd(page);
     // (an empty last part, as some converted files end, is just the end screen: no "empty" note before it)
@@ -1844,10 +1861,19 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       if (/ex\b/.test(img.getAttribute('style') || '') || near('previousSibling') || near('nextSibling')) img.dataset.inline = '';
     }
     // A picture the file names but doesn't hold (a broken copy) would show as a broken-image box: it's left out.
-    const gone = (img) => { img.dataset.missing = ''; };
+    const gone = (img) => { img.dataset.missing = ''; delete img.dataset.wait; };
+    const kept = new Set(); // pictures that came in exactly where their room was: nothing to lay out again
+    const landed = (img) => {
+      if (img.dataset.wait != null) {
+        const w = img.offsetWidth, hh = img.offsetHeight;
+        delete img.dataset.wait;
+        if (Math.abs(img.offsetWidth - w) <= 1 && Math.abs(img.offsetHeight - hh) <= 1) kept.add(img);
+      }
+      inkOf(img);
+    };
     for (const img of page.querySelectorAll('img')) {
-      if (img.complete) { if (img.naturalWidth) inkOf(img); else gone(img); continue; }
-      img.addEventListener('load', () => inkOf(img), { once: true });
+      if (img.complete) { if (img.naturalWidth) landed(img); else gone(img); continue; }
+      img.addEventListener('load', () => landed(img), { once: true });
       img.addEventListener('error', () => gone(img), { once: true });
     }
     // Verse set in <pre> (older Gutenberg files): the book's typeface and wrapping lines, not a code block.
@@ -1865,8 +1891,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     }
     markVerse();
     fitTextSize();
-    fitHeadings();
-    fitTables();
+    if (!isPages()) { fitHeadings(); fitTables(); } // (pages: layout() does both, in the page's own columns)
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
     titleEl.lastChild.textContent = chapterLabelOf(chapterLabel());
     const last = isLast();
@@ -1915,7 +1940,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       // Turned forward onto a one-page last chapter: the end screen is the page you turned to.
       if (walked && !again && atEnd()) finishBook();
     };
-    body.scrollTop = 0;
+    if (!isPages() || body.scrollTop) body.scrollTop = 0;
     requestAnimationFrame(() => {
       settle();
       const pinned = {}; pin = pinned;
@@ -1923,7 +1948,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       // So does the book's typeface when it arrives after the first layout (a fresh visit): the fallback font sets the
       // text shorter, so the page count came out short and the chapter's last page couldn't be reached.
       const reflow = () => { if (pin === pinned && !g) { const keep = anchor ?? here; if (isPages()) layout(); if (!showOffset(keep)) settle(true); } };
-      for (const img of page.querySelectorAll('img')) { img.addEventListener('load', reflow, { once: true }); img.addEventListener('error', reflow, { once: true }); }
+      for (const img of page.querySelectorAll('img')) { img.addEventListener('load', () => { if (!kept.has(img)) reflow(); }, { once: true }); img.addEventListener('error', reflow, { once: true }); }
       onFonts = () => { if (pin === pinned) reflow(); else if (!g) { const keep = anchor ?? here; if (isPages()) layout(); showOffset(keep); drawStatus(); } };
       if (document.fonts && document.fonts.status !== 'loaded') { const mine = onFonts; document.fonts.ready.then(() => { if (onFonts === mine) mine(); }); }
       if (keepTts && tts.on) { tts.list = sentencesFrom(null); tts.i = 0; tts.chapter = n; speak(); }
@@ -1932,8 +1957,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     save();
     // The next chapter (and the one before) ready, so turning across a chapter's edge is instant.
     // (still this chapter by then: turned back to the start, "the one before" was chapter -1; and not in a closed book)
-    const near = (i, ms) => { if (i >= 0 && i < d.chapters.length) setTimeout(() => { if (!closed && n === want) fetchChapter(i).catch(() => {}); }, ms); };
-    near(want + 1, 800);
+    const near = (i, ms, ahead = false) => { if (i >= 0 && i < d.chapters.length) setTimeout(() => { if (!closed && n === want) fetchChapter(i).then((c) => { if (ahead && !closed) pictureAhead(c, resUrl); }).catch(() => {}); }, ms); };
+    near(want + 1, 800, true);
     near(want - 1, 2500);
     if (panel) renderPanel();
     return true;

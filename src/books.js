@@ -26,7 +26,7 @@ import * as catalogue from './book-catalogue.js';
 import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage, wordCount } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
-import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
+import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, imageSize, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { chapterPositions } from '../public/book-contents.js';
 import { foldText, searchTexts } from '../public/book-text.js';
 import { cleanChapter, isTypeset } from './book-clean.js';
@@ -751,9 +751,22 @@ function tidyChapter(row, book, n) {
   if (book.scan === undefined) { try { book.scan = isTypeset(xhtml, row.source) ? null : scanRepairOf([...new Set(book.chapters.map((x) => x.path))].map((x) => book.zip.text(x))); } catch { book.scan = null; } }
   let html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.file || c.path, xhtml, book.styleCache)), { label, source: row.source, scan: book.scan });
   if (book.relink) html = book.relink(html, c.file || c.path); // links into a cut file: to the piece holding the spot
+  html = pictureSizes(book, html, c.file || c.path);
   tidied.set(key, html);
   while (tidied.size > 400) tidied.delete(tidied.keys().next().value);
   return html;
+}
+
+// Each picture's own size goes with it (data-wh), so the page keeps its room until it's in and the text stays put.
+function pictureSizes(book, html, file) {
+  const sizes = (book.sizes ||= new Map());
+  return html.replace(/<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/gi, (tag, q, src) => {
+    const p = joinPath(path.posix.dirname(file), src.replace(/&amp;/g, '&'));
+    if (!p) return tag;
+    if (!sizes.has(p)) { let s = null; try { s = imageSize(book.zip.read(p)); } catch { /* damaged */ } sizes.set(p, s); }
+    const s = sizes.get(p);
+    return s ? `${tag} data-wh="${s.w}x${s.h}"` : tag;
+  });
 }
 
 // Pictures inside an EPUB (chapter images), by their path in the book.
