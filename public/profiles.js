@@ -1215,7 +1215,11 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       } catch (err) { toast(err.message); btn.disabled = false; }
     }
     draw();
-    picker.open([body], opener, () => { if (!saved) { ctx.draft = null; paint(ctx); } }, ctx.nested);
+    picker.open([body], opener, () => {
+      if (!saved) { ctx.draft = null; paint(ctx); }
+      // the page was painted again, so the button that opened this is gone: the keyboard goes on from the new one
+      if (!opener?.isConnected) ctx.page?.querySelector('.pf-edit')?.focus({ preventScroll: true });
+    }, ctx.nested);
   }
 
   // Letterboxd (letterboxd.js). Linking happens right away, not on Save: it reads their feed, and a typo should say so
