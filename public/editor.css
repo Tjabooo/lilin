@@ -409,14 +409,14 @@ body.ed-open { overflow: hidden; }
 .ed-cam-toggle:hover { color: var(--bulb-ink); }
 
 /* the words on the details panel's buttons stay on phones and tablets: a lone turning arrow said nothing (the timeline's row keeps icons) */
-@media (max-width: 1000px) { .ed-insp .ed-tool > span:not(.ed-ico) { display: inline; } .ed-insp .ed-tool { padding: 0 10px 0 7px; } }
+@media (max-width: 1000px) { .ed-insp .ed-tool > span:not(.ed-ico) { display: inline; } .ed-insp .ed-tool { gap: 5px; padding: 0 7px 0 3px; } .ed-insp .ed-sec-tools { column-gap: 2px; } }
 /* no mouse to hover with: a music lane's × is always there */
 @media (hover: none) { .ed-lane-x { opacity: 1; } }
 /* fingers: controls with a face are 44 px high, the small ones on the timeline answer around themselves */
 @media (pointer: coarse) {
   .ed :is(.ed-seg button, .ed-event-chip, .ed-tab, .ed-filter, .ed-back, .ed-name, .ed-btn, .ed-tool, .ed-play, .ed-render, .retry) { min-width: 44px; min-height: 44px; }
   .ed-toolbar { gap: 0; padding: 0 6px; }
-  .ed-toolbar :is(.ed-tool, .ed-btn) { min-width: 40px; padding: 0; justify-content: center; }
+  .ed .ed-toolbar :is(button.ed-tool, button.ed-btn) { min-width: 40px; padding: 0; justify-content: center; }
   .ed .ed-toolbar input.ed-zoom { width: 54px; }
   .ed-slider input[type="range"] { box-sizing: content-box; padding-block: 11px; margin-block: -11px; }
   .ed-lane-mute, .ed-add-lane { position: relative; }
