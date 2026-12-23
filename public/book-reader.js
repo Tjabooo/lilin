@@ -20,7 +20,9 @@ import { T, locale } from './i18n.js';
 import { chapterPositions, contentsItems, contentsKinds, lastSection } from './book-contents.js';
 import { parseDecls, safeStyle, typeset } from './book-style.js';
 import { foldText } from './book-text.js';
+import { duration, localDay, readingAgain } from './reading-time.js';
 import { offline } from './books-offline.js';
+export { duration, localDay, readingAgain };
 
 const SVG = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -127,9 +129,6 @@ export function resolveHref(base, href) {
     return { path: decodeURIComponent(u.pathname.slice(1)), frag: u.hash ? decodeURIComponent(u.hash.slice(1)) : null };
   } catch { return null; }
 }
-// A finished book being read again: a place well before the end. (Finished stays; opening it carries on from there
-// instead of the first page. Just finished, the place is the end, and it opens at the start.)
-export const readingAgain = (p) => Boolean(p?.done && p.percent >= 1 && p.percent < 90);
 // Reading speed: a new sample (words a minute) folded into the old one; silly samples (skimming, a nap) are dropped.
 export const WPM_DEFAULT = 230;
 export function nextWpm(old, sample) {
@@ -141,12 +140,6 @@ export function nextWpm(old, sample) {
 export function minutesLeft(words, pos, wpm) {
   const w = Math.max(0, Number(words) || 0) * (1 - Math.max(0, Math.min(1, Number(pos) || 0)));
   return Math.floor(w / Math.max(60, Number(wpm) || WPM_DEFAULT));
-}
-// "3 h 20 min" / "45 min"
-export function duration(min) {
-  const m = Math.max(0, Math.round(min));
-  if (m < 60) return T('{0} min', m);
-  return m % 60 ? T('{0} h {1} min', Math.floor(m / 60), m % 60) : T('{0} h', m / 60);
 }
 // Warm light in the evening: from 20:00 (or the hour picked) to 06:00.
 export const warmHour = (d = new Date(), from = 20) => d.getHours() >= from || d.getHours() < 6;
@@ -187,7 +180,6 @@ export function findMatch(text, q, index = 0) {
 }
 // "lilin" → is this one name (Who's this?): one word, capital first letter, letters only.
 export const looksLikeName = (w) => /^\p{Lu}[\p{L}'’-]{1,40}$/u.test(String(w || '').trim());
-export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // 'eng' / 'en-GB' / 'sv' → 'en' / 'sv' (Speech and Intl want two letters).
 const ISO3 = { eng: 'en', swe: 'sv', spa: 'es', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', ita: 'it', por: 'pt', dut: 'nl', nld: 'nl', nor: 'nb', nob: 'nb', dan: 'da', fin: 'fi', pol: 'pl', rus: 'ru', ukr: 'uk', tur: 'tr', ara: 'ar', jpn: 'ja', chi: 'zh', zho: 'zh', kor: 'ko' };
 export const lang2 = (l) => { const s = String(l || '').toLowerCase().split(/[-_]/)[0]; return /^[a-z]{2}$/.test(s) ? s : ISO3[s] || 'en'; };

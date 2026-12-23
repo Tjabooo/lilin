@@ -6,7 +6,7 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The series sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
-import { localDay, duration } from './book-reader.js';
+import { localDay, duration } from './reading-time.js';
 import { yearTop, biggestDay } from './reading-card.js';
 import { plainDesc, descMeta, scoreText } from './comic-text.js';
 
