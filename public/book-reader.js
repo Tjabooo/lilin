@@ -524,7 +524,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
         T('You read further on another device ({0}). Go there', where)),
       h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Dismiss'), onclick: () => hideAhead() }, svg('x')));
     aheadEl.hidden = false;
-    aheadTimer = setTimeout(hideAhead, 30000);
+    // it stays out of an open panel's way (books.css), so its half minute starts when the panel closes
+    const wait = () => { aheadTimer = panel ? setTimeout(wait, 1000) : setTimeout(() => (panel ? wait() : hideAhead()), 30000); };
+    wait();
   }
   function hideAhead() { clearTimeout(aheadTimer); aheadEl.hidden = true; aheadEl.classList.remove('is-tip'); aheadEl.replaceChildren(); }
   // The first book on a new account: once the bar slides away nothing on the page says how to get it back. Goes when

@@ -3,7 +3,7 @@ import { scrollMode } from './motion.js';
 import { parseDiscordExport } from './notes-import.js';
 import { createStills } from './note-stills.js';
 
-export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQuery, copyText, playVideo, overlay }) {
+export function createNotesView({ h, icon, notice, api, jsonPost, toast, query, clearQuery, copyText, playVideo, overlay }) {
   const state = { anchor: null, focus: null, items: [], filter: 'all', total: 0, due: 0, cursor: null, loaded: false, loading: false, draft: '', reminder: '', files: [], sending: false, follow: true, edit: null, open: null, request: 0, seen: '' };
   let shell, history, list, summary, composer, draft, reminder, send, older, error, importing, fileInput, mediaInput, uploads, filterSelect, viewKey, fit;
   let reminderToggle, reminderChip, reminderText, reminderRemove, reminderClear, attach, latest, undo, undoTimer, viewer;
@@ -417,8 +417,8 @@ export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQue
       if (quiet && seen === state.seen) { state.loading = false; return; }
       if (!appendOlder) state.seen = seen;
       state.items = appendOlder ? [...result.notes, ...state.items] : result.notes;
-      state.total = result.total; state.due = result.due; state.cursor = result.nextBefore; state.loaded = true; showError('');
-    } catch (e) { if (request === state.request) showError(e.message); }
+      state.total = result.total; state.due = result.due; state.cursor = result.nextBefore; state.loaded = true; state.loadError = ''; showError('');
+    } catch (e) { if (request === state.request) { if (state.loaded) showError(e.message); else state.loadError = e.message; } }
     finally { if (request === state.request && state.loading) {
       state.loading = false; render();
       if (appendOlder) history.scrollTop = previousTop + history.scrollHeight - previousHeight;
@@ -448,7 +448,7 @@ export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQue
     summary.textContent = !state.loaded ? '' : T('{0} {1}notes{2}', state.total.toLocaleString(locale), query() ? T('matching ') : '', state.due ? T(' · {0} due', state.due) : '');
     filterSelect.value = state.filter;
     older.hidden = !state.cursor; latest.hidden = !state.anchor || !!query(); composer.hidden = state.filter === 'trash';
-    if (!state.loaded) { list.replaceChildren(error.hidden ? h('p', { class: 'muted' }, T('Loading notes…')) : button(T('Try again'), () => { showError(''); render(); load(); })); return; }
+    if (!state.loaded) { list.replaceChildren(state.loadError ? notice(T('Couldn’t load your notes'), state.loadError, () => { state.loadError = ''; render(); load(); }) : h('p', { class: 'muted' }, T('Loading notes…'))); return; }
     if (!state.items.length) { list.replaceChildren(h('p', { class: 'notes-empty' }, query() ? T('No notes match those keywords.') : state.filter === 'trash' ? T('Trash is empty.') : state.filter === 'due' ? T('No reminders are due.') : state.filter === 'pinned' ? T('No pinned notes yet.') : T('Send yourself the first note below.'))); return; }
     const out = []; let day = ''; const ids = new Set();
     for (const note of state.items) {

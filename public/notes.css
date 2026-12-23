@@ -106,7 +106,7 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 .note-import p { font-size: 13px; }
 .notes-empty { text-align: center; padding: 25px 10px; color: var(--dust); }
 @media (max-width: 600px) {
-  #view-notes .view-heading { display: none; }
+  body.notes-keyboard #view-notes > .view-head .view-heading { display: none; } /* the keyboard takes half the screen */
   /* until fitted: under the header, above the tab bar */
   .notes-app { height: calc(100dvh - var(--safe-top) - var(--head-h) - var(--tabs-h) - var(--safe-bottom) - 26px); }
   .note-message { padding: 12px 14px; } .note-compose-options { position: static; } .note-reminder-panel { right: 0; }

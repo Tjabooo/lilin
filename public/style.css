@@ -545,7 +545,7 @@ main {
 }
 .view { animation: view-in var(--d-3) var(--ease-out); }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
-#view-you, #view-activity, #view-house, #view-clips { max-width: var(--page-max); margin: 0 auto; }
+#view-you, #view-activity, #view-house, #view-clips, #view-library { max-width: var(--page-max); margin: 0 auto; }
 .view-heading, .view-head h2 {
   margin: var(--s3) 0 var(--s5);
   font: 800 var(--t-h1)/1.08 var(--display);
@@ -1918,7 +1918,6 @@ body.in-player:has(#player.room-docked) .toast { left: calc((100% - clamp(300px,
 .convert-banner .row-title { white-space: normal; overflow-wrap: anywhere; }
 .convert-banner .convert-job + .convert-job { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .convert-failures { margin-top: 8px; font-size: 13px; color: var(--dust); }
-.convert-failures summary { cursor: pointer; }
 .convert-failures ul { margin: 6px 0 0; padding-left: 18px; }
 .convert-failures li { overflow-wrap: anywhere; }
 
@@ -2731,7 +2730,10 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .load-top { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
 .load-top li { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .load-top .muted { font-size: 13px; }
-.load-recent summary { cursor: pointer; }
+:is(.load-recent, .convert-failures) > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+:is(.load-recent, .convert-failures) > summary::-webkit-details-marker { display: none; }
+:is(.load-recent, .convert-failures) > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 4px 0 auto; border: solid var(--text-2); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--d-1); }
+:is(.load-recent, .convert-failures)[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
 .load-recent[open] summary { margin-bottom: 8px; }
 .power-sub { margin: -4px 0 0; font-size: 13px; }
 .power-actions { display: flex; flex-wrap: wrap; gap: 8px; }

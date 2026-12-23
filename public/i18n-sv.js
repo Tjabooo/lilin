@@ -966,6 +966,8 @@ export default {
   "Trending this week": "Populärt den här veckan",
   "Couldn’t load Discover": "Kunde inte läsa in Upptäck",
   "Couldn’t load Comics": "Kunde inte läsa in Serier",
+  "Couldn’t load Pulse": "Kunde inte läsa in Puls",
+  "Couldn’t load your notes": "Kunde inte läsa in dina anteckningar",
   "Couldn’t load your books": "Kunde inte läsa in dina böcker",
   "Couldn’t load Friends": "Kunde inte läsa in Vänner",
   "Making an MP4 copy that plays on iPhone and Apple TV": "Skapar en MP4-kopia som går att spela på iPhone och Apple TV",
