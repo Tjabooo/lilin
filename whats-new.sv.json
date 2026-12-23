@@ -38,7 +38,15 @@
       },
       "Smaller fixes in the design": {
         "title": "Mindre fixar i utseendet",
-        "text": "”Populärt den här veckan” går att läsa på alla bilder, rubrikerna under Du ser ut som på andra ställen i mobilen, och spelarens knappar är lite större där."
+        "text": "”Populärt den här veckan” går att läsa på alla bilder, rubrikerna under Du ser ut som på andra ställen i mobilen, och spelarens knappar är lite större där. Långa namn, datum och betyg får plats i mobilen, alla färgteman är lättare att läsa, och sparade sidor utan internet behåller dina färger."
+      },
+      "A way back when a page doesn’t load": {
+        "title": "En väg vidare när en sida inte laddas",
+        "text": "Vänner, profiler, Klipp, Aktivitet och serieläsaren säger nu till när något inte gick att ladda och ger dig en knapp för att försöka igen, i stället för att ladda för evigt."
+      },
+      "Short searches find the right thing": {
+        "title": "Korta sökningar hittar rätt",
+        "text": "Ett kort ord som ”åsa” ger inte längre träffar på titlar som bara har bokstäverna utspridda över två ord."
       }
     }
   },
@@ -58,7 +66,10 @@
         "title": "Boksökningen förstår vad du menar",
         "text": "Felskrivningar som råkar vara riktiga ord fungerar också: sherlock homes, war and piece och jane air hittar rätt böcker. Det gör även kortnamn som lotr och acotar, en halv titel och dune book 2. Boken du menar kommer först, med studieguider, dubbletter och namnar under. Gissade Lilin fel trycker du på Sök efter … i stället."
       },
-      "Books keep their own covers": { "title": "Böckerna får sina egna omslag", "text": "Dune ser ut som Dune igen, inte som filmaffischen. När en butik har bytt ut bokens omslag mot ett från filmen eller serien letar Lilin nu upp bokens originalomslag i stället. Äldre omslag gås igenom efter hand, och några böcker finns bara med filmomslaget." },
+      "Books keep their own covers": {
+        "title": "Böckerna får sina egna omslag",
+        "text": "Dune ser ut som Dune igen, inte som filmaffischen. När en butik har bytt ut bokens omslag mot ett från filmen eller serien letar Lilin nu upp bokens originalomslag i stället. Äldre omslag gås igenom efter hand, och några böcker finns bara med filmomslaget."
+      },
       "Smaller fixes in Books": {
         "title": "Småfixar i Böcker",
         "text": "Bakåt stänger först innehållet, sökningen eller textinställningarna, och sedan boken. Vissa böcker visar inte längre titeln på ett annat språk när du läser på engelska, och genresidorna visar varje bok en gång. Hittar en sökning inget på ditt lässpråk kan du söka på alla språk."
@@ -167,7 +178,10 @@
   "2026-12-21-player": {
     "title": "Titta",
     "items": {
-      "No more sitting through a slow download": {"title": "Slipp sega nedladdningar", "text": "När de första kopiorna Lilin provar alla är sega går den nu vidare till fler, i stället för att nöja sig med en dålig. Den kollar också hur många som verkligen delar en kopia innan den väljer. Och om en bättre kopia kommer medan du tittar kan spelaren byta till den på samma ställe."},
+      "No more sitting through a slow download": {
+        "title": "Slipp sega nedladdningar",
+        "text": "När de första kopiorna Lilin provar alla är sega går den nu vidare till fler, i stället för att nöja sig med en dålig. Den kollar också hur många som verkligen delar en kopia innan den väljer. Och om en bättre kopia kommer medan du tittar kan spelaren byta till den på samma ställe."
+      },
       "Sharper from the first episode": {
         "title": "Skarpare från första avsnittet",
         "text": "Det första avsnittet du spelade kunde komma i en suddigare kopia än de efter, bara för att den kopian var populär. Nu får även det första den bästa bilden din skärm kan visa, när den kan spelas utan avbrott."
