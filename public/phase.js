@@ -707,6 +707,7 @@ function watchViews() {
       if (view.hidden) { view._phShown = false; return; }
       if (view._phShown) return;
       view._phShown = true;
+      if (name === 'you') schedule();
       tabMoment(view, name);
     }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
     view._phShown = !view.hidden;
@@ -891,6 +892,7 @@ function relabelSwatches() {
 
 /* ================= You: a profile file, not a settings list (round 2b) ================= */
 function enhanceYou() {
+  if ($('#view-you')?.hidden) return; // measuring it would lay out whatever page is open; watchViews asks again when it shows
   $$('#view-you .you-id').forEach((id) => {
     if (!$('.pf-stats', id)) return;
     id.closest('.set-stack')?.classList.add('ph-you-hero');
