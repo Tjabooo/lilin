@@ -87,7 +87,7 @@ test('Watching with friends is a block people can move and hide like any other',
   assert.deepEqual(arrange(ids, { order: ['for-you', 'continue', 'my-list', 'new-episodes'] }), ['for-you', 'continue', 'with-friends', 'my-list', 'new-episodes']);
   assert.deepEqual(cleanHome({ all: { hidden: ['with-friends'] } }), { all: { order: [], hidden: ['with-friends'] } });
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /\{ id: 'with-friends', title: T\('Watching with friends'\), el: rowSlot\(pactsUI\.homeRow\(signal, disc\.type\), signal, 'with-friends'\) \}/);
+  assert.match(app, /\{ id: 'with-friends', title: T\('Watching with friends'\), el: lateRow\('with-friends', \(\) => pactsUI\.homeRow\(signal, disc\.type\)\) \}/);
 });
 
 test('app.js asks the gate wherever an episode starts, and never counts down into one it would ask about', () => {
