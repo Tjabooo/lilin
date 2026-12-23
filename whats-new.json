@@ -1,5 +1,18 @@
 [
 {
+  "id": "2026-12-23-editor",
+  "date": "2026-12-23",
+  "title": "Editor",
+  "items": [
+    {
+      "kind": "new",
+      "audience": "owner",
+      "title": "Rotate a clip",
+      "text": "A clip that lies on its side can now be turned: pick it in House → Editor and press Rotate 90° under Framing, or R. Each press is another quarter turn, and the finished video comes out turned the same way."
+    }
+  ]
+},
+{
   "id": "2026-12-23-books",
   "date": "2026-12-23",
   "title": "Books",

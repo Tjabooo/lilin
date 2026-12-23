@@ -1,4 +1,13 @@
 {
+  "2026-12-23-editor": {
+    "title": "Redigerare",
+    "items": {
+      "Rotate a clip": {
+        "title": "Rotera ett klipp",
+        "text": "Ett klipp som ligger på sidan går nu att vrida: välj det i Huset → Redigerare och tryck på Rotera 90° under Beskärning, eller R. Varje tryck är ett kvarts varv till, och den färdiga videon blir vriden på samma sätt."
+      }
+    }
+  },
   "2026-12-23-books": {
     "title": "Böcker",
     "items": {

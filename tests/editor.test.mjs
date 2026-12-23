@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { outputSize, fillCrop, cleanProject, planRender, rotationOf, playableInBrowsers, TONEMAP, stackBoxes, stackCamCrop } from '../src/editor.js';
+import { turnCut, turned } from '../public/editor.js';
 
 test('output sizes follow the shape, short side = the chosen size', () => {
   assert.deepEqual(outputSize('16:9', 1080), { w: 1920, h: 1080 });
@@ -118,4 +119,28 @@ test('stacked layout: camera band on top, game below, a cut without camera fills
   assert.match(planRender(p, { AAAAAAAAAAAAAAAA: { file: '/c.mp4', width: 2560, height: 1440, tracks: [{ index: 0 }], cam, camFile: '/c.cam.mp4' } }, {}, '/o.mp4', 'x264').args.join(' '), /\[g0\]\[c0\]vstack/);
   const cr = stackCamCrop(p, cam, 1080 / 768);
   assert.ok(cr.x >= 2 * Math.floor((0.33 * 1920) / 2) && cr.x + cr.w <= 1920 - Math.floor(0.14 * 1920) + 2 && cr.h <= 1080, 'inside the kept part');
+});
+
+test('a turned cut: only quarter turns are kept, and the crop is taken from the turned picture', () => {
+  const cut = (rotate, framing = { mode: 'fill' }) => ({ clip: 'AAAAAAAAAAAAAAAA', in: 0, out: 2, rotate, framing });
+  assert.deepEqual(base({ video: [90, 180, 270, 0, 45, 'constructor', null].map((r) => cut(r)) }).video.map((v) => v.rotate), [90, 180, 270, undefined, undefined, undefined, undefined]);
+  const src = { AAAAAAAAAAAAAAAA: { file: '/c.mp4', width: 2560, height: 1440, tracks: TRACKS, cam: null } };
+  const g = (v) => graphOf(planRender(base({ video: [v] }), src, {}, '/out.mp4', 'x264'));
+  assert.match(g(cut(90)), /setpts=PTS-STARTPTS,transpose=1,crop=1440:2560:0:0,scale=1080:1920/, 'sideways 16:9 fills 9:16 whole');
+  assert.match(g(cut(270)), /transpose=2,crop=1440:2560:0:0/);
+  assert.match(g(cut(180)), /hflip,vflip,crop=810:1440:876:0/);
+  assert.match(g(cut(90, { mode: 'fit' })), /transpose=1,split/, 'the blurred picture behind Fit turns too');
+  assert.doesNotMatch(g(cut(0)), /transpose|hflip/);
+});
+
+test('the page: a quarter turn keeps the same spot in the middle, four are back where they began', () => {
+  const v = { framing: { mode: 'fill', zoom: 2, x: 0.2, y: 0.7 } };
+  turnCut(v);
+  assert.equal(v.rotate, 90);
+  assert.ok(Math.abs(v.framing.x - 0.3) < 1e-9 && v.framing.y === 0.2);
+  assert.deepEqual(turned(v, 2560, 1440), { w: 1440, h: 2560 });
+  turnCut(v); turnCut(v); turnCut(v);
+  assert.equal('rotate' in v, false);
+  assert.ok(Math.abs(v.framing.x - 0.2) < 1e-9 && Math.abs(v.framing.y - 0.7) < 1e-9);
+  assert.deepEqual(turned(v, 2560, 1440), { w: 2560, h: 1440 });
 });

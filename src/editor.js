@@ -85,6 +85,7 @@ async function writeJson(file, data) {
 const projectFile = (id) => path.join(root, 'projects', `${id}.json`);
 const renders = new Map(); // project id -> { ctl, state } while rendering
 
+const TURN = { 90: 'transpose=1,', 180: 'hflip,vflip,', 270: 'transpose=2,' }; // a cut's rotation as ffmpeg filters
 // Stacked layout: the camera gets a band across the picture (split = its share of the height) and the
 // game fills the rest; zoom/x/y frame the camera inside its band like Fill frames a clip.
 export const STACK = { split: 0.4, top: 'cam', zoom: 1, x: 0.5, y: 0.5 };
@@ -123,6 +124,8 @@ export function cleanProject(p, prev) {
       return { uid: uid(v.uid), clip: v.clip, title: str(v.title, 160), game: str(v.game, 100), in: start, out: num(v.out, start + 0.05, 86400, start + 1),
         framing: { mode: v.framing?.mode === 'fit' ? 'fit' : 'fill', zoom: num(v.framing?.zoom, 1, 6, 1), x: num(v.framing?.x, 0, 1, 0.5), y: num(v.framing?.y, 0, 1, 0.5) },
         volume: num(v.volume, 0, 2, 1), tracks, cam: v.cam !== false, saturation: num(v.saturation, 0, 2, 1),
+        // quarter turns clockwise, on top of a phone video's own rotation flag; framing is in the turned picture
+        ...([90, 180, 270].includes(Number(v.rotate)) && { rotate: Number(v.rotate) }),
         // merged cuts share a group id; the editor keeps them together (no effect on the render)
         ...(typeof v.group === 'string' && /^[\w-]{1,24}$/.test(v.group) ? { group: v.group } : {}) };
     }),
@@ -513,9 +516,10 @@ export function planRender(p, sources, songs, out, encoder) {
     const GW = W, GH = bands ? bands.gameH : H;
     // picture: framed, scaled, camera on top, then one frame rate and limited range for everyone
     const sat = clipSaturation(p, v);
-    const start = `[${k}:v:0]setpts=PTS-STARTPTS,${s.hdr ? `${TONEMAP},` : ''}${Math.abs(sat - 1) > 0.005 ? `eq=saturation=${sat.toFixed(3)},` : ''}`;
+    const start = `[${k}:v:0]setpts=PTS-STARTPTS,${s.hdr ? `${TONEMAP},` : ''}${Math.abs(sat - 1) > 0.005 ? `eq=saturation=${sat.toFixed(3)},` : ''}${TURN[v.rotate] || ''}`;
     if (v.framing.mode === 'fill') {
-      const c = fillCrop(s.width, s.height, GW / GH, v.framing);
+      const side = v.rotate % 180 === 90;
+      const c = fillCrop(side ? s.height : s.width, side ? s.width : s.height, GW / GH, v.framing);
       graph.push(`${start}crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${GW}:${GH}:flags=lanczos,setsar=1[p${i}]`);
     } else if (p.bg === 'black') {
       graph.push(`${start}scale=${GW}:${GH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${GW}:${GH}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[p${i}]`);

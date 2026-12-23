@@ -22,6 +22,15 @@ export function cropOf(sw, sh, ratio, f) {
   w /= f.zoom || 1; hh /= f.zoom || 1;
   return { w, h: hh, x: (sw - w) * (f.x ?? 0.5), y: (sh - hh) * (f.y ?? 0.5) };
 }
+// A cut can be turned in quarter turns (v.rotate, clockwise). Framing works on the turned picture.
+const sideways = (v) => (v?.rotate || 0) % 180 === 90;
+export const turned = (v, w, h) => (sideways(v) ? { w: h, h: w } : { w, h });
+// One more quarter turn; the spot a Fill frame is centred on turns along.
+export function turnCut(v) {
+  const r = ((v.rotate || 0) + 90) % 360, { x = 0.5, y = 0.5 } = v.framing;
+  if (r) v.rotate = r; else delete v.rotate;
+  v.framing.x = 1 - y; v.framing.y = x;
+}
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // Stacked layout (src/editor.js STACK): the camera's band takes `split` of the height, the game the rest
 const STACK = { split: 0.4, top: 'cam', zoom: 1, x: 0.5, y: 0.5 };
@@ -62,6 +71,7 @@ const ICON = {
   stack: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
   eyeOff: '<path d="M4 4l16 16M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.4 7.2A15.7 15.7 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.1-1"/>',
+  rotate: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4L20 9"/><path d="M20 4v5h-5"/>',
   center: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
 };
 const ico = (name, cls = '') => { const s = document.createElement('span'); s.className = `ed-ico ${cls}`; s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`; return s; };
@@ -452,7 +462,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     function layoutEl(el, v) {
       if (!v) return;
       const k = clipInfo(v.clip);
-      const sw = k?.width || el.videoWidth || 16, sh = k?.height || el.videoHeight || 9;
+      const { w: sw, h: sh } = turned(v, k?.width || el.videoWidth || 16, k?.height || el.videoHeight || 9);
       const { gw, gh } = gameSize(v);
       let w, hh, x, y;
       if (v.framing.mode === 'fill') {
@@ -462,7 +472,9 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         const s = Math.min(gw / sw, gh / sh);
         w = sw * s; hh = sh * s; x = (gw - w) / 2; y = (gh - hh) / 2;
       }
-      Object.assign(el.style, { width: `${w}px`, height: `${hh}px`, left: `${x}px`, top: `${y}px` });
+      // turned: the element keeps the video's own shape and turns around the middle of that box
+      const e = turned(v, w, hh);
+      Object.assign(el.style, { width: `${e.w}px`, height: `${e.h}px`, left: `${x + (w - e.w) / 2}px`, top: `${y + (hh - e.h) / 2}px`, transform: v.rotate ? `rotate(${v.rotate}deg)` : '' });
     }
     function layoutPreview() {
       const v = P.video[cur];
@@ -487,8 +499,12 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       if (blur.hidden) return;
       const el = vids[live];
       if (el.readyState < 2 || !el.videoWidth) return;
-      const c = blur.getContext('2d'), cw = blur.width, ch = blur.height, s = Math.max(cw / el.videoWidth, ch / el.videoHeight);
-      try { c.drawImage(el, (cw - el.videoWidth * s) / 2, (ch - el.videoHeight * s) / 2, el.videoWidth * s, el.videoHeight * s); } catch { /* not decodable yet */ }
+      const v = P.video[cur], vw = el.videoWidth, vh = el.videoHeight, t = turned(v, vw, vh);
+      const c = blur.getContext('2d'), cw = blur.width, ch = blur.height, s = Math.max(cw / t.w, ch / t.h);
+      c.save();
+      c.translate(cw / 2, ch / 2); c.rotate(((v?.rotate || 0) * Math.PI) / 180);
+      try { c.drawImage(el, (-vw * s) / 2, (-vh * s) / 2, vw * s, vh * s); } catch { /* not decodable yet */ }
+      c.restore();
     }
     function drawStageNote() {
       const v = P.video[cur], k = v && clipInfo(v.clip);
@@ -653,8 +669,9 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       const k = clipInfo(v.clip); if (!k?.width) return;
       e.preventDefault();
       const { gw, gh } = gameSize(v);
-      const c = cropOf(k.width, k.height, gw / gh, v.framing), s = gw / c.w;
-      const rangeX = (k.width - c.w) * s, rangeY = (k.height - c.h) * s, x0 = v.framing.x, y0 = v.framing.y;
+      const src = turned(v, k.width, k.height);
+      const c = cropOf(src.w, src.h, gw / gh, v.framing), s = gw / c.w;
+      const rangeX = (src.w - c.w) * s, rangeY = (src.h - c.h) * s, x0 = v.framing.x, y0 = v.framing.y;
       let first = true;
       stage.classList.add('is-panning');
       drag(e, {
@@ -833,7 +850,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       snapBtn,
       btn('zoomOut', T('Zoom out (−)'), () => zoomBy(1 / 1.4)), zoomRange, btn('zoomIn', T('Zoom in (+)'), () => zoomBy(1.4)),
       btn('fit', T('Fit the whole edit'), () => fitZoom()));
-    const keysHint = h('p', { class: 'ed-keys muted' }, T('Space play · S split · Del delete · [ ] start or end here · Ctrl/Shift-click pick several · Ctrl+G merge · ← → 1 s · , . one frame · N P game events · Ctrl+Z undo · + − zoom'));
+    const keysHint = h('p', { class: 'ed-keys muted' }, T('Space play · S split · Del delete · [ ] start or end here · R rotate · Ctrl/Shift-click pick several · Ctrl+G merge · ← → 1 s · , . one frame · N P game events · Ctrl+Z undo · + − zoom'));
     const tl = h('section', { class: 'ed-tl' }, toolbar, tlBody, keysHint);
     zoomRange.addEventListener('input', () => setZoom(Math.exp(Number(zoomRange.value))));
 
@@ -900,10 +917,12 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       const b = h('div', { class: `ed-block ed-vblock${isSel(v.uid) ? ' is-sel' : ''}${k?.missing ? ' is-missing' : ''}${grouped ? ` in-group${i === ga ? ' g-start' : ''}${i === gb ? ' g-end' : ''}` : ''}`, style: `left:${s * pps}px;width:${width}px`, 'data-uid': v.uid });
       const tiles = h('div', { class: 'ed-tiles' });
       const idx = strip(v.clip), ar = k?.width && k?.height ? k.width / k.height : 16 / 9;
-      const th = 46, tw = Math.max(24, th * ar), n = Math.min(400, Math.max(1, Math.ceil(width / tw)));
+      // a turned cut shows turned tiles: `pic` is the frame itself, `tw` the room it takes on the timeline
+      const th = 46, side = sideways(v), pic = side ? { w: th, h: th / ar } : { w: Math.max(24, th * ar), h: th };
+      const tw = side ? Math.max(24, pic.h) : pic.w, n = Math.min(400, Math.max(1, Math.ceil(width / tw)));
       for (let i = 0; i < n; i++) {
         const t = clamp(v.in + ((i * tw + tw / 2) / Math.max(1, width)) * len, v.in, v.out);
-        const tile = h('i', { style: `left:${i * tw}px;width:${tw}px` });
+        const tile = h('i', { style: `left:${i * tw + (tw - pic.w) / 2}px;top:${(th - pic.h) / 2}px;width:${pic.w}px;height:${pic.h}px${v.rotate ? `;transform:rotate(${v.rotate}deg)` : ''}` });
         const per = idx ? idx.cols * idx.rows : 0;
         if (idx?.times?.length && idx.sheets) {
           let lo = 0, hi = idx.times.length - 1;
@@ -912,8 +931,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           const sheet = Math.floor(j / per), cell = j % per;
           if (sheet < idx.sheets) {
             tile.style.backgroundImage = `url(/api/clips/${v.clip}/preview/${sheet}.jpg)`;
-            tile.style.backgroundSize = `${idx.cols * tw}px ${idx.rows * th}px`;
-            tile.style.backgroundPosition = `${-(cell % idx.cols) * tw}px ${-Math.floor(cell / idx.cols) * th}px`;
+            tile.style.backgroundSize = `${idx.cols * pic.w}px ${idx.rows * pic.h}px`;
+            tile.style.backgroundPosition = `${-(cell % idx.cols) * pic.w}px ${-Math.floor(cell / idx.cols) * pic.h}px`;
           }
         }
         if (!tile.style.backgroundImage) tile.style.backgroundImage = `url(/api/clips/${v.clip}/thumb.jpg)`;
@@ -1212,6 +1231,16 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         P.video.splice(at.i + 1, 0, b);
       });
     }
+    // the picked cuts a quarter turn clockwise; nothing picked = the one under the playhead
+    function rotateHere() {
+      act(() => {
+        const s = selected();
+        if (s?.kind === 'music') return T('Pick a clip to rotate it.');
+        const list = many.size > 1 ? picked() : [s?.item || videoAt(playhead)?.v].filter(Boolean);
+        if (!list.length) return T('Add a clip first.');
+        for (const v of list) turnCut(v);
+      });
+    }
     function trimHere(edge) {
       act(() => {
         const s = selected();
@@ -1486,6 +1515,9 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       ].filter(Boolean);
     }
     const section = (title, ...kids) => h('section', { class: 'ed-sec' }, title && h('h3', {}, title), ...kids);
+    const rotateBtn = (deg) => h('div', { class: 'ed-sec-tools' },
+      h('button', { type: 'button', class: 'ed-tool', title: T('Turn the picture a quarter turn clockwise (R)'), onclick: () => rotateHere() }, ico('rotate'), h('span', {}, T('Rotate 90°'))),
+      deg ? h('span', { class: 'muted ed-small' }, T('Turned {0}°', deg)) : null);
     const tools = () => h('div', { class: 'ed-sec-tools' },
       toolBtn('start', T('Start here'), T('Cut the part before the playhead ([)'), () => trimHere('start')),
       toolBtn('end', T('End here'), T('Cut the part after the playhead (])'), () => trimHere('end')),
@@ -1553,6 +1585,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         const first = list[0];
         out.push(section(T('All of these'),
           seg(T('Picture'), [['fill', T('Fill')], ['fit', T('Fit')]], list.every((v) => v.framing.mode === first.framing.mode) ? first.framing.mode : null, (m) => { for (const v of list) v.framing.mode = m; }),
+          rotateBtn(),
           slider(T('Clip volume'), first.volume, { onInput: (x) => { for (const v of list) v.volume = x; } }),
           slider(T('Saturation'), first.saturation ?? 1, { onInput: (x) => { for (const v of list) v.saturation = x; layoutPreview(); } })));
       } else if (s.kind === 'video') {
@@ -1564,6 +1597,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         const fr = v.framing;
         out.push(section(T('Framing'),
           seg(T('Picture'), [['fill', T('Fill')], ['fit', T('Fit')]], fr.mode, (m) => { fr.mode = m; }),
+          rotateBtn(v.rotate),
           fr.mode === 'fill' && slider(T('Zoom'), fr.zoom, { min: 1, max: 6, step: 0.01, fmt: pct, onInput: (z) => { fr.zoom = z; layoutPreview(); } }),
           slider(T('Saturation'), v.saturation ?? 1, { onInput: (x) => { v.saturation = x; layoutPreview(); } }),
           fr.mode === 'fill' && h('div', { class: 'ed-sec-tools' }, h('p', { class: 'muted ed-small' }, T('Drag the picture to move it; scroll on it to zoom.')),
@@ -1731,7 +1765,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       const run = {
         ' ': () => (playing ? pause() : play()), k: () => (playing ? pause() : play()),
         s: splitHere, Delete: deleteHere, Backspace: deleteHere, x: deleteHere,
-        '[': () => trimHere('start'), ']': () => trimHere('end'),
+        r: rotateHere, '[': () => trimHere('start'), ']': () => trimHere('end'),
         ArrowLeft: () => step(e.shiftKey ? -5 : -1), ArrowRight: () => step(e.shiftKey ? 5 : 1),
         ',': () => step(-frame), '.': () => step(frame), Home: () => seek(0), End: () => seek(total()),
         n: () => jumpEvent(1), p: () => jumpEvent(-1), '+': () => zoomBy(1.4), '=': () => zoomBy(1.4), '-': () => zoomBy(1 / 1.4),
