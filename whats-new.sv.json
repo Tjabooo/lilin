@@ -1,4 +1,17 @@
 {
+  "2026-12-23-speed": {
+    "title": "Ett snabbare Lilin",
+    "items": {
+      "Everything opens faster, mostly on phones": {
+        "title": "Allt öppnas snabbare, mest på mobilen",
+        "text": "Sidorna kommer fram tidigare, det som syns laddas före resten, och att byta flik, söka och gå tillbaka till Upptäck kräver bara en bråkdel av arbetet. Inget ser annorlunda ut, det är bara mindre väntan."
+      },
+      "Comics and books load ahead": {
+        "title": "Serier och böcker laddas i förväg",
+        "text": "Sidan du tittar på kommer alltid först, nästa är på väg innan du är framme, och tunga seriesidor skickas i ett lättare format."
+      }
+    }
+  },
   "2026-12-23-first-visit": {
     "title": "Hitta rätt",
     "items": {
@@ -30,6 +43,10 @@
       "“Last seen” survives an update": {
         "title": "”Senast sedd” överlever en uppdatering",
         "text": "När Lilin uppdaterade sig hoppade de som bara hade tittat runt tillbaka till det senaste de såg eller gjorde, så någon som var här för några minuter sedan kunde se ut att ha varit borta sedan i går kväll. Nu behålls deras riktiga senaste besök."
+      },
+      "Readable warnings under Machines": {
+        "title": "Läsbara varningar under Datorer",
+        "text": "Huset → Datorer säger ”3 engångsjobb misslyckades” i stället för att räkna upp deras tekniska namn. Tjänster som betyder något står kvar med namn."
       }
     }
   },
@@ -66,7 +83,10 @@
         "title": "Boksökningen förstår vad du menar",
         "text": "Felskrivningar som råkar vara riktiga ord fungerar också: sherlock homes, war and piece och jane air hittar rätt böcker. Det gör även kortnamn som lotr och acotar, en halv titel och dune book 2. Boken du menar kommer först, med studieguider, dubbletter och namnar under. Gissade Lilin fel trycker du på Sök efter … i stället."
       },
-      "Books keep their own covers": { "title": "Böckerna får sina egna omslag", "text": "Dune ser ut som Dune igen, inte som filmaffischen. När en butik har bytt ut bokens omslag mot ett från filmen eller serien letar Lilin nu upp bokens originalomslag i stället. Äldre omslag gås igenom efter hand, och några böcker finns bara med filmomslaget." },
+      "Books keep their own covers": {
+        "title": "Böckerna får sina egna omslag",
+        "text": "Dune ser ut som Dune igen, inte som filmaffischen. När en butik har bytt ut bokens omslag mot ett från filmen eller serien letar Lilin nu upp bokens originalomslag i stället. Äldre omslag gås igenom efter hand, och några böcker finns bara med filmomslaget."
+      },
       "Smaller fixes in Books": {
         "title": "Småfixar i Böcker",
         "text": "En ny bok öppnas där den verkligen börjar, förbi omslag, licens och innehåll. Bakåt stänger först innehållet, sökningen eller textinställningarna, och sedan boken. Vissa böcker visar inte längre titeln på ett annat språk när du läser på engelska, och genresidorna visar varje bok en gång. Hittar en sökning inget på ditt lässpråk kan du söka på alla språk."
@@ -175,7 +195,10 @@
   "2026-12-21-player": {
     "title": "Titta",
     "items": {
-      "No more sitting through a slow download": {"title": "Slipp sega nedladdningar", "text": "När de första kopiorna Lilin provar alla är sega går den nu vidare till fler, i stället för att nöja sig med en dålig. Den kollar också hur många som verkligen delar en kopia innan den väljer. Och om en bättre kopia kommer medan du tittar kan spelaren byta till den på samma ställe."},
+      "No more sitting through a slow download": {
+        "title": "Slipp sega nedladdningar",
+        "text": "När de första kopiorna Lilin provar alla är sega går den nu vidare till fler, i stället för att nöja sig med en dålig. Den kollar också hur många som verkligen delar en kopia innan den väljer. Och om en bättre kopia kommer medan du tittar kan spelaren byta till den på samma ställe."
+      },
       "Sharper from the first episode": {
         "title": "Skarpare från första avsnittet",
         "text": "Det första avsnittet du spelade kunde komma i en suddigare kopia än de efter, bara för att den kopian var populär. Nu får även det första den bästa bilden din skärm kan visa, när den kan spelas utan avbrott."

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { rewriteIndex, createAssetVersions, contentVersion, versionMatches, VERSION_LENGTH } from '../src/asset-versions.js';
+import { rewriteIndex, moduleGraph, createAssetVersions, contentVersion, versionMatches, VERSION_LENGTH } from '../src/asset-versions.js';
 import { createStaticFiles } from '../src/static-files.js';
 
 const INDEX = `<!doctype html><html><head>
@@ -21,12 +21,21 @@ test('rewriteIndex versions local stylesheets and scripts and adds an import map
   const out = rewriteIndex(INDEX, { 'style.css': 'aaaaaaaaaa', 'profiles.css': 'bbbbbbbbbb', 'app.js': 'cccccccccc', 'profiles.js': 'dddddddddd' });
   assert.match(out, /href="\/style\.css\?v=aaaaaaaaaa"/);
   assert.match(out, /href="\/profiles\.css\?v=bbbbbbbbbb"/);
-  assert.match(out, /src="\/app\.js\?v=cccccccccc"/);
+  assert.match(out, /const run = \["\/app\.js\?v=cccccccccc"\]/, 'one inline script starts the page\u2019s scripts once the stylesheets are in');
+  assert.doesNotMatch(out, /src="\/app\.js/, 'and they are not in the page twice');
   assert.match(out, /href="\/c\/icons\/icon-192\.png"/, 'other paths untouched');
   assert.match(out, /href="https:\/\/example\.com\/x\.css"/, 'external untouched');
   const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(out)[1]);
   assert.deepEqual(map.imports, { '/app.js': '/app.js?v=cccccccccc', '/profiles.js': '/profiles.js?v=dddddddddd' });
-  assert.ok(out.indexOf('type="importmap"') < out.indexOf('type="module"'), 'import map comes first');
+  assert.ok(out.indexOf('type="importmap"') < out.indexOf('const run ='), 'import map comes first');
+});
+
+test('every script the page needs is asked for at once, not one import at a time', () => {
+  const files = { 'app.js': "import { a } from './a.js'; // x\nimport {\n  b,\n} from './b.js';\nimport('./later.js');", 'a.js': "export * from './c.js';", 'b.js': '', 'c.js': "import './a.js';", 'later.js': '' };
+  const graph = moduleGraph(['app.js'], (n) => files[n] ?? null);
+  assert.deepEqual(graph, ['app.js', 'a.js', 'c.js', 'b.js'], 'imports of imports too, circles are fine, import() is left for when it runs');
+  const out = rewriteIndex(INDEX, Object.fromEntries(Object.keys(files).map((n) => [n, 'aaaaaaaaaa'])), graph);
+  assert.match(out, /ahead = \["\/a\.js\?v=aaaaaaaaaa","\/c\.js\?v=aaaaaaaaaa","\/b\.js\?v=aaaaaaaaaa"\]/);
 });
 
 test('rewriteIndex leaves files it does not know alone', () => {

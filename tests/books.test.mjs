@@ -14,7 +14,8 @@ import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString,
 import { safeName, seriesFromTitle } from '../src/books.js';
 import { pickArt, normTitle, storeFor, titleForms, isbn10, isTieIn, originalIsbns, jpegSize, likeness } from '../src/book-art.js';
 import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES, fileIsBook, cleanBlurb } from '../src/book-catalogue.js';
-import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
+import { bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
+import { percentOf, resolveHref, cleanPrefs } from '../public/book-reader.js';
 
 // A zip with stored and deflated entries (enough to stand in for an EPUB).
 function makeZip(files) {

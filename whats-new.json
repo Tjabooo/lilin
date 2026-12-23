@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-23-speed",
+    "date": "2026-12-23",
+    "title": "A faster Lilin",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Everything opens faster, mostly on phones",
+        "text": "Pages come up sooner, what’s on screen loads before the rest, and switching tabs, searching and going back to Discover take a fraction of the work. Nothing looks different: there’s just less waiting."
+      },
+      {
+        "kind": "improved",
+        "title": "Comics and books load ahead",
+        "text": "The page you’re looking at always comes first, the next ones are on their way before you get there, and heavy comic pages are sent in a lighter format."
+      }
+    ]
+  },
+  {
     "id": "2026-12-23-first-visit",
     "date": "2026-12-23",
     "title": "Finding your way",
@@ -41,6 +58,12 @@
         "audience": "owner",
         "title": "“Last seen” survives an update",
         "text": "When Lilin updated itself, people who had only been browsing jumped back to the last thing they watched or did, so someone here minutes ago could look gone since last night. Their real last visit is kept now."
+      },
+      {
+        "kind": "improved",
+        "audience": "owner",
+        "title": "Readable warnings under Machines",
+        "text": "House → Machines says “3 one-off jobs failed” instead of listing their technical names. Services that matter are still listed by name."
       }
     ]
   },

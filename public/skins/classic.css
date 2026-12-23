@@ -47,7 +47,7 @@
 @media (min-width: 900px) {
   :root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .search input:not(:focus) {
     color: var(--on-image, #fff); background: rgb(var(--picture-dark) / .32); border-color: transparent; }
-  :root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .search input:not(:focus)::placeholder { color: rgb(255 255 255 / .8); }
+  :root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .search input:not(:focus) { --ph-hint: rgb(255 255 255 / .8); }
   :root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .search:not(:focus-within) .search-icon { color: rgb(255 255 255 / .85); }
 }
 

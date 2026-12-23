@@ -19,6 +19,8 @@ import { friendIds } from './friends.js';
 import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
 import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies, newerIn, mergeBorrowed } from './manga-standin.js';
+import { initPages, lightPage } from './manga-pages.js';
+import { keeper } from './manga-keep.js';
 import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex, kitsuBlurb } from './manga-blurb.js';
 
 const MIN = 60000;
@@ -291,6 +293,20 @@ function card(m, source) {
 }
 const chapterOut = (c) => ({ id: c.id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, date: Number(c.uploadDate) || null });
 
+// The front page's lists (and the chapters on their cards) outlive a restart: see manga-keep.js.
+const kept = keeper('manga-lists', () => coverDir && path.dirname(coverDir));
+const frontPage = ([key, e]) => e.data && /^[^|]*\|(?:LATEST|POPULAR)\|1\|$/.test(key);
+const keepLists = () => kept.save(() => {
+  const front = [...lists].filter(frontPage).map(([key, e]) => [key, { at: e.at, data: e.data }]);
+  const ids = new Set(front.flatMap(([, e]) => e.data.items.map((m) => m.id)));
+  return { lists: front, recent: [...recent].filter(([id]) => ids.has(id)), pages: [...pagesOf].slice(-200) };
+}, 20000);
+function loadKept() {
+  const d = kept.load();
+  for (const [key, e] of d?.lists || []) if (!lists.has(key) && e?.data?.items) lists.set(key, e);
+  for (const [id, r] of d?.recent || []) if (!recent.has(id)) recent.set(id, r);
+  for (const [id, p] of d?.pages || []) if (!pagesOf.has(id) && p?.urls?.length) pagesOf.set(id, p);
+}
 // A page of a source's Latest, Popular or search results. Old answers are served while a fresh one loads.
 export async function listing(sourceId, type, page = 1, query = '') {
   const key = `${sourceId}|${type}|${page}|${query}`;
@@ -305,6 +321,7 @@ export async function listing(sourceId, type, page = 1, query = '') {
     downUntil.delete(String(sourceId));
     const data = { items: d.fetchSourceManga.mangas, hasNext: d.fetchSourceManga.hasNextPage };
     lists.set(key, { at: Date.now(), data });
+    if (type !== 'SEARCH' && page === 1) keepLists();
     if (lists.size > 400) lists.delete(lists.keys().next().value);
     return data;
   });
@@ -412,6 +429,7 @@ const db = () => {
         title TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
       CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);
       CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS manga_page_size (chapter_id INTEGER PRIMARY KEY, sizes TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS manga_shelf_hide (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
       CREATE TABLE IF NOT EXISTS manga_borrowed (id INTEGER PRIMARY KEY, manga_id INTEGER NOT NULL, number REAL NOT NULL, name TEXT NOT NULL, date INTEGER,
         copy_id INTEGER NOT NULL, chapter_id INTEGER NOT NULL, source TEXT NOT NULL, native_id INTEGER, at INTEGER NOT NULL, UNIQUE (manga_id, number));`);
@@ -659,6 +677,7 @@ async function shelf(user) {
       faces: others.slice(0, 3).map((id) => ({ id, name: nameOf(id), avatar: userById(id)?.avatar || null })).filter((p) => p.name),
       youLiked: r.likedBy.includes(user.id) };
   }).filter((m) => m.title);
+  openSoon(reading.slice(0, 4).map((m) => m.resume.chapterId));
   return { reading: reading.slice(0, 16), following, popular, unreachable };
 }
 const slim = ({ chapters, ...c }) => c;
@@ -1048,6 +1067,7 @@ export async function series(user, id) {
   const perVolume = restartsPerVolume(chapters);
   const src = m.source ? sourceName(m.source.displayName) : '';
   const resume = resumeOf(chapters, reads);
+  openSoon([resume?.chapterId || chapters[0]?.id]);
   counts.set(id, { at: Date.now(), ...reach(chapters) });
   const [alts, facts] = await Promise.all([otherCopies(m).catch(() => []), seriesFacts(m).catch(() => ({}))]);
   return {
@@ -1080,9 +1100,8 @@ export async function chapter(user, id) {
   id = settledId(id);
   const c = await chapterRow(id);
   if (!c) throw fail(404, 'That chapter isn’t here any more.');
-  const urls = await pageUrls(id);
+  const [urls, list] = await Promise.all([pageUrls(id), chaptersOf(c.mangaId)]);
   const from = pagesOf.get(id)?.from || null;
-  const list = await chaptersOf(c.mangaId);
   const i = list.findIndex((x) => x.id === id);
   const side = (x) => (x ? { id: x.id, name: x.name } : null);
   const src = sourceName(c.manga.source?.displayName);
@@ -1090,17 +1109,39 @@ export async function chapter(user, id) {
   if (chapterInfo.size > 2000) chapterInfo.delete(chapterInfo.keys().next().value);
   downloadAhead(c.mangaId, user.id, list).catch(() => {});
   const read = readsOf(user.id, c.mangaId)[id] || null;
+  const start = read && (!read.done || read.page < urls.length - 1) ? Math.min(read.page, urls.length - 1) : 0;
+  getReady(from?.id || id, start);
   return {
     chapter: { id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, index: i + 1, of: list.length },
     series: { id: c.mangaId, title: c.manga.title, kind: kindOf(c.manga.genre, src), source: src },
     // From another copy: that copy's own page addresses, so a browser never mixes two copies' pages in its cache.
     pages: urls.map((_, n) => `/api/manga/page/${from?.id || id}/${n}`),
+    sizes: sizesOf(from?.id || id), // [width, height] per page, for the pages someone has opened before
     standIn: from && (!c.borrowed || isDown(c.manga.sourceId)) ? from.source : null,
     prev: side(list[i - 1]), next: side(list[i + 1]),
     read,
   };
 }
 
+// The page lists of chapters someone is about to open (the top of Continue reading, a series' Read button), fetched
+// ahead: a source can take seconds to hand one over, and that was the whole wait after a tap. One at a time.
+const soon = new Set();
+let soonBusy = false;
+function openSoon(ids) {
+  if ([...downUntil.keys()].some(isDown)) return; // a source is out: finding stand-ins is for chapters really opened
+  for (const id of ids) if (id && !(Date.now() - pagesOf.get(id)?.at < PAGES_TTL) && !(Date.now() - soonTried.get(id) < HOUR)) soon.add(id);
+  if (soonBusy || !soon.size) return;
+  soonBusy = true;
+  (async () => {
+    for (const id of soon) {
+      soon.delete(id);
+      soonTried.set(id, Date.now());
+      if (soonTried.size > 1000) soonTried.delete(soonTried.keys().next().value);
+      await pageUrls(id).catch(() => {});
+    }
+  })().finally(() => { soonBusy = false; });
+}
+const soonTried = new Map(); // chapter → when (a source that says no isn't asked again on every visit)
 const pageLoads = new Map();
 async function pageUrls(chapterId) {
   const hit = pagesOf.get(chapterId);
@@ -1122,6 +1163,7 @@ async function sourcePages(chapterId) {
 async function loadPageUrls(chapterId) {
   const keep = (urls, from = null) => {
     pagesOf.set(chapterId, { at: Date.now(), urls, from });
+    keepLists();
     if (pagesOf.size > 500) pagesOf.delete(pagesOf.keys().next().value);
     return urls;
   };
@@ -1200,8 +1242,44 @@ async function chapterImage(chapterId, n, timeout) {
   if (n >= fresh.length) throw fail(404, 'No such page.');
   return imageResponse(fresh[n], timeout);
 }
-export async function page(res, chapterId, n) {
-  return pipeImage(res, await chapterImage(chapterId, n), 'private, max-age=2592000, immutable');
+export async function page(res, chapterId, n, { webp = false } = {}) {
+  const cache = 'private, max-age=2592000, immutable';
+  if (!webp || !Number.isSafeInteger(n) || n < 0) return pipeImage(res, await chapterImage(chapterId, n), cache);
+  const got = await lightPage(chapterId, n, () => chapterImage(chapterId, n), (size) => rememberSize(chapterId, n, size));
+  if (res.destroyed) return null;
+  const h = { 'Content-Type': got.type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' };
+  if (!got.file) { res.writeHead(200, { ...h, 'Content-Length': got.buf.length }); return res.end(got.buf); }
+  const buf = await fs.promises.readFile(got.file);
+  res.writeHead(200, { ...h, 'Content-Length': buf.length });
+  return res.end(buf);
+}
+// The pages a reader sees first are fetched (and made lighter) as the chapter opens, before the browser asks for them.
+function getReady(chapterId, start) {
+  for (const n of [start, start + 1, start + 2]) {
+    if (n < (pagesOf.get(chapterId)?.urls.length || 0)) lightPage(chapterId, n, () => chapterImage(chapterId, n), (size) => rememberSize(chapterId, n, size)).catch(() => {});
+  }
+}
+// Each page's width and height, noted as it passes: the reader keeps the right room for pages still on their way, so
+// coming back to a chapter doesn't push the page around as the ones above it land.
+const pageSizes = new Map(), sizeSaves = new Map();
+function sizesOf(chapterId) {
+  let s = pageSizes.get(chapterId);
+  if (!s) {
+    try { s = JSON.parse(db().prepare('SELECT sizes FROM manga_page_size WHERE chapter_id = ?').get(chapterId)?.sizes || '[]'); } catch { s = []; }
+    pageSizes.set(chapterId, s);
+    if (pageSizes.size > 500) pageSizes.delete(pageSizes.keys().next().value);
+  }
+  return s;
+}
+function rememberSize(chapterId, n, size) {
+  const s = sizesOf(chapterId);
+  if (n > 5000 || (s[n]?.[0] === size[0] && s[n]?.[1] === size[1])) return;
+  s[n] = size;
+  if (sizeSaves.has(chapterId)) return;
+  sizeSaves.set(chapterId, setTimeout(() => {
+    sizeSaves.delete(chapterId);
+    try { db().prepare('INSERT INTO manga_page_size (chapter_id, sizes) VALUES (?, ?) ON CONFLICT (chapter_id) DO UPDATE SET sizes = excluded.sizes').run(chapterId, JSON.stringify(s)); } catch { /* next time */ }
+  }, 2000).unref());
 }
 
 // For the EPUB download (manga-epub.js): a run of chapters of one series, oldest first, and their page images.
@@ -1235,10 +1313,12 @@ let coverDir = null;
 const COVER_DAYS = 7;
 const coverJobs = new Map();
 export const cacheDirOf = () => coverDir && path.dirname(coverDir);
-export function initManga({ cacheDir } = {}) { if (cacheDir) coverDir = path.join(cacheDir, 'manga-covers'); }
-export function shrink(buf, width = 360) {
+export function initManga({ cacheDir } = {}) { if (cacheDir) { coverDir = path.join(cacheDir, 'manga-covers'); loadKept(); } initPages(cacheDir); }
+// { webp }: as WebP: at least as close to the original as the JPEG, and lighter.
+export function shrink(buf, width = 360, { webp = false } = {}) {
   return new Promise((resolve) => {
-    const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${width},iw)':-2:flags=lanczos`, '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${width},iw)':-2:flags=lanczos`,
+      ...(webp ? ['-c:v', 'libwebp', '-quality', '88', '-compression_level', '4', '-f', 'webp'] : ['-q:v', '4', '-f', 'mjpeg']), 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
     const out = [];
     const timer = setTimeout(() => ff.kill('SIGKILL'), 15000);
     ff.stdout.on('data', (d) => out.push(d));
@@ -1248,29 +1328,44 @@ export function shrink(buf, width = 360) {
     ff.stdin.end(buf);
   });
 }
-async function coverFile(mangaId) {
-  const file = path.join(coverDir, `${mangaId}.jpg`);
-  try { if (Date.now() - fs.statSync(file).mtimeMs < COVER_DAYS * DAY_MS) return { file }; } catch { /* not yet */ }
+// The small copy of a picture: the WebP for a browser that shows it, made in the background while the JPEG that's
+// already here answers (nobody waits for a conversion of something they could see before).
+export const isFresh = (file, days = COVER_DAYS) => { try { return Date.now() - fs.statSync(file).mtimeMs < days * DAY_MS; } catch { return false; } };
+export const imageType = (file) => (file.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+let remaking = Promise.resolve(); const remakes = new Set();
+export function remakeLater(work, key) { // one at a time
+  if (remakes.has(key)) return;
+  remakes.add(key);
+  remaking = remaking.then(work).catch(() => {}).finally(() => remakes.delete(key));
+}
+async function coverFile(mangaId, webp, remake = false) {
+  const jpg = path.join(coverDir, `${mangaId}.jpg`), file = webp ? path.join(coverDir, `${mangaId}.webp`) : jpg;
+  if (isFresh(file)) return { file };
+  if (webp && !remake && isFresh(jpg)) { remakeLater(() => coverOnce(mangaId, true, true), jpg); return { file: jpg }; }
   let r;
   try { r = await fetch(`${baseUrl()}/api/v1/manga/${mangaId}/thumbnail`, { headers: headers(), signal: AbortSignal.timeout(30000) }); }
   catch { throw fail(502, 'The manga server isn’t answering.'); }
   const type = r.headers.get('content-type') || '';
   if (!r.ok || !/^image\//.test(type)) throw fail(r.status === 404 ? 404 : 502, 'Couldn’t load that image.');
   const buf = Buffer.from(await r.arrayBuffer());
-  const small = await shrink(buf);
+  const small = await shrink(buf, 360, { webp });
   if (!small) return { buf, type }; // no ffmpeg, or a format it can't read: the original
   try { fs.mkdirSync(coverDir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, small); fs.renameSync(`${file}.tmp`, file); return { file }; }
-  catch { return { buf: small, type: 'image/jpeg' }; }
+  catch { return { buf: small, type: imageType(file) }; }
 }
-export async function cover(res, mangaId) {
+function coverOnce(mangaId, webp, remake = false) {
+  const key = `${mangaId}|${webp}|${remake}`;
+  let job = coverJobs.get(key);
+  if (!job) { job = coverFile(mangaId, webp, remake).finally(() => coverJobs.delete(key)); coverJobs.set(key, job); }
+  return job;
+}
+export async function cover(res, mangaId, { webp = false } = {}) {
   if (!coverDir) return pipeImage(res, await imageResponse(`/api/v1/manga/${mangaId}/thumbnail`), 'private, max-age=86400');
-  let job = coverJobs.get(mangaId);
-  if (!job) { job = coverFile(mangaId).finally(() => coverJobs.delete(mangaId)); coverJobs.set(mangaId, job); }
-  const got = await job;
+  const got = await coverOnce(mangaId, webp);
   const h = { 'Cache-Control': 'private, max-age=86400', ...PICTURE_HEADERS };
   if (got.file) {
     const size = fs.statSync(got.file).size;
-    res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': size });
+    res.writeHead(200, { ...h, 'Content-Type': imageType(got.file), 'Content-Length': size });
     return pipeFile(res, got.file);
   }
   res.writeHead(200, { ...h, ...imageGuard(got.type), 'Content-Type': got.type, 'Content-Length': got.buf.length });

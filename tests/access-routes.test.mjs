@@ -132,7 +132,7 @@ test('every API route answers only the people it’s for', { timeout: 120000 }, 
     });
     await t.test('the home network’s address stays with the owner and the people on it', async () => {
       const away = (await call('GET', '/api/network', { as: MEMBER })).data;
-      assert.deepEqual([away.atHome, away.homeIPv4, away.homeIPv6], [false, null, null]);
+      assert.deepEqual([away.atHome, away.homeIPv4 ?? null, away.homeIPv6 ?? null], [false, null, null]);
       assert.equal((await call('GET', '/api/network', { as: OWNER_EMAIL })).data.homeIPv4, '198.51.100.7');
       assert.equal((await call('GET', '/api/network', { as: MEMBER, headers: { 'cf-connecting-ip': '198.51.100.7' } })).data.homeIPv4, '198.51.100.7');
     });
@@ -158,7 +158,7 @@ test('every API route answers only the people it’s for', { timeout: 120000 }, 
         const s = net.connect(server.port, '127.0.0.1', () => s.write(`GET ${target} HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\nCF-Ray: test\r\nCF-Connecting-IP: 203.0.113.9\r\nCf-Access-Authenticated-User-Email: ${OWNER_EMAIL}\r\nConnection: close\r\n\r\n`));
         let d = ''; s.on('data', (c) => { d += c; }); s.on('end', () => resolve(Number(/^HTTP\/1\.1 (\d+)/.exec(d)?.[1]))); s.on('error', reject);
       });
-      for (const p of ['/c/../api/house', '/c/%2e%2e/api/house', '/c/.%2E/api/house', '/c/x/../../api/house', '/c\\..\\api\\house']) assert.equal(await raw(p), 401, p);
+      for (const p of ['/c/../api/house', '/c/%2e%2e/api/house', '/c/.%2E/api/house', '/c/x/../../api/house', '/c\\..\\api\\house']) assert.equal(await raw(p), 404, p);
       assert.equal(await raw('/api/house'), 200, 'a path the proxy guards');
     });
   } finally { await server.stop(); }

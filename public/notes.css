@@ -1,6 +1,6 @@
 /* Keep the timeline large; secondary controls open only when needed. */
 body:has(#view-notes:not([hidden])) { height: 100dvh; overflow: hidden; }
-body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
+main:has(#view-notes:not([hidden])) { padding-bottom: 0; }
 #view-notes > .view-head { max-width: 820px; margin-left: auto; margin-right: auto; }
 .notes-app { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; min-height: 180px;
   /* a first guess until notes-view.js fits it to the window: header, heading, room under the composer */
@@ -100,7 +100,7 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 .note-upload.has-error { border-color: var(--alert); }
 .note-upload.has-error .note-upload-state { color: var(--alert); }
 .note-edit { display: block; width: 100%; min-height: 110px; padding: 8px; color: var(--paper); background: var(--velvet); border: 1px solid var(--line); border-radius: 7px; font-size: 16px; }
-.note-edit-form > * + * { margin-top: 10px; }
+.note-edit-form > :where(:not(:first-child)) { margin-top: 10px; }
 .note-import { overflow-y: auto; max-height: 45dvh; padding: 12px; margin: 8px 0; border: 1px solid var(--bulb); background: var(--curtain); border-radius: 10px; }
 .note-import h3 { margin-top: 0; }
 .note-import p { font-size: 13px; }

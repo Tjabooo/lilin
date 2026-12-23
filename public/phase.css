@@ -1236,8 +1236,8 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 :root:not(.scrolled) body.has-billboard:not(.searching) .top { --ph-you: var(--ph-accent-pic, var(--bulb)); --hairline-2: rgb(255 255 255 / .22); }
 }
 :root:not(.scrolled) body.has-billboard:not(.searching) .top :is(.search, .news-btn, .search-toggle) { background: rgb(var(--picture-dark) / .42); border-color: rgb(255 255 255 / .22); color: var(--on-image); box-shadow: none; }
-:root:not(.scrolled) body.has-billboard:not(.searching) .top .search input { color: var(--on-image); }
-:root:not(.scrolled) body.has-billboard:not(.searching) .top .search input::placeholder { color: color-mix(in srgb, var(--on-image) 72%, transparent); }
+:root:not(.scrolled) body.has-billboard:not(.searching) .top .search input { color: var(--on-image);
+  --ph-hint: color-mix(in srgb, var(--on-image) 72%, transparent); } /* its placeholder: a ::placeholder rule under :root.scrolled made every first scroll restyle the whole page */
 :root:not(.scrolled) body.has-billboard:not(.searching) .top .search-icon { color: var(--on-image); }
 /* scrolled onto the page: no picture-era shadows left on the words */
 :root.scrolled body.has-billboard .top .tab { text-shadow: none; }
@@ -2717,7 +2717,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .mg-save-spin:not(.stop) { width: 16px; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--bulb) 30%, transparent); }
 .mg-save-spin:not(.stop)::before { inset: 0; width: 60%; border: 0; border-radius: 0; background: var(--bulb); animation: mg-light-s 1.4s linear infinite; }
 @keyframes mg-light-s { from { transform: translateX(-100%); } to { transform: translateX(167%); } }
-@media (max-width: 420px) { .mg-save-words { gap: 4px; } .mg-save-words:has(.long) > * { font-size: 11.5px; } }
+@media (max-width: 420px) { .mg-save-words { gap: 4px; } .mg-save-words:has(.long) > :where(.mg-save-label, .mg-save-count) { font-size: 11.5px; } }
 @media (max-width: 379px) {
   .mg-save-label, .mg-save-count { font-size: 12px; }
   .mg-busy:not(.is-stopping) .mg-save-words:has(.long) .mg-save-label { display: none; }

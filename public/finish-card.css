@@ -141,12 +141,12 @@ html.fc-on { overflow: hidden; }
 @keyframes fc-press { 0% { opacity: 0; transform: rotate(-12deg) scale(1.7); } 62% { opacity: 1; transform: rotate(-12deg) scale(.94); } 100% { opacity: 1; transform: rotate(-12deg) scale(1); } }
 @keyframes fc-draw { from { transform: scaleX(0); } to { transform: none; } }
 .fc.open .fc-hero-img { animation: fc-hero .6s var(--ease-out) both; }
-.fc.open .fc-body > * { animation: fc-rise .36s var(--ease-out) both; animation-delay: calc(60ms + min(var(--i, 0), 6) * 40ms); }
+.fc.open .fc-body > :where(.fc-kicker, .fc-title, .fc-lede, .fc-stats, .fc-span, .fc-sec, .fc-actions) { animation: fc-rise .36s var(--ease-out) both; animation-delay: calc(60ms + min(var(--i, 0), 6) * 40ms); }
 .fc.open .fc-stamp { animation: fc-press .3s var(--ease-out) .38s both; }
 .fc.open .fc-span i { animation: fc-draw .42s var(--ease-out) .26s both; }
 @media (prefers-reduced-motion: reduce) {
   .fc, .fc * { transition: none !important; }
-  .fc.open .fc-hero-img, .fc.open .fc-body > *, .fc.open .fc-stamp, .fc.open .fc-span i { animation: none; }
+  .fc.open .fc-hero-img, .fc.open .fc-body > :where(.fc-kicker, .fc-title, .fc-lede, .fc-stats, .fc-span, .fc-sec, .fc-actions), .fc.open .fc-stamp, .fc.open .fc-span i { animation: none; }
 }
 
 /* ---- profiles: the Finished shelf ---- */

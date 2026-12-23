@@ -28,6 +28,10 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
     const bulbs = h('div', { class: 'bb-bulbs', role: 'group', 'aria-label': T('Choose a title') });
     const sound = h('button', { type: 'button', class: 'bb-sound', hidden: true, 'aria-pressed': 'false', 'aria-label': T('Sound on') }, icon('muted'));
     const root = h('section', { class: 'billboard', 'aria-roledescription': T('carousel'), 'aria-label': label }, track, h('div', { class: 'bb-foot' }, bulbs, sound));
+    // The first slide's picture has the line to itself; the other slides' logos are asked for once it's in (or it took
+    // too long), or when their slide comes up.
+    let pictureIn; const firstIn = new Promise((ok) => { pictureIn = ok; });
+    setTimeout(pictureIn, 5000);
     let index = 0, timer = null, trailerTimer = null, frame = null, unfit = null, paused = false;
 
     const slideEls = slides.map((t, i) => {
@@ -38,13 +42,14 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
         icon('info'), h('span', {}, T('More info')));
       const logoKey = t.id && ['movie', 'tv'].includes(t.type) ? `${t.type}:${t.id}` : null;
       const known = logoKey && logoCache.get(logoKey);
-      const logoImg = (logo) => h('img', { class: `bb-logo${logo.aspect > 3.2 ? ' is-wide' : ''}`, src: logo.url, alt: t.title, decoding: 'async' });
+      const logoImg = (logo) => h('img', { class: `bb-logo${logo.aspect > 3.2 ? ' is-wide' : ''}`, src: logo.url, alt: t.title, decoding: 'async', fetchpriority: i === 0 ? 'high' : null });
       // A logo we've already seen goes straight in; otherwise the text stays invisible (space kept) until we
       // know whether there's a logo, so the display-font title doesn't flash for a frame before the art.
       const title = h('h3', { class: known ? 'bb-title' : (logoKey && !logoCache.has(logoKey) ? 'bb-title is-pending' : 'bb-title') },
         known ? logoImg(known) : t.title);
       const art = bigArt(t.backdrop);
       const img = h('img', { class: 'bb-img', src: art, alt: '', decoding: 'async', ...(i === 0 ? { fetchpriority: 'high' } : { loading: 'lazy' }) });
+      if (i === 0) { if (img.complete) pictureIn(); else ['load', 'error'].forEach((e) => img.addEventListener(e, pictureIn, { once: true })); }
       img.addEventListener('load', () => img.classList.add('is-loaded'), { once: true });
       if (img.complete) img.classList.add('is-loaded');
       const slide = h('li', { class: 'bb-slide', 'aria-roledescription': T('slide'), 'aria-label': T('{0} of {1}: {2}', i + 1, slides.length, t.title) },
@@ -59,7 +64,8 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
       slide._quick = quick;
       slide._primary = primary;
       // Logo art in place of the title text, when TMDB has one (the heading keeps the name as alt text).
-      if (logoKey && !logoCache.has(logoKey)) {
+      if (logoKey && !logoCache.has(logoKey)) slide._logo = () => {
+        slide._logo = null;
         const reveal = () => title.classList.remove('is-pending');
         const giveUp = setTimeout(reveal, 1200);
         pageInfo(t.type, t.id).then((page) => {
@@ -69,7 +75,8 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
           logo.addEventListener('load', () => { clearTimeout(giveUp); title.replaceChildren(logo); reveal(); }, { once: true });
           logo.addEventListener('error', () => { clearTimeout(giveUp); logoCache.set(logoKey, null); reveal(); }, { once: true });
         }).catch(() => { clearTimeout(giveUp); reveal(); });
-      }
+      };
+      if (i === 0) slide._logo?.(); else firstIn.then(() => slide._logo?.());
       return slide;
     });
     track.append(...slideEls);
@@ -81,6 +88,7 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
       index = i;
       bulbBtns.forEach((b, n) => b.setAttribute('aria-current', String(n === i)));
       slideEls.forEach((s, n) => { s.classList.toggle('is-active', n === i); s.inert = n !== i && wide(); });
+      slideEls[i]._logo?.();
     }
     function go(i, smooth = true) {
       const n = (i + slides.length) % slides.length;
@@ -204,6 +212,7 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
     document.addEventListener('visibilitychange', onVisibility);
     signal?.addEventListener('abort', stop, { once: true });
     root._stop = stop;
+    root._firstIn = firstIn;
     root._refresh = () => { // ownership changed (added, finished): redraw the buttons
       for (const s of slideEls) {
         const q = quickAction(s._title);
