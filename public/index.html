@@ -58,6 +58,7 @@
     } catch { /* storage blocked: English until the app has started */ }
   </script>
   <style>html.i18n-wait body { visibility: hidden; }</style>
+  <link rel="preconnect" href="https://image.tmdb.org"><!-- posters: the connection is ready when the first one is asked for -->
   <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
   <!-- media="print" … onload: fetched without holding up the first picture; app.js waits for them before it draws a page. Same order, same rules. -->
   <link rel="stylesheet" href="/style.css">

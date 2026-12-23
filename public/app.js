@@ -397,7 +397,9 @@ function lastTimeOnPage(c) {
 // Not while the page itself is still arriving: on a slow line up to 8 MB of test would hold back the first pictures (and
 // measure what they left over). Waits for quiet, at most a minute; Play measures by itself when it's needed sooner.
 const whenPageIsIn = async () => {
-  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); return performance.now() - last > 2000; };
+  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); if (performance.now() - last < 2000) return false;
+    // a picture on screen that's still on its way isn't in that list yet
+    return ![...document.images].some((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; }); };
   const end = Date.now() + 60_000;
   await new Promise((ok) => { if (document.readyState === 'complete') ok(); else addEventListener('load', ok, { once: true }); });
   while (!quiet() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 1000));
