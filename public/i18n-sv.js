@@ -245,7 +245,6 @@ export default {
   "No.": "Nr",
   "You don’t follow any series yet. Open one and press Follow, and its new chapters show up here.": "Du följer inga serier än. Öppna en och tryck på Följ, så dyker nya kapitel upp här.",
   "Find something to read": "Hitta något att läsa",
-  "Manga comes from Japan, manhwa from Korea and manhua from China.": "Manga kommer från Japan, manhwa från Korea och manhua från Kina.",
   "No {0} here": "Ingen {0} här",
   "Nothing in {0} right now. The other types may have some.": "Inget i {0} just nu. De andra typerna kan ha något.",
   "Nothing in this list right now": "Inget i den här listan just nu",

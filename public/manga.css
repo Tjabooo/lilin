@@ -583,7 +583,6 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-type-manhwa { background: var(--hue-manhwa); }
 .mg-type-manhua { background: var(--hue-manhua); }
 .mg-head .mg-prefs { padding: var(--s3) var(--s4); }
-.mg-types-note { margin: 0; padding: var(--s2) 0; color: var(--text-2); font-size: var(--t-small); text-wrap: pretty; }
 .mg-style-hint { flex-basis: 100%; margin: 0; color: var(--text-2); font-size: var(--t-small); }
 @media (min-width: 900px) {
   .mg-head { display: flex; align-items: center; gap: var(--s6); }
@@ -593,7 +592,6 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-head-row .mg-search { order: 2; }
   .mg-cog { order: 3; margin-left: auto; }
   .mg-head .mg-prefs { order: 4; flex-basis: 100%; }
-  .mg-types-note { order: 2; padding: 0; }
   .mg-head { flex-wrap: wrap; }
 }
 
@@ -878,7 +876,6 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-head-row .mg-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mg-cog { grid-column: 2; grid-row: 1; margin-left: 0; flex: none; width: 40px; height: 40px; }
   .mg-head .mg-prefs { grid-column: 1 / -1; margin-top: var(--s2); }
-  .mg-types-note { grid-column: 1 / -1; padding: var(--s2) 0 0; }
   /* types: the shared switch, tightened so all four fit next to the cog */
   .mg-types { grid-column: 1; grid-row: 1; overflow-x: auto; scrollbar-width: none; }
   .mg-types button { flex: none; height: 32px; padding: 0 9px; font-size: 13.5px; }

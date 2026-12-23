@@ -388,7 +388,6 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
 
   // Someone who hasn't read or followed a comic here yet (unknown while the shelf is loading or can't be read: no).
   const shelfSize = () => (data?.shelf && !data.shelf.unreachable ? (data.shelf.reading?.length || 0) + (data.shelf.following?.length || 0) : null);
-  const isNew = () => shelfSize() === 0;
 
   function head() {
     const input = h('input', {
@@ -416,7 +415,6 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
     }, svg('cog'));
     // headerSearch: the box at the top of the app searches comics while this tab shows, so the page has no box of its own (ebi 12-14)
     const kids = [h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Comics')), headerSearch ? null : form, cog), chips];
-    if (!query && !list && isNew()) kids.push(h('p', { class: 'mg-types-note' }, kind ? FORMAT().find((f) => f.k === kind).lede : T('Manga comes from Japan, manhwa from Korea and manhua from China.')));
     if (prefsOpen) {
       const style = readingStyle(), labels = STYLE_LABELS();
       kids.push(h('div', { class: 'mg-prefs' },
