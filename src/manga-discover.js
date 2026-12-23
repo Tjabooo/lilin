@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { database } from './accounts.js';
+import { PICTURE_HEADERS, pipeFile } from './send-file.js';
 import { anilistQuery } from './anime.js';
 import { alTitle, niceTitle } from './comic-titles.js';
 import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy, workingCopy } from './manga.js';
@@ -453,10 +454,10 @@ export async function artImage(res, u, w) {
   let job = artJobs.get(k);
   if (!job) { job = artFile(url.href, wide).finally(() => artJobs.delete(k)); artJobs.set(k, job); }
   const got = await job;
-  const h = { 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff' };
+  const h = { 'Cache-Control': 'public, max-age=604800, immutable', ...PICTURE_HEADERS };
   if (got.file) {
     res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(got.file).size });
-    return fs.createReadStream(got.file).pipe(res);
+    return pipeFile(res, got.file);
   }
   res.writeHead(200, { ...h, 'Content-Type': got.type, 'Content-Length': got.buf.length });
   res.end(got.buf);

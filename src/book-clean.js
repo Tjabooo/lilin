@@ -320,7 +320,9 @@ const pictureNotes = (s) => (!/\[Illustration/i.test(s) ? s : s.replace(/<(p|div
 }));
 
 export function cleanChapter(html, { label = '', typeset = null, source = null, scan = null } = {}) {
-  let s = String(html || '');
+  // Hundreds of spaces in a row say no more than a few do, and the patterns below look at each run many times over
+  // (8 000 of them held the server for ten seconds). Ordinary files have no run this long, <pre> included.
+  let s = String(html || '').replace(/\s{200,}/g, (run) => (run.includes('\n') ? '\n' : ' '));
   const set = typeset ?? isTypeset(s, source);
   // Plain-text headings ("The Commentators" with a row of dashes or equals under it, in the same paragraph or the
   // next one) become headings; a paragraph that is only a row of dashes is a rule.
