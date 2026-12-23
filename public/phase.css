@@ -641,6 +641,8 @@ html.ph-hidden .ph-loader .ph-lw > span { animation-play-state: paused; }
 .ep.ph-next::before { color: var(--ph-you-ink); }
 .ep:not([data-ph-n])::before { content: ""; }
 .ep .wide-art { border-radius: var(--r-sm); }
+/* the ⋯ keeps off the edge of the row's hover highlight (phones have no hover and need the width) */
+@media (min-width: 600px) { .ep > .row-more { margin-right: 12px; } }
 
 /* D7 season cells: one ring per episode, watched filled with the film's signal, the next one a lit ring */
 .ph-cells { display: flex; flex-wrap: wrap; gap: 7px; margin: 4px 0 18px; padding: 0; list-style: none; pointer-events: none; }
