@@ -80,7 +80,7 @@
 .tg-gate-room svg { fill: none; stroke: currentColor; stroke-width: 2; }
 .tg-gate-more { display: flex; gap: 10px; }
 .tg-gate-more .chip { flex: 1; justify-content: center; min-height: 44px; }
-.tg-gate-hint { margin: 14px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-3); text-wrap: pretty; }
+.tg-gate-hint { margin: 14px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2); text-wrap: pretty; }
 @media (prefers-reduced-motion: no-preference) {
   .tg-gate-back { animation: tg-fade var(--d-2) var(--ease-out); }
   .tg-gate { animation: tg-rise var(--d-2) var(--ease-out); }

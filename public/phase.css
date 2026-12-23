@@ -914,7 +914,8 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 #sheet .sheet-content :is(.page-section > h3, .reviews-head h3, .shelf-head h3)::before { content: counter(ph-sec, decimal-leading-zero); margin-right: 10px; font: 800 12px/1 var(--display);
   color: var(--ph-warn); font-variant-numeric: tabular-nums; vertical-align: 3px; }
 #view-you { counter-reset: ph-you; }
-#view-you .set-group { counter-increment: ph-you; }
+#view-you .set-group:has(> .set-head) { counter-increment: ph-you; } /* a card without a heading isn't counted */
+#you-page { counter-reset: ph-pf; } /* Ratings and reviews: two profile sections in a row */
 #you-page .set-head { display: flex; align-items: baseline; gap: 10px; font: 760 17px/1.2 var(--display); letter-spacing: -.01em; text-transform: none; color: var(--text); }
 #you-page .set-head::before { content: counter(ph-you, decimal-leading-zero); font: 800 12px/1 var(--display); color: var(--ph-warn); }
 .you-page-title { font-family: var(--display); font-weight: 800; letter-spacing: -.02em; }

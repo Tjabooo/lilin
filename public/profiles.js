@@ -115,7 +115,8 @@ export function dragSort(ol, list, done) {
 }
 
 export function createProfiles({ h, api, jsonPost, toast, icon, people, me, openTitle, openComic = null, overlay, picker, copyText, friendsChanged = () => {},
-  changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null }) {
+  changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null,
+  notice = null }) { // notice: app.js's "couldn't load" card with Try again
   const locale = () => appLocale;
   const nestedNow = () => ['#sheet', '#picker'].some((s) => document.querySelector(s)?.classList.contains('open'))
     || Boolean(document.querySelector('.pf.pf-nested.open'));
@@ -332,7 +333,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
 
   // keys: which numbers they chose to show (Edit profile → Page → Numbers), up to four.
   function statsRow(s, keys = STATS_DEFAULT) {
-    const one = { films: T('Film'), shows: T('Show'), episodes: T('Episode'), hours: T('Hour'), reviews: T('Review'), likes: T('Like'), books: T('Book'), chapters: T('Chapter') };
+    const one = { films: T('Film'), shows: T('TV show'), episodes: T('Episode'), hours: T('Hour'), reviews: T('Review'), likes: T('Like'), books: T('Book'), chapters: T('Chapter') };
     const list = (keys?.length ? keys : STATS_DEFAULT).filter((k) => STAT_KEYS.includes(k)).slice(0, 4);
     const tiles = list.map((k) => [s[k], s[k] === 1 && one[k] ? one[k] : STAT_NAMES[k]]);
     return h('dl', { class: 'pf-stats', style: `grid-template-columns:repeat(${tiles.length},minmax(0,1fr))` },
@@ -897,7 +898,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       ctx.diary = { entries: [...(more ? ctx.diary.entries : []), ...r.entries], more: r.more, total: r.total, type };
       paint(ctx);
       if (!more && !ctx.diaryRefilter) requestAnimationFrame(() => ctx.page.querySelector('.pf-diary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    } catch (err) { toast(err.message); }
+    } catch (err) { if (ctx.failed && !ctx.diary) ctx.failed(err); else { toast(err.message); paint(ctx); } } // paint: Older answers again
   }
 
   // All / Films / Shows, remembered per device.
@@ -1108,7 +1109,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         h('span', { class: 'pf-rec-data' }, ...data.flatMap((d, i) => (i ? [sep(), d] : [d])),
           hiddenMark(ctx, e.key),
           e.liked ? h('span', { class: 'pf-heart' }, '♥') : null,
-          e.rewatch ? h('span', { class: 'pf-rec-tag' }, T('Rewatch')) : null,
+          e.rewatch ? h('span', { class: 'pf-rec-tag pf-rec-again' }, icon('rewatch'), h('span', {}, T('Rewatch'))) : null, // the word, or its sign on a phone
           e.letterboxd ? h('span', { class: 'pf-rec-tag is-lb', title: T('Logged on Letterboxd') }, 'LB') : null)),
       // PHASE LOCK reads the rating as ten sync cells and a readout (LOCKED at five stars); other looks show plain stars
       document.documentElement.dataset.skin === 'phase' ? h('span', { class: 'pf-rec-sync', 'aria-hidden': 'true' },
@@ -1800,7 +1801,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   const own = { data: null, at: 0, loading: null, lists: {} };
   function mine({ fresh = false } = {}) {
     if (!fresh && own.data && Date.now() - own.at < 60000) return Promise.resolve(own.data);
-    own.loading ??= api('/api/profiles/me').then((d) => { own.data = d; own.at = Date.now(); own.lists = {}; return d; }).finally(() => { own.loading = null; });
+    own.loading ??= api('/api/profiles/me').then((d) => { own.data = d; own.at = Date.now(); own.lists = {}; own.failed = null; return d; }).finally(() => { own.loading = null; });
     return own.loading;
   }
   async function savePrivacy(patch) {
@@ -1830,12 +1831,16 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   // draws the page again (after Older, More reviews or loading).
   function privateList(kind, redraw) {
     const d = own.data;
+    const sorry = (message, again) => [notice ? notice(T('Couldn’t load this'), message, again) : h('p', { class: 'pf-empty' }, message)];
     if (!d) {
-      mine().then(redraw, (err) => toast(err.message));
+      if (own.failed) return sorry(own.failed, () => { own.failed = null; redraw(); });
+      mine().then(redraw, (err) => { own.failed = err.message; redraw(); });
       return [h('p', { class: 'muted' }, T('Loading…'))];
     }
     const ctx = own.lists[kind] ||= { nested: false, data: d, diary: null, allReviews: null, likedAll: null, page: h('div') };
     ctx.repaint = redraw;
+    ctx.failed = (err) => { ctx.error = err.message; redraw(); };
+    if (ctx.error) return sorry(ctx.error, () => { ctx.error = null; redraw(); });
     const wrap = (...kids) => h('div', { class: 'you-own' }, ...kids);
     if (kind === 'history') {
       if (!ctx.diary) { openDiary(ctx); return [wrap(h('p', { class: 'muted' }, T('Loading…')))]; }
@@ -1862,7 +1867,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       const r = await api(`/api/profiles/${ctx.data.person.id}/liked?offset=${have.length}`);
       ctx.likedAll = { liked: [...have, ...r.liked], more: r.more };
       paint(ctx);
-    } catch (err) { toast(err.message); if (btn) btn.disabled = false; else ctx.likedAll = { liked: [], more: false }; }
+    } catch (err) { if (btn) { toast(err.message); btn.disabled = false; } else ctx.failed?.(err); }
   }
 
   return { open, openMine, fromHash, mine, mineNow, savePrivacy, forgetMine, refreshMine, numbers, recentLines, privateList, titleSearch };

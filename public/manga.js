@@ -449,7 +449,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
 
   function searchResults() {
     if (searching && !results) return h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Looking through every source…'));
-    if (results?.error) return h('div', { class: 'mg-empty' }, h('p', {}, results.error));
+    if (results?.error) return h('div', { class: 'mg-empty' }, h('p', {}, results.error), h('button', { type: 'button', class: 'chip', onclick: () => { results = null; runSearch(query); } }, T('Try again')));
     const all = results?.items || [];
     const items = ofKind(all);
     const down = results?.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', results.down.join(', '))) : null;
@@ -979,12 +979,13 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   const typeTag = (k) => (k && !kind ? h('span', { class: `os-type os-type-${k.toLowerCase()}` }, T(k)) : null);
   function osPoster(m, { corner = null, hot = false, sub = null, plain = false, art = null } = {}) {
     const mark = shelfMark(m.id);
-    const line = [star(m.score), m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ');
+    // The genre goes last and only shows when all of it fits on the line (.os-facts-line), never as a lone "…".
+    const line = [star(m.score), m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean);
     return h('button', { type: 'button', class: 'os-poster', title: m.title, onclick: () => openSeries(m) },
       h('span', { class: 'os-art' }, osCover(m),
-        !plain && (corner || mark || m.chapters) ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null, art),
+        !plain && (corner || mark || m.chapters) ? h('span', { class: `os-corner br${hot ? ' hot' : ''}${corner ? ' rank' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null, art),
       h('span', { class: 'os-title' }, m.title),
-      h('span', { class: 'os-sub' }, sub || (line || typeTag(m.kind) ? [typeTag(m.kind), line ? h('span', {}, line) : null] : m.source || '')));
+      h('span', { class: `os-sub${!sub && line.length ? ' os-facts-line' : ''}` }, sub || (line.length || typeTag(m.kind) ? [typeTag(m.kind), ...line.map((x) => h('span', {}, x))] : m.source || '')));
   }
   const MOOD_STAMP = { comfy: '癒し', pain: '悲劇', vengeance: '復讐', survive: '生存', redo: '再起' };
   const ROW_STAMP = (id) => (MOOD_STAMP[id.split(':')[3]] || (/sitting/.test(id) ? '一気' : null) || (/rat/.test(id) ? '評価' : /trending/.test(id) ? '注目' : /finished/.test(id) ? '完結' : /genre|:[a-z]+$/.test(id) && !/:(JP|KR|CN|any)$/.test(id) ? '特集' : '人気'));
@@ -1558,12 +1559,20 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   }
 
   // ---------- the series sheet ----------
+  // Keyboards start inside the page that just opened, and go back to the card it came from when it closes. The page
+  // itself takes the focus, so redrawing what's in it never loses the place.
+  function takeFocus(el) {
+    const from = document.activeElement;
+    el.focus({ preventScroll: true });
+    return () => { if (from?.isConnected && (document.activeElement === document.body || !document.activeElement?.isConnected)) from.focus({ preventScroll: true }); };
+  }
   function openSeries(m, { read = false } = {}) {
     if (sheet) closeSheetNow();
-    const el = h('div', { class: 'mg-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.title || T('Series') });
+    const el = h('div', { class: 'mg-sheet', tabindex: '-1', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.title || T('Series') });
     const s = { id: m.id, el, data: null, error: null, sortNew: true, filter: '', showAll: false, ask: null, busy: false, hint: m, read };
     sheet = s;
     document.body.append(el);
+    s.refocus = takeFocus(el);
     document.documentElement.classList.add('mg-lock');
     pushOverlay(() => { if (sheet === s) closeSheetNow(); });
     s.render = () => renderSheet(s);
@@ -1571,8 +1580,10 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     loadSheet(s);
   }
   function closeSheetNow() {
+    const refocus = sheet?.refocus;
     sheet?.io?.disconnect(); sheet?.el.remove();
     sheet = null;
+    refocus?.();
     if (!reader) document.documentElement.classList.remove('mg-lock');
   }
   async function loadSheet(s) {
@@ -2217,6 +2228,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       s.epub ? epubPanel(s) : null,
       ask,
       !d.chapters.length ? h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.'))
+        : !list.length ? h('p', { class: 'mg-note', role: 'status' }, T('No chapter matches “{0}”.', s.filter.trim()))
         : tiles ? h('ol', { class: 'mg-tiles' }, shown.map((c) => chapterTile(s, c)))
           : h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))),
       !s.showAll && !q && list.length > (tiles ? 600 : LIMIT) ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
@@ -2337,11 +2349,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   // ---------- the reader ----------
   function openReader(chapterId, series) {
     if (reader) { reader.go(chapterId); return; }
-    const el = h('div', { class: 'mg-reader', role: 'dialog', 'aria-modal': 'true', 'aria-label': series?.title || T('Reader') });
+    const el = h('div', { class: 'mg-reader', tabindex: '-1', role: 'dialog', 'aria-modal': 'true', 'aria-label': series?.title || T('Reader') });
     document.body.append(el);
+    const refocus = takeFocus(el);
     document.documentElement.classList.add('mg-lock');
     const r = createReader({ el, series, onOpen: (id, s) => rememberOpen({ chapterId: id, series: s }), onStyle: () => { if (active && !query) render(); }, onClose: (saving, last) => {
-      el.remove(); reader = null; rememberOpen(null);
+      el.remove(); reader = null; rememberOpen(null); refocus();
       if (!sheet) document.documentElement.classList.remove('mg-lock');
       loadedAt = 0;
       // Continue reading shows where you just left off straight away, then the server's word once the save is in
@@ -2393,8 +2406,10 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     el.append(body, bar, foot);
 
     const keys = (e) => {
-      if (!ch || e.target.closest?.('input, select, textarea')) return;
       const k = e.key;
+      if (k === 'Escape' && menu) { e.preventDefault(); e.stopPropagation(); menu = false; drawBar(); bar.querySelector('.mg-r-btn[aria-expanded]')?.focus(); return; } // the settings first, the reader next
+      if (!ch || e.target.closest?.('input, select, textarea')) return;
+      if (k === ' ' && el.contains(e.target) && e.target.matches('button:focus-visible')) return; // tabbed to a button: Space presses it
       if (view.mode === 'pages') {
         const fwd = view.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight', bwd = view.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
         if (k === fwd || k === ' ' || k === 'PageDown') { e.preventDefault(); e.stopPropagation(); turn(1); }
@@ -2490,8 +2505,20 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       img.src = img.dataset.src;
       img.classList.remove('slept');
       img.addEventListener('load', () => { img.style.height = ''; if (img.dataset.trim) trimSides(img); img.classList.add('loaded'); }, { once: true });
-      img.addEventListener('error', () => img.classList.add('broken'), { once: true });
     }
+    // A page that didn't come: asked for again twice by itself, then its spot says so and a tap asks again (the strip).
+    function failed(img) {
+      let tries = 0;
+      const name = img.alt;
+      img.addEventListener('load', () => { img.classList.remove('broken'); img.alt = name; tries = 0; });
+      img.addEventListener('error', () => {
+        if (!img.isConnected || !img.getAttribute('src')) return;
+        img.classList.add('broken');
+        img.alt = view?.mode === 'strip' ? T('{0} didn’t load. Tap to try again.', name) : T('{0} didn’t load.', name);
+        if (++tries <= 2) setTimeout(() => again(img), 2500 * tries);
+      });
+    }
+    function again(img) { if (img.isConnected && img.classList.contains('broken')) img.src = img.getAttribute('src'); }
     let ahead = null, where = null, ends = null, nearEnd = null;
     function segment(c) {
       const trim = c.series.kind === 'Manga';
@@ -2505,7 +2532,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       // A join that didn't come (the source was slow or said no): the card says so and a tap tries again, or opens the
       // next chapter on its own once it has failed twice.
       if (c.next) end.addEventListener('click', () => { if (segs.at(-1) !== s || s.joining) return; if (s.tries >= 2) go(c.next.id); else join(s); });
-      for (const img of imgs) { ahead.observe(img); where.observe(img); }
+      for (const img of imgs) { failed(img); ahead.observe(img); where.observe(img); }
       ends.observe(end);
       nearEnd.observe(end);
       return s;
@@ -2538,7 +2565,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         for (let i = Math.max(0, pin.page - 1); i <= Math.min(imgs.length - 1, pin.page + 2); i++) loadImg(imgs[i]);
         // Back to the same spot on the page (strip pages can be many screens tall), held there while pages
         // above it load in and change their height, until the reader scrolls by hand.
-        const hold = () => { if (pin && imgs[pin.page]) body.scrollTop = Math.max(0, posTop(imgs[pin.page], pin.pos)); };
+        const hold = () => { if (pin && imgs[pin.page]) { body.scrollTop = Math.max(0, posTop(imgs[pin.page], pin.pos)); lastY = body.scrollTop; } }; // not the reader scrolling: the bars stay
         requestAnimationFrame(hold);
         imgs.forEach((img) => img.addEventListener('load', () => requestAnimationFrame(hold), { once: true }));
       }
@@ -2626,7 +2653,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
 
     // ---------- auto-scroll (the strip) ----------
     const SPEEDS = [30, 55, 90, 140, 210]; // px a second
-    const auto = { on: false, raf: 0, last: 0, speed: Math.max(0, Math.min(SPEEDS.length - 1, Number(store.get(AUTO_KEY)) || 1)) };
+    const auto = { on: false, raf: 0, last: 0, speed: Math.max(0, Math.min(SPEEDS.length - 1, Number(store.get(AUTO_KEY) ?? 1) || 0)) };
     function startAuto() {
       if (view.mode !== 'strip') return;
       auto.on = true; auto.last = 0;
@@ -2672,7 +2699,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       shown = pagesFrom(at);
       const imgs = shown.map((i) => {
         const img = h('img', { class: 'mg-r-page', src: ch.pages[i], alt: T('Page {0}', i + 1), decoding: 'async', draggable: 'false' });
-        img.addEventListener('error', () => img.classList.add('broken'), { once: true });
+        failed(img);
         return img;
       });
       const holder = h('div', { class: `mg-pg${shown.length > 1 ? ' two' : ''}${view.dir === 'rtl' ? ' rtl' : ''}` }, imgs);
@@ -2873,11 +2900,14 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           ? picker.chapters.map((c) => h('option', { value: String(c.id), selected: c.id === ch.chapter.id }, c.name))
           : h('option', { value: String(ch.chapter.id) }, ch.chapter.name));
       pick?.addEventListener('change', () => { if (Number(pick.value) !== ch.chapter.id) go(Number(pick.value)); });
+      // Redrawn after every pick: someone going through it with Tab keeps their place.
+      const had = bar.contains(document.activeElement) && document.activeElement.matches(':focus-visible') ? [...bar.querySelectorAll('.mg-r-btn, .mg-opt')].indexOf(document.activeElement) : -1;
       bar.replaceChildren(
         h('button', { type: 'button', class: 'mg-r-btn', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
         h('div', { class: 'mg-r-title' }, h('span', { class: 'mg-r-series' }, title), pick || h('span', { class: 'mg-r-ch' }, T('Loading…'))),
         ch && h('button', { type: 'button', class: 'mg-r-btn', 'aria-label': T('Reading settings'), 'aria-expanded': String(menu), onclick: () => { menu = !menu; drawBar(); } }, svg('cog')),
         menu && ch ? settingsMenu() : null);
+      if (had >= 0) bar.querySelectorAll('.mg-r-btn, .mg-opt')[had]?.focus();
     }
     // Every chapter for the picker in the top bar, loaded once per series while the first chapter shows.
     let picker = null;
@@ -2927,8 +2957,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           ? h('div', { class: 'mg-opts' }, opt(T('Off'), !panelMode(), () => setPref(PANEL_KEY, 'off')), opt(T('On'), panelMode(), () => setPref(PANEL_KEY, 'on')))
           : h('div', { class: 'mg-opts' }, [T('Slow'), T('Easy'), T('Medium'), T('Fast'), T('Faster')].map((l, i) => opt(l, auto.speed === i, () => { auto.speed = i; store.set(AUTO_KEY, String(i)); drawBar(); }))),
         pages && panelMode() ? h('p', { class: 'mg-r-hint' }, T('Each tap zooms to the next panel. Pages without clear gutters show whole.')) : null,
-        pages ? h('p', { class: 'mg-kicker' }, T('Two pages side by side')) : null,
-        pages ? h('div', { class: 'mg-opts' }, opt(T('On wide screens'), store.get(SPREAD_KEY) !== 'off', () => setPref(SPREAD_KEY, 'on')), opt(T('Never'), store.get(SPREAD_KEY) === 'off', () => setPref(SPREAD_KEY, 'off'))) : null);
+        pages && !phone ? h('p', { class: 'mg-kicker' }, T('Two pages side by side')) : null, // never fits a phone, so it isn't offered there
+        pages && !phone ? h('div', { class: 'mg-opts' }, opt(T('On wide screens'), store.get(SPREAD_KEY) !== 'off', () => setPref(SPREAD_KEY, 'on')), opt(T('Never'), store.get(SPREAD_KEY) === 'off', () => setPref(SPREAD_KEY, 'off'))) : null);
     }
 
     function drawFoot() {
@@ -2983,7 +3013,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       touched();
       if (!pin && ch) queueSave();
     }, { passive: true });
-    body.addEventListener('click', (e) => { if (view?.mode === 'strip' && !e.target.closest('button, a, select')) setBars(!bars); });
+    body.addEventListener('click', (e) => { if (e.target.matches?.('.mg-r-img.broken')) { again(e.target); return; } if (view?.mode === 'strip' && !e.target.closest('button, a, select')) setBars(!bars); });
 
     return {
       go,

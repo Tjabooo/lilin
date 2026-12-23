@@ -41,7 +41,7 @@ export function clampRange(start, end, edge, duration) {
 }
 
 export function createMoments({ h, api, jsonPost, toast, icon, people, me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl,
-  current, describe, subCues, inRoom, closeOthers, openMoment, rerender }) {
+  current, describe, subCues, inRoom, closeOthers, openMoment, rerender, notice = null }) {
   const clipBtn = document.getElementById('clip-btn');
   let clip = null; // { start, end, win, panel, step: 'pick' | 'share', ... } while clipping
   const view = { loaded: false, loading: null, data: { mine: [], shared: [], unseen: 0 }, jump: null };
@@ -253,8 +253,8 @@ export function createMoments({ h, api, jsonPost, toast, icon, people, me, frien
 
   // ---------- You → Moments ----------
   function load() {
-    view.loading ||= api('/api/moments').then((r) => { view.data = r; view.loaded = true; })
-      .catch(() => { view.loaded = true; }).finally(() => { view.loading = null; });
+    view.loading ||= api('/api/moments').then((r) => { view.data = r; view.loaded = true; view.error = null; })
+      .catch((err) => { view.loaded = true; view.error = err.message; }).finally(() => { view.loading = null; });
     return view.loading;
   }
   function invalidate() { view.loaded = false; }
@@ -289,13 +289,14 @@ export function createMoments({ h, api, jsonPost, toast, icon, people, me, frien
     return (view.data.shared || []).filter((m) => !m.seen).slice(0, limit).map(sharedRow);
   }
   const unseenCount = () => (view.data.shared || []).filter((m) => !m.seen).length;
-  const counts = () => ({ mine: (view.data.mine || []).length, shared: (view.data.shared || []).length, unseen: unseenCount(), loaded: view.loaded });
+  const counts = () => ({ mine: (view.data.mine || []).length, shared: (view.data.shared || []).length, unseen: unseenCount(), loaded: view.loaded, failed: Boolean(view.error) });
   // Everyone has the page; restricted people and the shared home account only make moments and copy links.
   function page() {
     if (!me()) return [];
     needed();
     const { mine = [], shared = [] } = view.data;
     if (!mine.length && !shared.length) {
+      if (view.error && notice) return [notice(T('Couldn’t load this'), view.error, () => { view.error = null; view.loaded = false; rerender(); })];
       return [h('p', { class: 'set-hint moment-foot' }, view.loaded ? T('Nothing yet. Clip a moment with the scissors next to the settings cog while a film or episode plays.') : T('Loading…'))];
     }
     const out = [];

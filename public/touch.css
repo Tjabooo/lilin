@@ -34,7 +34,7 @@
   :root .ff-now-who .ff-face { padding: 11px; margin: -11px; }
   :root .is-reply .pf-comment-face { padding: 8px; margin: -8px; }
   :root .faces .face-btn { padding-block: 9px; margin-block: -9px; }
-  :root .pf-comment-del { padding: 8px; margin: -8px; box-sizing: content-box; }
+  :root .pf-comment-del { padding: 8px; margin: -8px -8px -8px auto; box-sizing: content-box; }
   :root .sr-recent-pick { min-height: var(--tap); }
   :root .sr-recent-x { width: var(--tap); height: var(--tap); margin: 0 -8px 0 -6px; }
   :root .pf-run-toggle { min-width: var(--tap); }
@@ -48,7 +48,7 @@
   .bk-r-panel-head .bk-link { min-width: var(--tap); margin-block: 0; }
   :root:not([data-skin="phase"]) .cs-save::after { content: ""; position: absolute; inset: -8px; }
   .player .pc-duration { min-height: var(--tap); min-width: var(--tap); }
-  :root :is(summary.row-title, #privacy-hide-search) { padding-block: 10px; margin-block: -10px; }
+  :root summary.row-title { padding-block: 10px; margin-block: -10px; }
   :root :is(.taste-tune, .friend-link, .friend-open, .md-links a) { min-height: var(--tap); }
 }
 /* Watch together in the player's row: a small pill, a full-size area */
