@@ -149,3 +149,4 @@ body.notes-keyboard main { padding-top: calc(var(--safe-top) + 6px); }
 .note-viewer-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-viewer-bar a { color: var(--bulb-ink); padding: 8px 0; }
 .note-viewer-close { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--curtain); color: var(--paper); font-size: 24px; line-height: 1; }
+@media (pointer: coarse) { .note-menu-panel .note-action, .note-message > .note-actions .note-action, .note-file-link { min-height: 44px; } .note-file-link { display: inline-flex; align-items: center; margin-block: -9px; } }

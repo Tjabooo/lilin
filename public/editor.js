@@ -191,7 +191,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
   }
   function card(p) {
     const r = RATIO[p.aspect] || 16 / 9;
-    const art = h('span', { class: 'ed-proj-art' }, h('span', { class: 'ed-proj-shape', style: `aspect-ratio:${r}` }, p.cover && h('img', { src: `/api/clips/${p.cover}/thumb.jpg`, alt: '', loading: 'lazy' })));
+    const art = h('span', { class: 'ed-proj-art' }, h('span', { class: 'ed-proj-shape', style: `aspect-ratio:${r}` }, p.cover ? h('img', { src: `/api/clips/${p.cover}/thumb.jpg`, alt: '', loading: 'lazy' }) : ico('film')));
     let armed = null;
     const del = h('button', { type: 'button', class: 'ed-proj-del', 'aria-label': T('Delete {0}', p.name), title: T('Delete') }, ico('trash'));
     del.addEventListener('click', async (e) => {
@@ -435,7 +435,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     let stageW = 320, stageH = 180;
     function sizeStage() {
       const r = RATIO[P.aspect] || 16 / 9;
-      const bw = Math.max(80, stageWrap.clientWidth), bh = Math.max(60, stageWrap.clientHeight);
+      const pad = getComputedStyle(stageWrap); // the room inside its padding: with it, the picture ran off a phone's right edge
+      const bw = Math.max(80, stageWrap.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight)), bh = Math.max(60, stageWrap.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom));
       stageW = Math.min(bw, bh * r); stageH = stageW / r;
       Object.assign(stage.style, { width: `${stageW}px`, height: `${stageH}px` });
       const { w, h: hh } = outputSize(P.aspect, P.res);

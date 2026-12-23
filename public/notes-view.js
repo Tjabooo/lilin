@@ -444,10 +444,10 @@ export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQue
   }
   function render() {
     setup(); if (!shell) return;
-    summary.textContent = T('{0} {1}notes{2}', state.total.toLocaleString(locale), query() ? T('matching ') : '', state.due ? T(' · {0} due', state.due) : '');
+    summary.textContent = !state.loaded ? '' : T('{0} {1}notes{2}', state.total.toLocaleString(locale), query() ? T('matching ') : '', state.due ? T(' · {0} due', state.due) : '');
     filterSelect.value = state.filter;
     older.hidden = !state.cursor; latest.hidden = !state.anchor || !!query(); composer.hidden = state.filter === 'trash';
-    if (!state.loaded) { list.replaceChildren(h('p', { class: 'muted' }, T('Loading notes…'))); return; }
+    if (!state.loaded) { list.replaceChildren(error.hidden ? h('p', { class: 'muted' }, T('Loading notes…')) : button(T('Try again'), () => { showError(''); render(); load(); })); return; }
     if (!state.items.length) { list.replaceChildren(h('p', { class: 'notes-empty' }, query() ? T('No notes match those keywords.') : state.filter === 'trash' ? T('Trash is empty.') : state.filter === 'due' ? T('No reminders are due.') : state.filter === 'pinned' ? T('No pinned notes yet.') : T('Send yourself the first note below.'))); return; }
     const out = []; let day = ''; const ids = new Set();
     for (const note of state.items) {
