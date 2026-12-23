@@ -76,21 +76,29 @@ export function view(user) {
   return out;
 }
 
-// People to add, by name: never restricted people, the Home network account or yourself.
+// @usernames by user id (profiles.js keeps them; a server without profiles has none yet).
+function handles() {
+  if (!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'profiles'").get()) return new Map();
+  return new Map(db().prepare('SELECT user_id, handle FROM profiles WHERE handle IS NOT NULL').all().map((r) => [r.user_id, r.handle]));
+}
+
+// People to add, by name or @username: never restricted people, the Home network account or yourself.
 export function search(user, query) {
   if (!social(user)) return [];
-  const q = String(query ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const q = String(query ?? '').replace(/\s+/g, ' ').trim().replace(/^@+/, '').toLowerCase();
   if (q.length < 2) return [];
   const hidden = restrictedIds();
   const rows = db().prepare("SELECT id, email, name FROM users WHERE id != ? AND email != ?").all(user.id, HOME);
   const name = (r) => (r.name || (isAccountId(r.email) ? '' : String(r.email).split('@')[0])).toLowerCase();
-  const hits = rows.filter((r) => !hidden.has(r.id) && name(r).includes(q))
-    .sort((a, b) => Number(!name(a).startsWith(q)) - Number(!name(b).startsWith(q)) || name(a).localeCompare(name(b)))
+  const known = handles(), handle = (r) => String(known.get(r.id) || '').toLowerCase();
+  const starts = (r) => name(r).startsWith(q) || handle(r).startsWith(q);
+  const hits = rows.filter((r) => !hidden.has(r.id) && (name(r).includes(q) || handle(r).includes(q)))
+    .sort((a, b) => Number(!starts(a)) - Number(!starts(b)) || name(a).localeCompare(name(b)))
     .slice(0, 12);
   return hits.map((r) => {
     const l = link(user.id, r.id);
     const state = !l ? null : l.status === 'accepted' ? 'friend' : l.from_id === user.id ? 'sent' : 'received';
-    return person(r.id, { state });
+    return person(r.id, { state, handle: known.get(r.id) || null });
   }).filter(Boolean);
 }
 

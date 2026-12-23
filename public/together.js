@@ -287,7 +287,7 @@ export function createTogether(ui) {
         resolve(choice === 'room' ? { room: waiting.map((p) => p.partner.id), key } : false);
       };
       const gone = () => finish(null);
-      const together = room && h('button', { type: 'button', class: 'play-btn tg-gate-room', onclick: () => finish('room') }, icon('party'), h('span', {}, T('Watch together now')));
+      const together = room && h('button', { type: 'button', class: 'play-btn stroke-icon tg-gate-room', onclick: () => finish('room') }, icon('party'), h('span', {}, T('Watch together now')));
       const anyway = h('button', { type: 'button', class: 'chip', onclick: () => finish('anyway') }, T('Watch anyway'));
       const notNow = h('button', { type: 'button', class: 'chip', onclick: () => finish(null) }, T('Not now'));
       const box = h('div', { class: 'tg-gate', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'tg-gate-title', 'aria-describedby': 'tg-gate-sub' },

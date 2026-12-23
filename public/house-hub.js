@@ -175,7 +175,7 @@ export function createHouseHub({ h, api, toast, people, icon, me, saveMe, rerend
         'aria-label': kind === 'watch' ? T('{0} is watching {1}', p.name, n.title) : T('{0} is reading {1}', p.name, n.title) },
         people.face(p, { size: 32 }),
         h('span', { class: 'hub-row-text' },
-          h('span', { class: 'hub-row-name' }, h('i', { class: 'hub-live', 'aria-hidden': 'true' }), p.name, h('span', { class: 'hub-now-title' }, n.title)),
+          h('span', { class: 'hub-row-name' }, h('i', { class: 'hub-live', 'aria-hidden': 'true' }), h('span', { class: 'hub-now-who' }, p.name), h('span', { class: 'hub-now-title' }, n.title)),
           h('span', { class: 'hub-row-what' }, meta.filter(Boolean).join(' · ')),
           pct != null && h('span', { class: 'hub-now-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${pct}%` }))),
         chev());

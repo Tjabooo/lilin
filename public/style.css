@@ -120,7 +120,7 @@
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--velvet); scroll-padding-top: calc(var(--safe-top) + var(--head-h) + 8px); overflow-x: clip; } /* never pan sideways on phones, even if something pokes out */
+html { background: var(--velvet); scroll-padding-top: calc(var(--safe-top) + var(--head-h) + var(--tip-h, 0px) + 8px); overflow-x: clip; } /* never pan sideways on phones, even if something pokes out */
 /* no page scrollbar in the browser, phone or desktop: it still scrolls, it just doesn't draw a bar (Oliver) */
 html, .search-layer { scrollbar-width: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar, .search-layer::-webkit-scrollbar { display: none; }
@@ -414,6 +414,9 @@ body:not(.searching) .search-cancel { display: none; }
 .sr-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); max-width: var(--page-max); margin: 0 auto; }
 .sr-head { margin: 0 0 var(--s3); font: 700 var(--t-h3)/1.3 var(--display); }
 .sr-chips, .sr-more { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.sr-hint { margin: 0; }
+.sr-also { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.sr-also-label { margin-right: var(--s1); }
 .sr-recent { padding: 0; gap: 0; max-width: 100%; }
 .sr-recent:active:not(:disabled) { transform: none; }
 .sr-recent-pick { align-self: stretch; min-width: 0; padding: 0 4px 0 15px; border: 0; background: none; font-weight: inherit;
@@ -535,7 +538,7 @@ body:not(.searching) .search-cancel { display: none; }
 
 /* ---------- views ---------- */
 main {
-  padding: calc(var(--safe-top) + var(--head-h) + var(--s2)) var(--gutter) calc(var(--tabs-h) + var(--safe-bottom) + var(--s6));
+  padding: calc(var(--safe-top) + var(--head-h) + var(--tip-h, 0px) + var(--s2)) var(--gutter) calc(var(--tabs-h) + var(--safe-bottom) + var(--s6));
   padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
   padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
   min-height: 100dvh;
@@ -763,7 +766,7 @@ main {
 /* Edge to edge, under the header. Phones: a tall 4:5 picture you swipe through. Wide screens: up to 82 % of the window. */
 .billboard {
   position: relative;
-  margin: calc(-1 * (var(--safe-top) + var(--head-h) + var(--s2))) calc(-1 * var(--gutter)) var(--s5);
+  margin: calc(-1 * (var(--safe-top) + var(--head-h) + var(--tip-h, 0px) + var(--s2))) calc(-1 * var(--gutter)) var(--s5);
   isolation: isolate;
 }
 .bb-track {
@@ -4226,6 +4229,7 @@ html.wrapped-on { overflow: hidden; }
 .invite { display: grid; gap: 12px; }
 .invite-title { margin: 0; }
 .invite-link, .invite-make { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.invite-link > .invite-hint { flex: 1 1 100%; }
 .invite-make .invite-note { flex: 1 1 12rem; min-height: 44px; }
 .invite-hint { margin: 0; font-size: 13px; color: var(--text-2); }
 .invite-hint:empty { display: none; }
@@ -4626,6 +4630,7 @@ html.wrapped-on { overflow: hidden; }
 .together .live-sub { margin-top: 0; }
 #you-page .together .live-sub { display: none; } /* the page's own title says it (Live parked) */
 .together .party-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.together-how { margin: 0; padding: 14px 16px; }
 .together-pick { width: 100%; height: 100%; flex-wrap: nowrap; justify-content: flex-start; color: var(--text); text-align: left; }
 .together-pick:hover { border-color: var(--glow-color); }
 .together-pick:focus-visible { outline: none; box-shadow: var(--ring); }
@@ -5015,6 +5020,7 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
 .instant-toggle { min-height: 40px; }
 .instant-toggle svg, .instant-title svg { width: 14px; height: 14px; fill: var(--bulb); stroke: none; }
 .instant-toggle[aria-pressed="true"] svg { fill: currentColor; }
+.instant-toggle svg + span + svg { fill: none; stroke: currentColor; }
 .instant-title { display: flex; align-items: center; gap: 10px; margin: var(--s3) 0 var(--s4); font: 800 var(--t-h1)/1.1 var(--display); letter-spacing: -.02em; }
 .instant-title svg { width: .72em; height: .72em; }
 .instant-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); margin: -8px 0 var(--s4); font-size: var(--t-small); }
@@ -5370,6 +5376,9 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   margin: 6px auto 8px; width: min(100% - 24px, 880px); padding: 8px 8px 8px 16px; border-radius: var(--r-md, 14px);
   background: var(--curtain); color: var(--paper); border: 1px solid color-mix(in srgb, var(--bulb) 45%, transparent);
   box-shadow: 0 8px 24px rgb(0 0 0 / .28); pointer-events: auto; font-size: .92rem; line-height: 1.35; }
+/* Not while searching (it covered the first results), nor beside the designs themselves. */
+body:is(.searching, :has(#view-you:not([hidden]) .skin-picks)) { --tip-h: 0px; }
+body:is(.searching, :has(#view-you:not([hidden]) .skin-picks)) .skin-tip { display: none; }
 .skin-tip-text { flex: 1 1 240px; margin: 0; }
 .skin-tip-text strong { color: var(--bulb-ink); }
 .skin-tip-go { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer;

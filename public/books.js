@@ -107,6 +107,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   const CONT_MAX = 6;         // Continue reading shows this many until Show all
   let contAll = false;
   const uploads = [];        // { name, pct, error } (files dropped on the tab)
+  const getting = new Map(); // books on their way in from Discover: catalogue id → { title, since, read }
   // Discover: Open Library's catalogue (src/book-catalogue.js). Nothing is searched until someone types.
   const cat = { home: null, err: null, busy: false, at: 0, since: 0 };
   let query = '', results = null, searching = false, searchErr = null, searchTimer = null, searchSince = 0;
@@ -305,9 +306,12 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
       await load(true);
     }
   }
-  root.addEventListener('dragover', (e) => { if (active && lib?.canUpload && [...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('bk-drop'); } });
-  root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) root.classList.remove('bk-drop'); });
-  root.addEventListener('drop', (e) => { root.classList.remove('bk-drop'); if (!active || !lib?.canUpload || !e.dataTransfer?.files?.length) return; e.preventDefault(); upload([...e.dataTransfer.files]); });
+  // Anywhere on the page, not just over the books: a file let go below a short library opened in the browser instead,
+  // and Lilin was gone.
+  const takes = (e) => active && !reader && !sheet && lib?.canUpload && !readOnly() && [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragover', (e) => { if (takes(e)) { e.preventDefault(); root.classList.add('bk-drop'); } });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) root.classList.remove('bk-drop'); });
+  document.addEventListener('drop', (e) => { root.classList.remove('bk-drop'); if (!takes(e) || !e.dataTransfer.files?.length) return; e.preventDefault(); upload([...e.dataTransfer.files]); });
 
   // ---------- the tab ----------
 
@@ -456,6 +460,8 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   function libraryView() {
     const kids = [];
     if (uploads.length) kids.push(h('ul', { class: 'bk-uploads' }, uploads.map((u, i) => h('li', { 'data-up': String(i) }, h('span', {}, T('Uploading {0}', u.name)), h('span', { class: 'bk-bar' }, h('i', { style: `width:${u.pct}%` }))))));
+    if (getting.size) kids.push(h('ul', { class: 'bk-uploads bk-getting' }, [...getting.values()].map((g) => h('li', {}, h('span', {}, g.title),
+      h('span', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), g.since))))));
     if (!lib) {
       kids.push(libErr ? h('div', { class: 'bk-empty' }, h('h3', {}, T('Couldn’t load your books')), h('p', {}, libErr), h('button', { type: 'button', class: 'chip', onclick: () => { libErr = null; render(); load(true); } }, T('Try again')))
         : h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Opening your library…')));
@@ -463,12 +469,12 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
     }
     if (openSeriesKey) return [...kids, ...seriesView(openSeriesKey)];
     if (!lib.books.length) {
-      kids.push(h('div', { class: 'bk-empty' },
-        svg('list', 'bk-empty-ico'),
-        h('h3', {}, T('No books yet')),
-        // Only people who may add files hear about the server's folder; everyone else starts in Discover.
-        h('p', {}, lib.canUpload ? T('Find something in Discover, or drop EPUB, PDF or TXT files in the server’s Books folder.') : T('Find something to read in Discover.')),
-        h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => setTab('discover') }, T('Discover')))));
+      if (getting.size) return kids; // the first one is on its way: its row says so
+      // Dropping a file on the page needs a computer; the server's folder is the owner's business (docs/books.md).
+      const drop = lib.canUpload && matchMedia('(hover: hover) and (pointer: fine)').matches;
+      kids.push(emptyPage({ icon: 'book', title: T('No books yet'),
+        text: [T('The books you add live here, and each one opens where you stopped reading.'), drop ? T('You can also drop an EPUB, PDF or TXT file on this page.') : ''].filter(Boolean).join(' '),
+        label: T('Find a book'), run: () => setTab('discover') }));
       return kids;
     }
     if (lib.saved) kids.push(h('p', { class: 'bk-note bk-away', role: 'status' }, svg('device'), T('No connection. These books are saved on this device and open as usual.')));
@@ -914,7 +920,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   function searchBody() {
     if (searchErr) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Search didn’t work')), h('p', {}, searchErr), h('button', { type: 'button', class: 'chip', onclick: () => { const q = query; query = ''; runSearch(q); } }, T('Try again')))];
     if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.search(), searchSince || Date.now()))];
-    if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query)),
+    if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query), ' ', T('Check the spelling, or try the author’s name.')),
       // "Brott och straff" while reading in English: it's there, in the other languages.
       readLang === 'any' ? null : h('button', { type: 'button', class: 'chip', onclick: () => setReadLang('any') }, T('Search in all languages')))];
     return [h('section', { class: 'bk-section' },
@@ -1388,39 +1394,46 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
 
   // A Discover book: blurb, rating, its series, and Read now / Add to library once the book source has a copy.
   function openWork(c) {
-    let d = null, err = null, busy = false;
+    let d = null, err = null;
     let copy, copyErr = null, source = null; // copy: undefined while looking, null when there's none
     let lookSince = Date.now();
-    let busySince = 0;
     // Long waits are asked in rounds (a big book from a slow mirror takes minutes; behind Cloudflare one request may
     // not last 100 s): the server answers {pending} after `wait` seconds and the next ask joins the same job. Closing
-    // the sheet stops asking; a book that still arrives turns up in the library on its own.
+    // the sheet stops the look for a copy, but a book being fetched carries on: the library shows it on its way, and
+    // a toast says when it's in (or why not).
     const alive = () => sheet === s;
-    const add = async (thenRead) => {
-      busy = true; busySince = Date.now(); s.render();
+    const add = async (read) => {
+      if (getting.has(c.id)) return;
+      getting.set(c.id, { title: c.title, since: Date.now(), read });
+      s.render();
+      const open = () => (sheet?.workId === c.id ? sheet : null); // this book's page, this one or opened again since
       try {
-        let r;
-        r = await askOn(() => api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang, wait: 60 })), alive);
-        if (r?.pending) return; // closed while it was still coming
-        c.inLibrary = r.book.id; if (d) d.inLibrary = r.book.id;
+        const r = await askOn(() => api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang, wait: 60 })), () => true);
+        getting.delete(c.id);
+        c.inLibrary = r.book.id;
         markHave(c.id, r.book.id);
         load(true);
-        if (!alive()) return;
         toast(T('Added {0} to the library', r.book.title));
-        if (thenRead) { closeThen(() => openReader(r.book)); return; }
-      } catch (e) { if (alive()) toast(e.message); }
-      busy = false; s.render();
+        open()?.arrived(r.book.id);
+        if (read && open()) closeThen(() => openReader(r.book));
+      } catch (e) {
+        getting.delete(c.id);
+        toast(open() ? e.message : T('{0} didn’t arrive: {1}', c.title, e.message));
+        open()?.render();
+        if (active && tab === 'library') render();
+      }
     };
     const s = openSheet(() => {
       const book = d ? { ...c, ...d, cover: c.cover || d.cover } : c;
       const kicker = seriesKicker(book);
+      const coming = getting.get(c.id);
       let actions;
       if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => closeThen(() => openReader(lib?.books.find((b) => b.id === book.inLibrary) || { id: book.inLibrary, title: book.title, authors: book.authors })) }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
       else if (copy === undefined) actions = h('p', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.copy(sourceLabel(source)), lookSince));
       else if (copy && lib?.canUpload !== false) actions = h('div', {},
         h('div', { class: 'bk-row' },
-          h('button', { type: 'button', class: 'chip primary', disabled: busy, onclick: () => add(true) }, busy ? T('Getting the book…') : T('Read now')),
-          h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => add(false) }, svg('plus'), T('Add to library'))),
+          h('button', { type: 'button', class: 'chip primary', disabled: Boolean(coming), onclick: () => add(true) }, coming?.read ? T('Getting the book…') : T('Read now')),
+          h('button', { type: 'button', class: 'chip', disabled: Boolean(coming), onclick: () => add(false) }, coming && !coming.read ? null : svg('plus'), coming && !coming.read ? T('Getting the book…') : T('Add to library'))),
         formatLine(copy.format));
       else if (copy) actions = h('div', {}, h('p', { class: 'bk-note' }, T('Ask an owner to add it to the library.')), formatLine(copy.format));
       // a failed lookup (the source or the connection) can be asked again; "no copy" is an answer
@@ -1428,7 +1441,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
         copyErr ? h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip', onclick: () => { copy = undefined; copyErr = null; lookSince = Date.now(); s.render(); lookCopy(); } }, T('Try again'))) : null);
       const kids = [sheetTop(book, kicker, actions)];
       let aside = null;
-      if (busy) kids.push(h('p', { class: 'bk-note bk-pad bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), busySince)));
+      if (coming) kids.push(h('p', { class: 'bk-note bk-pad bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), coming.since)));
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
@@ -1447,6 +1460,8 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
       }
       return panes(kids, aside);
     });
+    s.workId = c.id;
+    s.arrived = (id) => { c.inLibrary = id; if (d) d.inLibrary = id; s.render(); };
     const lookCopy = async () => {
       try {
         let x;
@@ -1477,6 +1492,8 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   // ---------- the reader ----------
 
   // The server lost the file and there's no copy saved on this device: nothing to open.
+  // Nobody who has read a bit of any book here needs telling how pages turn.
+  const newReader = () => Boolean(lib && !lib.saved) && !lib.books.some((b) => b.progress?.done || b.progress?.percent >= 5);
   const gone = (b) => Boolean(b?.missing) && !shelf.isSaved(b.id);
   function openReader(book, at = null) {
     if (gone(book)) { openBook(book); return; }
@@ -1490,7 +1507,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
     // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
     let inner = null;
     const r = { bookId: book.id, close: () => inner.close() };
-    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
+    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { newcomer: newReader(), h, api, jsonPost, toast, closeTopOverlay, pushOverlay, onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }
@@ -1546,6 +1563,12 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
     savedList, savedCount, onSaved: (fn) => shelf.onChange(fn),
     // Activity's book links: the book sheet for a library id (anyone's copy), over whatever page is showing.
     async openBookById(id) { openBook(await api(`/api/books/${Number(id)}`)); },
+    // Lilin's search box ("Look for it in Books"): the catalogue, searched for what was typed there.
+    search(q) {
+      typed = q;
+      setTab('discover');
+      runSearch(q);
+    },
     setActive(on) {
       active = on;
       if (!on) return;

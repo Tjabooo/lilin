@@ -147,7 +147,12 @@
 .pf-hidden-note { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .pf-hidden-note svg { flex: none; margin-top: 2px; }
 .pf-empty { margin: 0; color: var(--text-2); font-size: 15px; }
-.pf-quiet { max-width: var(--pf-w); margin: var(--s6) auto 0; padding: 0 var(--gutter); text-align: center; }
+.pf-favs-hint { margin-top: 12px; }
+/* a new profile, your own view: the sections that fill in by themselves as one list */
+.pf-later { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.pf-later li { display: grid; gap: 2px; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.pf-later strong { color: var(--text); font-weight: 650; }
+.pf-quiet { max-width: var(--pf-w); margin: var(--s6) auto; padding: 0 var(--gutter); text-align: center; }
 
 /* posters and their shapes */
 .pf-posters-soft { --pf-r: 8px; }

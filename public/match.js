@@ -144,7 +144,7 @@ export function createMatch({ h, api, jsonPost, toast, icon, people, me, copyWit
       setup.type === 'movie' && section(T('Length'), chips(LENGTHS.map(([m, label]) => [m, label()]), setup.maxMinutes, (m) => { setup.maxMinutes = m; redraw(); }, T('Length'))),
       h('div', { class: 'pick-switches' },
         switchRow(T('Skip what anyone here has seen'), setup.unseen, (v) => { setup.unseen = v; }),
-        switchRow(T('Only what’s on the server'), setup.serverOnly, (v) => { setup.serverOnly = v; })),
+        switchRow(T('Only what plays instantly'), setup.serverOnly, (v) => { setup.serverOnly = v; })),
       data.canInvite && data.people?.length ? section(T('Ask people to pick'), ask) : ask,
       h('div', { class: 'pick-start-row' }, start), status));
   }
@@ -201,7 +201,7 @@ export function createMatch({ h, api, jsonPost, toast, icon, people, me, copyWit
   function filterLine(state) {
     const f = state.filters || {};
     return [state.type === 'tv' ? T('Shows') : T('Films'), f.genre && genreName(f.genre), f.maxMinutes && LENGTHS.find(([m]) => m === f.maxMinutes)?.[1](),
-      f.unseen && T('nothing anyone has seen'), f.serverOnly && T('on the server')].filter(Boolean).join(' · ');
+      f.unseen && T('nothing anyone has seen'), f.serverOnly && T('plays instantly')].filter(Boolean).join(' · ');
   }
 
   function enter(state) {
@@ -352,7 +352,7 @@ export function createMatch({ h, api, jsonPost, toast, icon, people, me, copyWit
     const why = c.why ? (c.why.liked ? T('Because you liked {0}', c.why.title) : T('Because you watched {0}', c.why.title)) : null;
     return h('article', { class: 'pick-card', 'data-key': c.key, 'aria-label': `${c.title}${c.year ? ` (${c.year})` : ''}` },
       h('div', { class: 'pick-card-art' }, img, h('span', { class: 'pick-card-fallback', 'aria-hidden': 'true' }, c.title)),
-      c.onServer ? h('span', { class: 'pick-badge' }, T('On server')) : null,
+      c.onServer ? h('span', { class: 'pick-badge' }, T('Plays instantly')) : null,
       h('span', { class: 'pick-stamp is-yes', 'aria-hidden': 'true' }, T('Yes')),
       h('span', { class: 'pick-stamp is-no', 'aria-hidden': 'true' }, T('Nope')),
       h('div', { class: 'pick-card-text' },
@@ -481,7 +481,7 @@ export function createMatch({ h, api, jsonPost, toast, icon, people, me, copyWit
     if (room) {
       actions.append(
         h('p', { class: 'pick-pop-room' }, room.startsAt ? T('{0} planned it for {1}', room.by, new Date(room.startsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })) : T('{0} started the room', room.by)),
-        h('button', { type: 'button', class: 'play-btn', onclick: () => offerRoom(room.token) }, icon('party'), room.startsAt ? T('Open the party') : T('Join the room')));
+        h('button', { type: 'button', class: 'play-btn stroke-icon', onclick: () => offerRoom(room.token) }, icon('party'), room.startsAt ? T('Open the party') : T('Join the room')));
     } else if (film && onServer) {
       const now = h('button', { type: 'button', class: 'play-btn', onclick: async () => {
         now.disabled = true; status.textContent = '';
@@ -494,7 +494,7 @@ export function createMatch({ h, api, jsonPost, toast, icon, people, me, copyWit
       actions.append(now, h('button', { type: 'button', class: 'chip', onclick: () => { plan.hidden = !plan.hidden; if (!plan.hidden) plan.querySelector('input')?.focus(); } }, icon('clock'), T('Plan for later')));
       plan.append(...planForm(key, status));
     } else {
-      actions.append(h('p', { class: 'muted pick-pop-note' }, film ? (canDownload() ? T('Not on the server yet. Open it to download it, then watch it together.') : T('Not on the server yet. Open it to see your options.'))
+      actions.append(h('p', { class: 'muted pick-pop-note' }, film ? (canDownload() ? T('Not on Lilin yet. Open it and press Play, then watch it together.') : T('Not on Lilin yet. Open it to see your options.'))
         : T('Open the show, start an episode and press Watch together.')),
       h('button', { type: 'button', class: 'play-btn', onclick: () => openTitle(c) }, T('Open')));
     }
@@ -542,7 +542,7 @@ export function createMatch({ h, api, jsonPost, toast, icon, people, me, copyWit
         h('ul', { class: 'pick-match-list' }, list.map((c) => h('li', {},
           h('button', { type: 'button', class: 'pick-match-row', onclick: () => showMatch(c.key) },
             h('img', { src: c.poster, alt: '', loading: 'lazy' }),
-            h('span', {}, h('strong', {}, c.title), h('span', { class: 'muted' }, [c.year, c.onServer && T('On server')].filter(Boolean).join(' · '))),
+            h('span', {}, h('strong', {}, c.title), h('span', { class: 'muted' }, [c.year, c.onServer && T('Plays instantly')].filter(Boolean).join(' · '))),
             h('span', { class: 'pick-going-go', 'aria-hidden': 'true' }, '›'))))),
         h('button', { type: 'button', class: 'pick-keep', onclick: closePop }, T('Keep swiping'))));
     matchOpen = null;

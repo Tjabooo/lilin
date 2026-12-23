@@ -133,6 +133,17 @@ test('areFriends and friendIds', async () => {
   friends.initFriends();
   const user = (email, name) => { const req = { headers: { 'cf-access-authenticated-user-email': email }, auth: { via: 'proxy', email } }; return accounts.updateMe(accounts.userFor(req), { name }); };
   const a = user('a@u.test', 'A'), b = user('b@u.test', 'B'), c = user('c@u.test', 'C');
+  // Search works without profiles too, and finds people by @username once they have one.
+  const found = (q) => friends.search(a, q).map((p) => [p.name, p.handle]);
+  assert.deepEqual(found('bo_b'), []);
+  const profiles = await import('../src/profiles.js');
+  profiles.initProfiles();
+  accounts.updateMe(b, { name: 'Robert' });
+  await profiles.save(b, { handle: 'bo_b' });
+  assert.deepEqual(found('@bo_b'), [['Robert', 'bo_b']]);
+  assert.deepEqual(found('bo_'), [['Robert', 'bo_b']]);
+  assert.deepEqual(found('rob'), [['Robert', 'bo_b']]);
+  assert.deepEqual(found('@b'), [], 'one letter is too short, @ or not');
   friends.request(a, b.id);
   assert.equal(friends.areFriends(a.id, b.id), false);
   friends.accept(b, a.id);

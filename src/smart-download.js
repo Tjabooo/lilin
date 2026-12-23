@@ -78,7 +78,7 @@ export function startSmartJob(spec, deps) {
   if (spec.dub) deps = dubbedOnly(deps);
   (spec.type === 'tv' ? (spec.upgrade ? runUpgrade : runSeason)(job, { ...spec, only }, deps) : runFilm(job, spec, deps)).catch((e) => {
     job.state = 'failed';
-    job.error = e.status === 503 ? 'The download service is unavailable. Try again shortly.' : e.message || String(e);
+    job.error = e.status === 503 ? 'Lilin can’t get new titles right now.' : e.message || String(e);
     job.message = job.error;
     job.step = null;
     deps.log?.(`[smart] ${spec.title}${spec.season != null ? ` S${pad(spec.season)}` : ''}: ${e.message || e}`);

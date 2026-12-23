@@ -89,7 +89,7 @@ test('season averages, cell labels and which shows get the fold', () => {
   assert.equal(seasonAverage([{ rating: null }]), null);
   assert.equal(seasonAverage(undefined), null);
   assert.equal(cellLabel(5, { n: 14, name: 'Ozymandias', rating: 9.4, votes: 312 }, { seen: true, here: true }),
-    'Season 5, episode 14: Ozymandias · 9.4 on TMDB, 312 votes · Watched · On the server');
+    'Season 5, episode 14: Ozymandias · 9.4 on TMDB, 312 votes · Watched · Plays instantly');
   assert.equal(cellLabel(1, { n: 2, rating: null, votes: 1 }), 'Season 1, episode 2 · Too few votes yet');
   assert.equal(cellLabel(3, { n: 1, name: 'Soon', rating: null, votes: 0, upcoming: true }), 'Season 3, episode 1: Soon · Not out yet');
   assert.equal(worthAGrid([{ number: 1, episodes: 6 }]), true);

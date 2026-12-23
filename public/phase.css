@@ -2084,6 +2084,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 :is(.mg-grid, .mg-rail:not(.mg-top)) > * .mg-cover > .mg-cover-empty { bottom: 30px; }
 /* Popular on Lilin cards stay plain, like the films and shows shelf (ebi 12-14) */
 .os-rail.os-pop > li :is(.bk-cover, .mg-cover, .os-cover)::before { content: none; }
+/* a cover that carries its type (Manga, Manhwa…) in that corner: no number on top of the word */
+.mg-grid > * .mg-cover:has(> .mg-kind)::before { content: none; }
 
 /* heroes: cut frame, a hairline inside, corner ticks */
 :is(.bk-hero, .os-hero, .mg-hero) { --ph-k: 22px; border-radius: 0; clip-path: var(--ph-cut); }
