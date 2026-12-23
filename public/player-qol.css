@@ -78,3 +78,11 @@
   .player .reaction-btn { max-width: 44px; min-height: var(--tap, 44px); aspect-ratio: auto; }
   .player .player-bar > .icon-btn { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }
 }
+/* Settings: a long name wraps instead of pushing its switch out of the menu */
+.settings-label { flex: 0 1 auto; min-width: 0; text-align: left; } .settings-value { min-width: 5.5ch; }
+/* Skip intro waits while a menu or the reactions are open: it used to lie on top of them */
+.player:has(.cc-menu:not([hidden]), .ghost-tray:not([hidden])) .skip-intro { visibility: hidden; }
+/* The square designs get square choices here too, and one focus ring per row instead of two */
+.cc-choices button, .cc-nudge-buttons button { border-radius: var(--r-pill, 999px); }
+:root[data-skin] #player :is(.cc-item, .eps-main):focus-visible { outline: none; }
+:root[data-skin] .player .eps-row:has(.eps-main:focus-visible) { box-shadow: inset 0 0 0 2px var(--eps-accent); }
