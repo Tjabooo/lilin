@@ -1,4 +1,5 @@
 import { guarded, failureLog } from './provider-health.js';
+import { PICTURE_HEADERS, pipeFile } from './send-file.js';
 // Read: manga, manhwa and manhua (the Read tab, public/manga.js). Lilin draws everything and keeps who read what;
 // Suwayomi-Server (https://github.com/Suwayomi/Suwayomi-Server, the Mihon/Tachiyomi extensions as a server) does
 // the fetching: sources, series, chapters, page images and downloads. MANGA_URL points at it (docs/manga.md).
@@ -1175,7 +1176,7 @@ const IMAGE_ONLY = "default-src 'none'; style-src 'unsafe-inline'; frame-ancesto
 export const imageGuard = (type) => (/^image\/(?:jpeg|png|webp|gif|avif)\b/i.test(type || '') ? {} : { 'Content-Security-Policy': IMAGE_ONLY });
 function pipeImage(res, r, cache) {
   if (res.destroyed) return r.body.cancel().catch(() => {});
-  const h = { 'Content-Type': r.headers.get('content-type') || 'image/jpeg', 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' };
+  const h = { 'Content-Type': r.headers.get('content-type') || 'image/jpeg', 'Cache-Control': cache, ...PICTURE_HEADERS };
   const len = r.headers.get('content-length');
   if (len) h['Content-Length'] = len;
   res.writeHead(200, { ...h, ...imageGuard(h['Content-Type']) });
@@ -1266,11 +1267,11 @@ export async function cover(res, mangaId) {
   let job = coverJobs.get(mangaId);
   if (!job) { job = coverFile(mangaId).finally(() => coverJobs.delete(mangaId)); coverJobs.set(mangaId, job); }
   const got = await job;
-  const h = { 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
+  const h = { 'Cache-Control': 'private, max-age=86400', ...PICTURE_HEADERS };
   if (got.file) {
     const size = fs.statSync(got.file).size;
     res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': size });
-    return fs.createReadStream(got.file).pipe(res);
+    return pipeFile(res, got.file);
   }
   res.writeHead(200, { ...h, ...imageGuard(got.type), 'Content-Type': got.type, 'Content-Length': got.buf.length });
   res.end(got.buf);

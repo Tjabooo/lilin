@@ -31,6 +31,14 @@ export function sendFileBody(res, file, { start, end, highWaterMark, track, patc
   return true;
 }
 
+// A picture from somewhere else (a comic source, a cover host), sent as it came: opened on its own, an SVG would
+// run as a page of this site, so never with scripts. In a page's <img> nothing changes.
+export const PICTURE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" };
+
+// A small file from the cache as the response body. The file can go in between (the cache is cleaned): that ends
+// this one response, where an error nobody listens for would end the server.
+export const pipeFile = (res, file) => { fs.createReadStream(file).on('error', () => res.destroy()).pipe(res); };
+
 // Aborts once the player has dropped this request, also when it already had by the time this is asked: the
 // lines before it wait (probing, qBittorrent), and 'close' is not sent a second time. A Play now piece waits
 // for the download for as long as the player asks, so a request dropped in that window waited for ever on a

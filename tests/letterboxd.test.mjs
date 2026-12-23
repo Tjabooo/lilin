@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { makeZip as bookZip } from './book-epub.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -192,4 +193,23 @@ test('letterboxd: a film watched here and logged there is one line, marked as on
     ['movie:3', '2026-11-10', true, false, false],
   ]);
   assert.equal(profiles.diary(anna.id).entries[1].at, at('2026-11-19T21:30:00Z'), 'the real time, not Letterboxd’s noon');
+});
+
+test('an export made to unpack without end, or with absurd rows and columns, is refused or read at once', () => {
+  const at = performance.now();
+  // one small packed file, listed a thousand times over and said to be empty
+  const one = bookZip([['diary.csv', Buffer.alloc(50e6, 97)]]);
+  const cd = one.readUInt32LE(one.length - 6);
+  const entry = Buffer.from(one.subarray(cd, one.length - 22)); entry.writeUInt32LE(0, 24);
+  const end = Buffer.from(one.subarray(one.length - 22)); end.writeUInt16LE(1000, 8); end.writeUInt16LE(1000, 10);
+  assert.equal(lb.unzipCsv(Buffer.concat([one.subarray(0, cd), ...Array(1000).fill(entry), end])).size, 1);
+  // more than the limit in all, whatever the zip says about the sizes
+  const names = ['diary.csv', 'ratings.csv'];
+  const lying = bookZip(names.map((n) => [n, Buffer.alloc(40e6, 97)]));
+  for (let p = lying.readUInt32LE(lying.length - 6); p < lying.length - 22; p += 46 + lying.readUInt16LE(p + 28)) lying.writeUInt32LE(1, p + 24);
+  assert.throws(() => lb.unzipCsv(lying), /too big/);
+  const wide = lb.parseCsv(`${Array.from({ length: 20000 }, (_, i) => `c${i}`).join(',')}\n${'x\n'.repeat(20000)}`);
+  assert.equal(wide.length, 20000);
+  assert.throws(() => lb.parseCsv(`Name\n${'x\n'.repeat(300000)}`), /too big/);
+  assert.ok(performance.now() - at < 5000);
 });

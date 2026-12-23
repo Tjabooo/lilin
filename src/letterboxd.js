@@ -161,6 +161,7 @@ export function unzipCsv(buf) {
   const count = buf.readUInt16LE(end + 10);
   let at = buf.readUInt32LE(end + 16);
   const files = new Map();
+  const tried = new Set();
   let total = 0;
   for (let n = 0; n < count && at + 46 <= buf.length; n++) {
     if (buf.readUInt32LE(at) !== 0x02014b50) break;
@@ -171,38 +172,59 @@ export function unzipCsv(buf) {
     const name = buf.subarray(at + 46, at + 46 + nameLen).toString('utf8').toLowerCase();
     at += 46 + nameLen + extraLen + commentLen;
     // Only the export's own files: deleted/ and orphaned/ hold things the person threw away.
-    if (!/^(diary|ratings|reviews|watched|profile)\.csv$|^likes\/films\.csv$/.test(name)) continue;
+    if (!/^(diary|ratings|reviews|watched|profile)\.csv$|^likes\/films\.csv$/.test(name) || tried.has(name)) continue;
+    tried.add(name); // (each file once, however often the zip lists it)
     if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) continue;
-    total += size;
-    if (total > MAX_UNZIPPED) throw fail(400, 'That export is too big.');
+    if (total + size > MAX_UNZIPPED) throw fail(400, 'That export is too big.');
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const compressed = buf.subarray(start, start + packed);
     let data;
-    try { data = method === 0 ? compressed : method === 8 ? zlib.inflateRawSync(compressed, { maxOutputLength: MAX_UNZIPPED }) : null; } catch { data = null; }
+    try { data = method === 0 ? compressed : method === 8 ? zlib.inflateRawSync(compressed, { maxOutputLength: MAX_UNZIPPED - total || 1 }) : null; }
+    catch (e) { if (e?.code === 'ERR_BUFFER_TOO_LARGE') throw fail(400, 'That export is too big.'); data = null; }
+    total += data?.length || 0; // what came out, not what the zip says
     if (data) files.set(name, data.toString('utf8'));
   }
   return files;
 }
 
-// RFC 4180 CSV → objects keyed by the header row.
+// RFC 4180 CSV → objects keyed by the header row. (Letterboxd's files have about ten columns, and a line per film.)
+const MAX_COLUMNS = 50, MAX_ROWS = 200000;
 export function parseCsv(text) {
   const rows = [];
-  let row = [], field = '', quoted = false;
-  const s = String(text || '').replace(/^﻿/, '');
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quoted) {
-      if (c === '"' && s[i + 1] === '"') { field += '"'; i++; } else if (c === '"') quoted = false; else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ',') { row.push(field); field = ''; } else if (c === '\n' || c === '\r') {
-      if (c === '\r' && s[i + 1] === '\n') i++;
-      row.push(field); field = '';
-      if (row.some((x) => x !== '')) rows.push(row);
-      row = [];
-    } else field += c;
+  let row = [];
+  const s = String(text || '').replace(/^\ufeff/, '');
+  const special = /[",\r\n]/g;
+  const put = (field) => { if (row.length < MAX_COLUMNS) row.push(field); };
+  const line = () => {
+    if (row.some((x) => x !== '')) rows.push(row);
+    if (rows.length > MAX_ROWS) throw fail(400, 'That export is too big.');
+    row = [];
+  };
+  let field = '', at = 0;
+  for (;;) {
+    special.lastIndex = at;
+    const m = special.exec(s);
+    field += s.slice(at, m ? m.index : s.length);
+    if (!m) break;
+    at = m.index + 1;
+    if (m[0] === '"') { // quoted up to the next quote that isn't doubled
+      const parts = [];
+      for (;;) {
+        const end = s.indexOf('"', at);
+        parts.push(s.slice(at, end < 0 ? s.length : end));
+        at = end < 0 ? s.length : end + 1;
+        if (end < 0 || s[at] !== '"') break;
+        parts.push('"'); at++;
+      }
+      field += parts.join('');
+    } else {
+      put(field); field = '';
+      if (m[0] === ',') continue;
+      if (m[0] === '\r' && s[at] === '\n') at++;
+      line();
+    }
   }
-  row.push(field);
-  if (row.some((x) => x !== '')) rows.push(row);
+  put(field); line();
   const [head = [], ...body] = rows;
   return body.map((r) => Object.fromEntries(head.map((k, i) => [k.trim(), (r[i] ?? '').trim()])));
 }

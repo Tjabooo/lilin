@@ -26,6 +26,8 @@ import * as catalogue from './book-catalogue.js';
 import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage, wordCount } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
+import { PICTURE_HEADERS } from './send-file.js';
+import { readsInTime } from './book-preflight.js';
 import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { chapterPositions } from '../public/book-contents.js';
 import { foldText, searchTexts } from '../public/book-text.js';
@@ -257,6 +259,8 @@ export function scan() {
   })().finally(() => { scanning = null; if (rescan) { rescan = false; scanSoon(1000); } });
   return scanning;
 }
+// The first and last 200 KB of a PDF, where its title and page count are.
+const pdfEnds = (buf) => Buffer.concat([buf.subarray(0, 200000), buf.subarray(Math.max(0, buf.length - 200000))]);
 const formatFromExt = (rel) => path.extname(rel).slice(1).toLowerCase();
 
 const fileHash = async (rel) => crypto.createHash('sha1').update(await fsp.readFile(abs(rel))).digest('hex');
@@ -403,6 +407,7 @@ async function convertPdf(row) {
     await fsp.rm(tmp, { force: true });
     throw new Error(result.out.split('\n').pop() || `pdf2epub exited ${result.code}`);
   }
+  if (!(await readsInTime('epub', await fsp.readFile(tmp)))) { await fsp.rm(tmp, { force: true }); throw new Error('the converted book takes too long to read'); }
   // Swap the files and the row in one go, never in the middle of a scan (which would see a new EPUB and a lost PDF).
   while (scanning) await scanning.catch(() => {});
   const cur = db().prepare('SELECT * FROM books WHERE id = ?').get(row.id);
@@ -714,8 +719,7 @@ export async function resource(res, id, p) {
   const buf = book.zip.read(clean);
   if (!buf) throw fail(404, 'Not found.');
   // An SVG opened on its own runs as a page of this site: never with scripts.
-  res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" });
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400', ...PICTURE_HEADERS });
   res.end(buf);
 }
 
@@ -911,6 +915,11 @@ async function freeName(folder, name) {
   throw fail(409, 'There are too many files with that name already.');
 }
 
+// A file that would hold the server up for minutes (book-preflight.js) is refused before it's in the library.
+async function mustReadInTime(format, buf) {
+  if (!(await readsInTime(format, format === 'pdf' ? pdfEnds(buf) : buf))) throw fail(422, format === 'epub' ? 'That file isn’t a readable EPUB.' : 'That file isn’t an EPUB, PDF or text file.');
+}
+
 // An upload from the page: the raw file in the request body, its name in ?name=. Streamed to disk (never all in
 // memory), checked by its first bytes, then moved into BOOKS_DIR/Uploads.
 export async function upload(req, user, name) {
@@ -944,6 +953,7 @@ export async function upload(req, user, name) {
       shelve(user.id, twin.id);
       return card(twin, user);
     }
+    await mustReadInTime(format, await fsp.readFile(tmp));
     const called = safeName(path.basename(String(name)), format);
     const rel = await freeName('Uploads', called);
     await fsp.rename(tmp, abs(rel));
@@ -1035,6 +1045,7 @@ function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), { verify 
         // The same file refused before (another source's id for it, another mirror): the same answer, unweighed.
         const known = rejected(`sha1:${sum}|${scope}`);
         let verdict = known && !known.soft ? { ok: false, why: `${known.why} (the same file as before)` } : null;
+        if (!verdict && !(await readsInTime(got.format, got.format === 'pdf' ? pdfEnds(got.body) : got.body))) verdict = { ok: false, why: 'it takes too long to read' };
         if (!verdict) { const meta = await fileMeta(got.body); verdict = meta ? await verify(meta) : { ok: true }; }
         if (!verdict.ok) {
           for (const k of [`sha1:${sum}|${scope}`, `id:${src.name}|${sid}|${scope}`]) reject(k, verdict);
@@ -1044,6 +1055,7 @@ function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), { verify 
           });
         }
       }
+      else await mustReadInTime(got.format, got.body);
       // Already in the library under another name (the source saved its own copy in the folder): use that one.
       const twin = await sameFile('', got.body.length, got.body);
       if (twin) {
