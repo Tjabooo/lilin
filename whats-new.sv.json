@@ -3,8 +3,8 @@
     "title": "Hitta rätt",
     "items": {
       "Search leads to books and comics too": {
-        "title": "Sök leder till böcker och serier också",
-        "text": "Vilken flik du än söker från tar ett tryck med det du skrev till Böcker eller Serier."
+        "title": "Sök leder till böcker och manga också",
+        "text": "Vilken flik du än söker från tar ett tryck med det du skrev till Böcker eller Manga."
       },
       "Find friends by @username": {
         "title": "Hitta vänner med @användarnamn",
@@ -16,7 +16,7 @@
       },
       "Smaller fixes for getting around": {
         "title": "Mindre rättningar när du hittar runt",
-        "text": "Tillbaka stänger sökningen och går tillbaka från Visa alla, stämningar och genrer i stället för att lämna Lilin. En serie som stängs medan den laddas förblir stängd, bokens ljusstyrka går åt rätt håll, och en bok som hämtas säger till när den är klar."
+        "text": "Tillbaka stänger sökningen och går tillbaka från Visa alla, stämningar och genrer i stället för att lämna Lilin. Ett mangakapitel som stängs medan det laddas förblir stängt, bokens ljusstyrka går åt rätt håll, och en bok som hämtas säger till när den är klar."
       }
     }
   },
