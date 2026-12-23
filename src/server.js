@@ -159,7 +159,7 @@ import { svg as qrSvg } from './qr.js';
 import { waitProgress, waitFetch } from './travel-waits.js';
 import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
-import { createTrust } from './trust.js';
+import { createTrust, unresolved } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER, isRemote } from './auth.js';
 import { osOf, nameIpad, deviceName } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
@@ -1693,12 +1693,20 @@ function librarySource(id) {
   const full = path.resolve(MEDIA_DIR, rel);
   // Reject paths outside MEDIA_DIR, and ids that decode to something no path can hold.
   if (!full.startsWith(MEDIA_DIR + path.sep) || full.includes('\0')) throw new HttpError(400, 'Invalid file.');
+  // The library lists videos only: whatever else lies in the folder (text files, images) has no id.
+  if (!VIDEO_EXT.has(path.extname(full).toLowerCase())) throw new HttpError(400, 'Invalid file.');
   return full;
 }
 const libraryPath = (id) => converter.preferConverted(librarySource(id));
 
 // ---------- qBittorrent ----------
 let qbitCookie = '';
+let qbitWarned = 0; // the pages ask every few seconds: one line in the log every 10 minutes is enough
+function qbitUnreachable() {
+  if (Date.now() - qbitWarned < 10 * 60_000) return;
+  qbitWarned = Date.now();
+  console.warn(`[downloads] qBittorrent isn’t reachable at ${QBIT_URL}`);
+}
 let qbitSigningIn = null;
 
 function qbitLogin() {
@@ -1745,7 +1753,8 @@ async function qbitRequest(endpoint, init = {}, retry = true) {
     if (qbitCookie) headers.cookie = qbitCookie;
     r = await fetch(QBIT_URL + endpoint, { ...init, headers, signal: AbortSignal.timeout(15000) });
   } catch {
-    throw new HttpError(503, `qBittorrent isn’t reachable at ${QBIT_URL}. Is it running with Web UI turned on?`);
+    qbitUnreachable(); // the address goes in the log: everyone who downloads can see the message
+    throw new HttpError(503, 'qBittorrent isn’t reachable. Is it running with Web UI turned on?');
   }
   if ((r.status === 401 || r.status === 403) && retry) {
     await qbitLogin();
@@ -7153,6 +7162,7 @@ async function handleApi(req, res, url) {
     // "Server: FlareSolverr: no answer at …" ends in a service's own detail line.
     const speakIssue = (line) => { const whole = translate(line); return whole !== line ? whole : line.replace(/^(.*: )(.*)$/, (m, head, tail) => head + translate(tail)); };
     if (Array.isArray(report?.issues)) report.issues = report.issues.map(speakIssue);
+    report.machines = report.machines.map((x) => ({ ...x, failed: x.failed.map((line) => translate(line)) })); // "3 one-off jobs failed"
     return sendJson(res, 200, report);
   }
   if (p === '/api/house/screentime') {
@@ -8615,7 +8625,10 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { bitrates: out });
   }
   if (p === '/api/network') {
-    return sendJson(res, 200, { ...(await describeRequest(req)), castAllowed: await castAllowed(req), castWhenAwaySetting: CAST_WHEN_AWAY });
+    const seen = await describeRequest(req);
+    // The home network's own address is the server's: only for the owner, or someone who is on that network.
+    if (seen.atHome !== true && !activity.isAdmin(req)) seen.homeIPv4 = seen.homeIPv6 = null;
+    return sendJson(res, 200, { ...seen, castAllowed: await castAllowed(req), castWhenAwaySetting: CAST_WHEN_AWAY });
   }
   if (p === '/api/cast/devices') {
     if (!(await castAllowed(req))) return sendJson(res, 200, { devices: [], notes: [], away: true });
@@ -8644,6 +8657,10 @@ async function handleApi(req, res, url) {
     console.log(`[cast] ${session.title} on ${session.deviceName}, started by ${clientOf(req).slice(0, 12)}`);
     activity.record(req, 'cast', `${session.title}${session.subtitle ? ` ${session.subtitle}` : ''} → ${session.deviceName}`);
     return sendJson(res, 200, { session: { ...session, mine: true } });
+  }
+  // A TV that's playing: its remote is for people at home (like starting something on it), or whoever started this one.
+  if ((m = p.match(/^\/api\/cast\/([\w-]+)\/(?:status|control|subtitles)$/)) && !isMine(req, m[1]) && !(await castAllowed(req))) {
+    throw new HttpError(403, 'You’re away from home, so the TVs there aren’t available. Play it on this device instead.');
   }
   if ((m = p.match(/^\/api\/cast\/([\w-]+)\/subtitles$/)) && req.method === 'POST') {
     // DLNA can't swap subtitles mid-playback: restart with the new track and seek back.
@@ -9370,6 +9387,7 @@ server.keepAliveTimeout = Math.max(5, Number(process.env.KEEP_ALIVE_SECONDS) || 
 server.headersTimeout = server.keepAliveTimeout + 5000;
 async function handleRequest(req, res) {
   try {
+    const sent = req.url; // the path as the proxy in front saw it
     let url = new URL(req.url, 'http://localhost');
     // TV apps from outside the home network come in under /c/tv (tv-gateway.js): served as the path behind it.
     const tvInner = tvGatewayPath(url.pathname);
@@ -9383,7 +9401,9 @@ async function handleRequest(req, res) {
     nameIpad(req); // an iPad says it's a Mac (device.js)
     // Liveness for Docker, service managers and setup.js doctor. Says nothing about the library.
     if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD') && !ownersOnly.active()) return sendJson(res, 200, { status: 'ok', version: VERSION });
-    await trust.sanitize(req, { open: Boolean(req.tvGateway) }); // through the gateway only the TV's own session says who it is
+    // Through the gateway only the TV's own session says who it is; an address the proxy may have read as another
+    // path (trust.js unresolved) carries no identity of its either.
+    await trust.sanitize(req, { open: Boolean(req.tvGateway) || unresolved(sent) });
     auth.guard(req, res);       // DNS rebinding, cross-site requests, security headers (auth.js)
     auth.identify(req);         // proxy identity, Lilin sign-in, or the shared home account
     { const once = ONCE_PATH.exec(url.pathname); if (once) return handleOnceLink(req, res, once[1]); } // one-time sign-in link

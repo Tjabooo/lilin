@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { createTrust, parseProxies, matches } from '../src/trust.js';
+import { createTrust, unresolved, parseProxies, matches } from '../src/trust.js';
 
 const req = (ip, headers = {}) => ({ socket: { remoteAddress: ip }, headers: { ...headers } });
 const ID = 'cf-access-authenticated-user-email';
@@ -107,4 +107,9 @@ test('on a path the proxy leaves open, an identity header is the visitor’s own
   // The proxy's own headers still say where the visit came from.
   assert.equal(claimed.headers['cf-ray'], 'x');
   assert.equal(claimed.headers['cf-connecting-ip'], '203.0.113.9');
+});
+
+test('an address the proxy may read as another path is recognised as it was sent', () => {
+  for (const p of ['/c/../api/me', '/c/%2e%2E/api/me', '/x/.%2e/api', '/c\\..\\api\\me', '/api/./me', '/a/..']) assert.equal(unresolved(p), true, p);
+  for (const p of ['/', '/api/me', '/c/tv/api/status', '/c?x=1', '/clips', '/api/card/movie/1', '/api/stream/lib/abc/Some.Film..2021.mkv', '/play/lib/a/tv/1/x/...and%20Justice.mp4', '/api/me?next=/c/../x', '/..hidden']) assert.equal(unresolved(p), false, p);
 });
