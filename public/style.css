@@ -1227,7 +1227,9 @@ html.sheet-lock { overflow: hidden; } /* a sheet is open (app.js showSheet): the
 .trailer-btn svg { width: 15px; height: 15px; fill: currentColor; stroke: none; }
 .trailer-btn:hover { background: rgb(var(--picture-dark) / .75); border-color: rgb(255 255 255 / .35); }
 .trailer-btn:active { transform: scale(0.96); }
-.sheet-hero.no-image .trailer-btn { bottom: 12px; }
+.sheet-hero > :is(.trailer-btn, .theme-btn) { transition: opacity .15s; }
+.sheet-hero > .is-under-close:not(:focus-visible) { opacity: 0; pointer-events: none; } /* app.js: scrolled up to the × */
+.sheet-hero.no-image .trailer-btn { bottom: 12px; right: calc(var(--gutter) + 52px); } /* a strip this low: beside the ×, not under it */
 @keyframes trailer-in { from { opacity: 0; transform: translateY(4px); } }
 
 /* The title block sits on the hero's faded lower edge */
