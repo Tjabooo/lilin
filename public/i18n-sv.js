@@ -3882,6 +3882,7 @@ export default {
   "Called {0} on {1}": "Heter {0} på {1}",
   "{0} on {1}, {2} chapters": "{0} på {1}, {2} kapitel",
   "Oldest first": "Äldsta först",
+  "No chapter called “{0}”.": "Inget kapitel som heter ”{0}”.",
   "This source has no chapters for it yet.": "Den här källan har inga kapitel för den än.",
   "Show all {0} chapters": "Visa alla {0} kapitel",
   "page {0} of {1}": "sida {0} av {1}",

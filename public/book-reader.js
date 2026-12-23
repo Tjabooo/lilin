@@ -584,7 +584,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   }
   // Minutes left in the whole book at your pace (null before the chapter's words are counted).
   function bookMinutesLeft() {
-    if (!d || !ch || !words) return null;
+    if (!d || !ch || !words || listOnly) return null; // (a contents page's few words would make a five-hour book last minutes)
     const s = sizes();
     const size = s[n] || 1;
     const after = s.slice(n + 1, lastSection(d) + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
@@ -701,7 +701,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   // A table wider than the column gets smaller type and tighter cells; one that still doesn't fit (a dozen columns of
   // figures) scrolls sideways on its own instead of dragging the page along or running off it.
   function fitTables() {
-    for (const t of page.querySelectorAll('table:not(.bk-script)')) {
+    // (a contents page set as a table is rows by now: a scroll box can't break across pages, so its last chapters were cut off)
+    for (const t of page.querySelectorAll('table:not(.bk-script, [data-toc-box])')) {
       if (t.parentElement.closest('table')) continue;
       t.classList.remove('bk-tight', 'bk-wide');
       const room = () => { const box = t.parentElement, s = getComputedStyle(box); return Math.min(box.clientWidth || Infinity, isPages() && ch ? (frame.clientWidth - (perView - 1) * (parseFloat(page.style.columnGap) || 0)) / perView : page.clientWidth) - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) + 1; };
@@ -907,10 +908,19 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (long || Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
     setTimeout(() => tapAt(e), 0); // after the browser has settled any selection
   });
+  // On a book's own contents page the whole row is a link, but the sides still turn the page: there only its words open it.
+  const sideTap = (e) => {
+    if (!isPages()) return false;
+    const a = e.target.closest?.('a[data-href], a[href]'); // (a phone gives a tap in the margin to the nearest link)
+    if (a && (!a.closest('[data-toc]') || [...a.getClientRects()].some((q) => e.clientX >= q.left && e.clientX <= q.right))) return false;
+    const r = body.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    return x < 1 / 3 || x > 2 / 3;
+  };
+  let tapTurned = 0; // when a tap last turned the page: the click that follows it lands on the new page, and must not open a link there
   function tapAt(e) {
     if (hasSelection()) return;
     const t = e.target;
-    if (t.closest?.('a[data-href], a[href], [data-toc]:not([data-toc="sub"]), .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
+    if (t.closest?.('.bk-hl, .bk-fr, .bk-recap, .bk-done, button') || (t.closest?.('a[data-href], a[href], [data-toc]:not([data-toc="sub"])') && !sideTap(e))) return;
     if (!pop.hidden) { if (!noteUnsaved()) hidePop(); return; } // a note being written closes with Cancel or Save, not a stray tap
     if (panel) { togglePanel(null); return; }
     // Pages: the left third goes back, the right third on, the middle shows or hides the bars. Scroll: every tap
@@ -918,8 +928,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     const r = body.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     if (e.clientX > r.right - 64 && e.clientY < r.top + 64 + (el.classList.contains('bars-hidden') ? 0 : 60)) { toggleBookmark(); return; }
-    if (isPages() && x < 1 / 3) { turn(-1); return; }
-    if (isPages() && x > 2 / 3) { turn(1); return; }
+    if (isPages() && x < 1 / 3) { tapTurned = Date.now(); turn(-1); return; }
+    if (isPages() && x > 2 / 3) { tapTurned = Date.now(); turn(1); return; }
     if (!el.classList.toggle('bars-hidden')) dropTip();
   }
 
@@ -1000,10 +1010,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
 
   // Links in the book: other chapters (and spots in them), footnotes in this one; other sites in a new tab.
   page.addEventListener('click', (e) => {
+    if (e.detail && Date.now() - tapTurned < 400) { e.preventDefault(); return; }
     const hl = e.target.closest('.bk-hl, .bk-fr');
     if (hl && !hasSelection()) { e.preventDefault(); openMark(hl); return; }
     // (a contents page: the whole row is the link, and a bare "3" there is a chapter, not a footnote)
     const row = hasSelection() ? null : e.target.closest('[data-toc]');
+    if (row && e.detail && sideTap(e)) { e.preventDefault(); return; }
     const a = e.target.closest('a[data-href]') || row?.querySelector('a[data-href]');
     if (!a) return;
     e.preventDefault();

@@ -2237,6 +2237,7 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
       s.epub ? epubPanel(s) : null,
       ask,
       !d.chapters.length ? h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.'))
+        : !shown.length ? h('p', { class: 'mg-note', role: 'status' }, T('No chapter called “{0}”.', s.filter.trim()))
         : tiles ? h('ol', { class: 'mg-tiles' }, shown.map((c) => chapterTile(s, c)))
           : h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))),
       !s.showAll && !q && list.length > (tiles ? 600 : LIMIT) ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
