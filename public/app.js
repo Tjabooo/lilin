@@ -5255,6 +5255,7 @@ const profiles = createProfiles({ h, emptyPage, findTitle: () => setView('discov
   // your name and picture live on your profile (Settings no longer edits them)
   changePicture: ({ opener, over, done }) => editPicture({ person: state.me, opener, over, done }),
   removePicture: () => removePicture({ person: state.me }),
+  savePicture: async (blob) => { state.me = (await people.saveMine(blob)).me; renderMeButton(); return state.me.avatar; },
   saveName: async (name) => { state.me = (await api('/api/me', jsonPost({ name }))).me; renderMeButton(); },
   lists: () => listsUI, toneOf: toneFor, // lists section + ticket stubs
   mineChanged: () => { if (settingsOpen()) renderSettingsWhenStill(); } }); // You's card and lines show the saved profile
@@ -11510,11 +11511,11 @@ function appearanceSection() {
     h('h3', { class: 'set-head' }, T('Language')),
     settingsRow(T('Show Lilin in'), T('Used on every device you sign in on. TMDB descriptions follow it too; titles stay as they are.'),
       segmented(LANGUAGES.map((l) => [l.code, l.name]), lang, pickLanguage, T('Language'))),
-    h('h3', { class: 'set-head' }, T('Appearance')),
+    ...designSection(),
+    h('h3', { class: 'set-head' }, T('Colours')),
     h('p', { class: 'set-hint' }, T('Only changes how Lilin looks for you, on every device you use.')),
     grid,
     editor,
-    ...experienceSection(),
   ];
 }
 
@@ -11560,7 +11561,7 @@ function skinArt(key) {
   return box;
 }
 const showDesigns = () => $('.skin-picks')?.closest('.set-group')?.scrollIntoView({ block: 'start' });
-function experienceSection() {
+function designSection() {
   const now = document.documentElement.dataset.skin || 'phase';
   const pick = async (key) => {
     if (viewAsUi.viewing()) return; // view as: their look is theirs
@@ -11570,14 +11571,14 @@ function experienceSection() {
     try { localStorage.setItem('lilin:skin', key); sessionStorage.setItem('lilin:skin-synced', key); sessionStorage.setItem('lilin:skin-picked', '1'); } catch { /* blocked */ }
     location.reload();
   };
-  // Back from that reload: at the designs again (they're at the foot of a long page), to compare or try the next one.
+  // Back from that reload: at the designs again, to compare or try the next one.
   try {
     if (sessionStorage.getItem('lilin:skin-picked')) { sessionStorage.removeItem('lilin:skin-picked'); setTimeout(showDesigns, 300); }
   } catch { /* storage blocked: the page opens at its top */ }
   return [
-    h('h3', { class: 'set-head' }, T('Experience')),
+    h('h3', { class: 'set-head' }, T('Design')),
     h('p', { class: 'set-hint' }, T('The same Lilin in another design. Your colours come along; the page reloads.')),
-    h('div', { class: 'skin-picks', role: 'radiogroup', 'aria-label': T('Experience') },
+    h('div', { class: 'skin-picks', role: 'radiogroup', 'aria-label': T('Design') },
       SKINS.map(([key, name, line]) => h('button', {
         type: 'button', class: 'skin-pick', role: 'radio', 'aria-checked': String(key === now), 'data-skin-pick': key,
         onclick: () => pick(key),

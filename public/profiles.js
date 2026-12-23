@@ -115,7 +115,7 @@ export function dragSort(ol, list, done) {
 }
 
 export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, people, me, openTitle, openComic = null, overlay, picker, copyText, friendsChanged = () => {}, findTitle = null, actionToast = null,
-  changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null }) {
+  changePicture, removePicture, savePicture = null, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null }) {
   const locale = () => appLocale;
   const nestedNow = () => ['#sheet', '#picker'].some((s) => document.querySelector(s)?.classList.contains('open'))
     || Boolean(document.querySelector('.pf.pf-nested.open'));
@@ -1467,18 +1467,15 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
         const statusCounted = () => { statusCount.textContent = `${status.value.length}/${MAX_STATUS}`; };
         status.addEventListener('input', () => { draft.status = status.value; statusCounted(); live(); });
         statusCounted();
-        const avatar = ctx.data.person.avatar;
         return [
           h('div', { class: 'pf-ed-group' },
+            savePicture && pictureRow(),
             row(T('Name'), name, { note: T('Shown everywhere in Lilin.') }),
             row(T('Username'), h('span', { class: 'pf-ed-at' }, h('span', { 'aria-hidden': 'true' }, '@'), handle), { note: me()?.usernameSignIn ? T('3 to 20 letters, numbers, dots or underscores. You sign in with it too.') : T('3 to 20 letters, numbers, dots or underscores.') }),
             row(T('Pronouns'), pronouns),
             row(T('Status'), status, { extra: statusCount, note: T('A line under your name: what you’re watching, or anything.') }),
             row(T('Bio'), bio, { extra: count })),
           block(T('Clear the status'), segmented([['never', T('Never')], ['day', T('After a day')], ['week', T('After a week')]], draft.statusClear, (v) => { draft.statusClear = v; redraw(); })),
-          hint(avatar ? T('Tap your picture on your profile to change it.') : T('To add a picture, save, then tap the round letter on your profile.'),
-            avatar && removePicture && h('button', { type: 'button', class: 'pf-pic-remove',
-              onclick: async (e) => { e.currentTarget.disabled = true; await removePicture(); ctx.data.person.avatar = null; repaint(); redraw(); } }, T('Remove picture'))),
           // friends: Restrict (solo): no linked accounts
           !ctx.data.solo && titled(T('Letterboxd'), letterboxdEditor(ctx, { repaint, redraw })),
           !ctx.data.solo && titled(T('Anime lists'), animeEditor(ctx, { repaint, redraw })),
@@ -1552,6 +1549,25 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
 
     // Switching tabs keeps the tab row where it is: if it had stuck to the top, the new tab starts right under it.
     const anchor = h('div', { class: 'pf-ed-anchor', 'aria-hidden': 'true' });
+    // Your picture, first thing on the Profile tab. The cropping happens in this same sheet, and the rest of the draft
+    // waits underneath: like Letterboxd's row it's saved right away, not on Save.
+    const setAvatar = (avatar) => { ctx.data.person.avatar = avatar; own.data = ctx.data; own.at = Date.now(); mineChanged(); repaint(); redraw(); };
+    const choosePicture = () => people.choosePhoto(async (file) => {
+      try {
+        const nodes = await people.editor({ file, upload: async (blob) => { ctx.data.person.avatar = await savePicture(blob); }, done: () => setAvatar(ctx.data.person.avatar) });
+        if (!body.isConnected) return;
+        body.replaceChildren(...nodes);
+        body.closest('.sheet')?.scrollTo({ top: 0 });
+      } catch (err) { toast(err.message); }
+    });
+    const pictureRow = () => {
+      const p = ctx.data.person;
+      return h('div', { class: 'pf-ed-row pf-ed-pic' },
+        h('span', { class: 'pf-ed-pic-face' }, people.face(p, { size: 56 })),
+        h('div', { class: 'pf-ed-pic-acts' },
+          h('button', { type: 'button', class: 'chip', onclick: choosePicture }, icon('camera'), p.avatar ? T('Change picture') : T('Add a picture')),
+          p.avatar && removePicture && h('button', { type: 'button', class: 'pf-pic-remove', onclick: async (e) => { e.currentTarget.disabled = true; await removePicture(); setAvatar(null); } }, T('Remove picture'))));
+    };
     const pick = (id, focus = false) => {
       if (id === tab) return;
       const sheet = body.closest('.sheet');
