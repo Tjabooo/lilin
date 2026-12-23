@@ -35,7 +35,7 @@ a.chip, a.chip:hover { text-decoration: none; }
 .bk-empty p { margin: 0; max-width: 48ch; }
 .bk-empty-ico svg { width: 40px; height: 40px; stroke-width: 1.4; color: var(--text-3); }
 .bk-wait { display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s7) var(--s4); color: var(--text-2); }
-.bk-spin { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--hairline-2); border-top-color: var(--bulb); animation: bk-spin .8s linear infinite; }
+.bk-spin { width: 20px; height: 20px; border-radius: 50% !important; border: 2.5px solid var(--hairline-2); border-top-color: var(--bulb); animation: bk-spin .8s linear infinite; }
 @keyframes bk-spin { to { transform: rotate(1turn); } }
 .bk-more-row { display: flex; justify-content: center; margin: var(--s5) 0; }
 
@@ -99,7 +99,7 @@ a.chip, a.chip:hover { text-decoration: none; }
 .bk-card-by { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Continue reading */
-.bk-cont { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 340px); gap: var(--s3); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 2px var(--gutter) 6px; scroll-snap-type: x proximity; }
+.bk-cont { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 340px); gap: var(--s3); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 2px var(--gutter) 6px; scroll-snap-type: x proximity; scroll-padding-inline: var(--gutter); }
 .bk-cont::-webkit-scrollbar { display: none; }
 .bk-cont-card {
   display: flex; gap: var(--s3); align-items: center; padding: 10px; text-align: left; color: inherit; scroll-snap-align: start;
@@ -723,6 +723,13 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page .bk-done img.bk-done-cover { display: block; width: auto; height: auto; max-width: min(46%, 190px); max-height: min(34vh, 270px); margin: 0 auto 8px; border-radius: 2px; box-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 14px 34px rgb(0 0 0 / .28); }
 .bk-reader[data-mode="pages"] .bk-done { break-before: column; padding-top: 30%; }
 .bk-reader[data-mode="pages"] .bk-done:has(.bk-done-cover) { padding-top: 12%; }
+/* a phone on its side: the cover beside the words, all of it on one page */
+@media (max-height: 480px) {
+  .bk-reader[data-mode="pages"] .bk-done, .bk-reader[data-mode="pages"] .bk-done:has(.bk-done-cover) { padding-top: 0; break-inside: avoid; }
+  .bk-done:has(.bk-done-cover) { grid-template-columns: auto auto; justify-content: center; justify-items: start; align-items: center; gap: 6px 24px; text-align: left; }
+  .bk-page .bk-done img.bk-done-cover { grid-row: 1 / span 5; max-width: 150px; max-height: 56vh; margin: 0 0 6px; }
+  .bk-done p.bk-done-by { margin-top: 0; }
+}
 .bk-done .chip.primary, .bk-pop .chip.primary, .bk-recap .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 .bk-done .chip, .bk-pop .chip, .bk-recap .chip, .bk-r-return .chip { color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
 .bk-kick { margin: 0; font: 700 11px/1.3 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--bk-accent, var(--bulb)); }
