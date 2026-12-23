@@ -2526,6 +2526,7 @@ let libraryLastChecked = 0;
 let libraryProgressRevision = 0;
 function invalidateLibraryProgress() { libraryProgressRevision++; }
 let librarySignature = null;
+let libraryTag = ''; // the server's name for the answer on this page: sent back, so an unchanged library is a few bytes
 let libraryRenderPending = false;
 let libraryRefreshNeeded = false;
 const libraryContentSignature = (data) => JSON.stringify([
@@ -2539,8 +2540,11 @@ function loadLibrary() {
   libraryLastChecked = Date.now();
   libraryRequest = (async () => {
     try {
-      const data = await api('/api/library', { signal: AbortSignal.timeout(15000) });
-      const signature = libraryContentSignature(data);
+      const have = librarySignature !== null && libraryTag;
+      let data = await api(have ? `/api/library?have=${have}` : '/api/library', { signal: AbortSignal.timeout(15000) });
+      if (data.same && librarySignature === null) data = await api('/api/library', { signal: AbortSignal.timeout(15000) }); // an Undo asked for all of it meanwhile
+      if (!data.same) libraryTag = data.tag || '';
+      const signature = data.same ? librarySignature : libraryContentSignature(data);
       const changed = signature !== librarySignature || state.libraryError !== null;
       if (signature !== librarySignature) {
         state.libraryItems = data.items;

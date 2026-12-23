@@ -680,11 +680,10 @@ function tabMoment(view, name) {
     trace.innerHTML = `<svg viewBox="0 0 400 40" preserveAspectRatio="none"><path class="r" d="M0,20H400${ticks}" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/><path class="l" d="M24,13V27M24,20H64" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
     D.body.append(trace);
   }
-  const vh = innerHeight;
   moment('tab', 420, (m) => {
     m.track(view, 'opacity', [[0, 0], [200, 1]]);
     m.track(view, 'transform', [[0, 'translateY(12px)'], [200, 'translateY(0px)']]);
-    m.track(trace, 'transform', [[0, `translateY(${vh}px)`], [200, 'translateY(-40px)']]);
+    m.track(trace, 'transform', [[0, 'translateY(100dvh)'], [200, 'translateY(-40px)']]);
     m.track(trace, 'opacity', [[0, 1], [200, 1], [200, 0]]);
     if (word) {
       const sx = getComputedStyle(root).getPropertyValue('--ph-sx').trim() || '.78', s = (k) => `scaleX(${(sx * k).toFixed(3)})`;
