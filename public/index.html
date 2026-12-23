@@ -467,8 +467,10 @@
     // answers instead of asking again (window.lilinEarly). Same headers as there; a miss or a failure just asks as usual.
     try {
       const at = location.hash.slice(1), headers = { 'X-Lilin-App': /lilin_app=1/.test(document.cookie) ? '1' : '0' };
-      const id = localStorage.getItem('lilin:client'), lang = localStorage.getItem('lilin:lang');
-      if (id && lang) {
+      let id = localStorage.getItem('lilin:client');
+      if (!id) { id = Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join(''); localStorage.setItem('lilin:client', id); } // as app.js makes it
+      const lang = document.documentElement.classList.contains('i18n-wait') ? 'sv' : 'en';
+      {
         Object.assign(headers, { 'X-Lilin-Client': id, 'X-Lilin-Lang': lang });
         const page = { read: ['/api/manga/home'], books: ['/api/books'], friends: ['/api/feed'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
         window.lilinEarly = Object.fromEntries(['/api/status', '/api/library', localStorage.getItem('lilin:all-downloads') ? '/api/downloads?all=1' : '/api/downloads', '/api/cast/sessions',
