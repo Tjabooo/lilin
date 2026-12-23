@@ -11319,7 +11319,7 @@ function openWhatsNew(updates, { latest = null, stale = false, history = false, 
   const kinds = UPDATE_KINDS.filter(([k]) => counts[k]);
   if (!counts[whatsNewView.kind]) whatsNewView.kind = 'all';
   const list = h('div', { class: 'whats-new-list' });
-  const tabs = kinds.length > 2 && h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') });
+  const tabs = kinds.length > 2 ? h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') }) : null;
   const draw = () => {
     const kind = whatsNewView.kind;
     tabs?.replaceChildren(...kinds.map(([k, label]) => h('button', {
@@ -11435,7 +11435,12 @@ function appearanceSection() {
   // The custom editor starts from whatever is showing now.
   const customColors = () => {
     if (theme?.preset === 'custom') return { ...theme.colors };
-    const c = themeColors(theme);
+    // PHASE LOCK draws the presets in its own colours (phase.js): what's on the page, not what app.js calls the preset.
+    const css = getComputedStyle(document.documentElement), c = { ...themeColors(theme) };
+    for (const [k, name] of [['bg', '--velvet'], ['surface', '--curtain'], ['text', '--paper'], ['accent', '--bulb']]) {
+      const shown = css.getPropertyValue(name).trim();
+      if (/^#[0-9a-f]{6}$/i.test(shown)) c[k] = shown;
+    }
     return { bg: c.bg.toLowerCase(), surface: c.surface.toLowerCase(), text: c.text.toLowerCase(), accent: c.accent.toLowerCase() };
   };
   const grid = h('div', { class: 'swatches', role: 'group', 'aria-label': T('Colour themes') },
@@ -15822,7 +15827,9 @@ const searchInstantRow = ({ t }) => h('button', { type: 'button', class: 'sr-row
 function instantMatches(q) {
   const n = norm(q).trim();
   if (!n) return [];
-  const hits = instantTitles().filter((x) => norm(x.t.title).includes(n));
+  // norm drops the spaces, so a short one must sit inside a word: "asa" isn't in "Reincarnated as a Slime"
+  const inWord = (title) => n.length > 3 || norm(title).startsWith(n) || title.split(/[^\p{L}\p{M}\p{N}]+/u).some((w) => norm(w).includes(n));
+  const hits = instantTitles().filter((x) => norm(x.t.title).includes(n) && inWord(x.t.title));
   return [...hits.filter((x) => norm(x.t.title).startsWith(n)), ...hits.filter((x) => !norm(x.t.title).startsWith(n))].slice(0, 4);
 }
 const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'), me: () => state.me, status: () => state.status,

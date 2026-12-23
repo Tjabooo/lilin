@@ -50,7 +50,7 @@ select.ph-sel-native { display: none !important; }
   font: 600 12.5px/1.2 var(--body); color: var(--text-3);
   background: linear-gradient(var(--curtain) 80%, color-mix(in srgb, var(--curtain) 0%, transparent));
 }
-.ph-sel-kick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-sel-kick { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .ph-sel-count { flex: none; font-variant-numeric: tabular-nums; color: var(--text-3); }
 .ph-sel-list { display: grid; padding-top: 6px; }
 .ph-sel-head + .ph-sel-list { padding-top: 0; }
