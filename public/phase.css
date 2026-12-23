@@ -1236,8 +1236,8 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 :root:not(.scrolled) body.has-billboard:not(.searching) .top { --ph-you: var(--ph-accent-pic, var(--bulb)); --hairline-2: rgb(255 255 255 / .22); }
 }
 :root:not(.scrolled) body.has-billboard:not(.searching) .top :is(.search, .news-btn, .search-toggle) { background: rgb(var(--picture-dark) / .42); border-color: rgb(255 255 255 / .22); color: var(--on-image); box-shadow: none; }
-:root:not(.scrolled) body.has-billboard:not(.searching) .top .search input { color: var(--on-image); }
-:root:not(.scrolled) body.has-billboard:not(.searching) .top .search input::placeholder { color: color-mix(in srgb, var(--on-image) 72%, transparent); }
+:root:not(.scrolled) body.has-billboard:not(.searching) .top .search input { color: var(--on-image);
+  --ph-hint: color-mix(in srgb, var(--on-image) 72%, transparent); } /* its placeholder: a ::placeholder rule under :root.scrolled made every first scroll restyle the whole page */
 :root:not(.scrolled) body.has-billboard:not(.searching) .top .search-icon { color: var(--on-image); }
 /* scrolled onto the page: no picture-era shadows left on the words */
 :root.scrolled body.has-billboard .top .tab { text-shadow: none; }

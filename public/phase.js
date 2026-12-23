@@ -199,8 +199,9 @@ function fit(box, { max = 110, min = 26, maxH = 220, S = 0.78 } = {}) {
   const lines = $$('.ln:not(.sm)', box).map((ln) => {
     const fi = ln.firstElementChild;
     fi.style.fontSize = '100px'; fi.style.transform = 'none'; fi.style.marginRight = '0';
-    return { ln, fi, w: (fi.getBoundingClientRect().width || 1) / 100, sub: ln.classList.contains('sub') };
+    return { ln, fi, sub: ln.classList.contains('sub') };
   });
+  for (const l of lines) l.w = (l.fi.getBoundingClientRect().width || 1) / 100; // measured together: one layout, not one a line
   const size = (l, cap) => {
     let fs = W / (l.w * S), s = S;
     if (fs > cap) { fs = cap; s = Math.min(1, W / (l.w * fs)); }
@@ -706,6 +707,7 @@ function watchViews() {
       if (view.hidden) { view._phShown = false; return; }
       if (view._phShown) return;
       view._phShown = true;
+      if (name === 'you') schedule();
       tabMoment(view, name);
     }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
     view._phShown = !view.hidden;
@@ -889,7 +891,10 @@ function relabelSwatches() {
 }
 
 /* ================= You: a profile file, not a settings list (round 2b) ================= */
+const youNarrow = matchMedia('(max-width: 899px)'); // phones: an open page takes the card's place
 function enhanceYou() {
+  const v = $('#view-you');
+  if (!v || v.hidden || (v.classList.contains('on-page') && youNarrow.matches)) return; // measuring it would lay out whatever page is open; watchViews asks again when it shows
   $$('#view-you .you-id').forEach((id) => {
     if (!$('.pf-stats', id)) return;
     id.closest('.set-stack')?.classList.add('ph-you-hero');
@@ -1078,6 +1083,7 @@ async function start() {
   themeCheck();
   if (wantBoot()) boot();
   try { await D.fonts.load('800 100px "Bricolage Grotesque"'); } catch { /* offline: fit with what we have */ }
+  $$('.ph-you-name').forEach((b) => { b._fitW = 0; }); // measured before the font came: once more
   schedule();
   D.fonts.ready.then(() => { fitBillboard(); const s = $('#sheet.open'); if (s) enhanceSheet(s); });
 }
