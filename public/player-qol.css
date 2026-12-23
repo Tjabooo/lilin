@@ -66,3 +66,15 @@
 @media (max-width: 759px) { .player.is-resting .skip-intro { opacity: 0; pointer-events: none; } }
 /* Getting it ready that failed, or can't come yet: the line under it says so, the title no longer promises otherwise. */
 .getting-ready:is(.is-failed, .is-unavailable) .gr-kicker { visibility: hidden; }
+/* ---- readable over any picture, in every design ---- */
+.player .cc-item[aria-checked="true"] { color: color-mix(in srgb, var(--bulb-ink) 72%, var(--paper)); }
+.player .crd-kicker { color: color-mix(in srgb, var(--bulb-ink) 45%, #fff); text-shadow: 0 1px 2px rgb(0 0 0 / .8), 0 0 14px rgb(0 0 0 / .7); }
+/* your own chat bubble is the accent: its name and time at full strength */
+.player .chat-line.mine .chat-meta :is(strong, time) { opacity: 1; }
+/* a phone shows fewer languages at once, so the timing rows under the look peek out and say there's more below */
+@media (max-width: 520px) { .player .cc-langs { max-height: 26dvh; } }
+@media (pointer: coarse) {
+  .player :is(.cc-item, .cc-choices button, .cc-nudge-buttons button, .crd-back) { min-height: var(--tap, 44px); }
+  .player .reaction-btn { max-width: 44px; min-height: var(--tap, 44px); aspect-ratio: auto; }
+  .player .player-bar > .icon-btn { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }
+}

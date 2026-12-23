@@ -1005,7 +1005,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 }
 .mg-mono .mg-s-bg { filter: blur(34px) grayscale(1) brightness(.42); }
 .mg-s-top::after { transition: background var(--d-3, .3s); }
-.mg-sheet .mg-s-info .mg-kicker { color: color-mix(in srgb, var(--mg-accent) 70%, var(--text-2)); }
+.mg-sheet .mg-s-info .mg-kicker { color: color-mix(in srgb, var(--mg-accent) 58%, var(--text)); }
 .mg-sheet .mg-prog-bar i { background: var(--mg-accent); }
 .mg-sheet .mg-genres li { border-color: color-mix(in srgb, var(--mg-accent) 28%, var(--hairline)); }
 .mg-sheet .mg-s-actions .chip.on { color: var(--mg-accent); border-color: color-mix(in srgb, var(--mg-accent) 55%, transparent); }
@@ -1189,6 +1189,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 }
 .mg-cm-item .mg-ico, .mg-cm-item svg { width: 18px; height: 18px; flex: none; color: var(--text-2); }
 .mg-cm-item:hover, .mg-cm-item:focus-visible { background: var(--hairline-2); outline: none; }
+.mg-cm-item:is(:hover, :focus-visible) small { color: var(--text); }
 /* Keep the selected title legible over cover art. Leave room for chapter sizes on small screens. */
 .mg-cm:is(.mg-cm-card, .mg-cm-off) {
   width: min(316px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;
@@ -1283,3 +1284,5 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
    read "0 MANHWA", and beside "#2" they said 01 */
 :root[data-skin="phase"] .mg-grid > * .mg-cover:has(> .mg-kind)::before,
 :root[data-skin="phase"] .os-rail > li .os-art:has(> .os-corner.rank) .os-cover::before { content: none; }
+/* Series page on a tablet: a cover the size of the words beside it, from the same line down (it sat small at the bottom). */
+@media (min-width: 600px) and (max-width: 1099px) { .mg-s-hero { align-items: start; } .mg-s-hero .mg-cover-lg { width: clamp(150px, 24vw, 210px); } }
