@@ -323,7 +323,7 @@
 :root[data-skin="compact"] .bb-sound svg { width: 17px; height: 17px; }
 :root[data-skin="compact"] .skel-billboard { height: clamp(212px, 54vw, 260px); min-height: 0; border-radius: var(--r-md); background: var(--cp-panel); }
 @media (min-width: 600px) {
-  :root[data-skin="compact"] .bb-slide, :root[data-skin="compact"] .skel-billboard { height: clamp(260px, 30vw, 360px); }
+  :root[data-skin="compact"] .bb-slide, :root[data-skin="compact"] .skel-billboard { height: clamp(300px, 30vw, 360px); }
   :root[data-skin="compact"] .bb-copy { left: 22px; right: auto; bottom: 44px; width: min(560px, 62%); }
   :root[data-skin="compact"] .bb-overview { margin-top: 8px; max-width: 60ch; font-size: 14px; line-height: 1.45; text-shadow: none; -webkit-line-clamp: 2; }
   :root[data-skin="compact"] .bb-foot { left: 22px; right: 22px; bottom: 10px; }
