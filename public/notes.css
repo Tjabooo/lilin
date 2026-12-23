@@ -100,7 +100,7 @@ main:has(#view-notes:not([hidden])) { padding-bottom: 0; }
 .note-upload.has-error { border-color: var(--alert); }
 .note-upload.has-error .note-upload-state { color: var(--alert); }
 .note-edit { display: block; width: 100%; min-height: 110px; padding: 8px; color: var(--paper); background: var(--velvet); border: 1px solid var(--line); border-radius: 7px; font-size: 16px; }
-.note-edit-form > * + * { margin-top: 10px; }
+.note-edit-form > :where(:not(:first-child)) { margin-top: 10px; }
 .note-import { overflow-y: auto; max-height: 45dvh; padding: 12px; margin: 8px 0; border: 1px solid var(--bulb); background: var(--curtain); border-radius: 10px; }
 .note-import h3 { margin-top: 0; }
 .note-import p { font-size: 13px; }
