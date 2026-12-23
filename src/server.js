@@ -1569,8 +1569,8 @@ let libraryIds = null; // what the last scan found, so files added or removed ou
 // stale: the page's library (libraryView) takes the last finished scan while a new one runs. Busy times
 // (many downloads and conversions finishing) invalidate the cache every few seconds, and waiting on a fresh scan
 // then took a minute or more: the app gives up after 15 s and showed an empty library (no Continue watching).
-// When the scan it didn't wait for finishes, pages are told to fetch again.
-let libraryStaleServed = false;
+// When the scan it didn't wait for finishes and found something else, pages are told to fetch again.
+let libraryStaleServed = null; // the libraryCache.sig handed out
 async function scanLibrary({ stale = false } = {}) {
   if (!MEDIA_DIR) return null;
   if (Date.now() - libraryCache.at < 30_000) return libraryCache.items;
@@ -1584,11 +1584,12 @@ async function scanLibrary({ stale = false } = {}) {
     })();
     const done = task.finally(() => {
       if (libraryScan === done) libraryScan = null;
-      if (libraryStaleServed) { libraryStaleServed = false; live.publish('library'); }
+      if (libraryStaleServed != null && libraryStaleServed !== libraryCache.sig) live.publish('library');
+      libraryStaleServed = null;
     });
     libraryScan = done;
   }
-  if (stale && libraryCache.scannedAt) { libraryStaleServed = true; return libraryCache.items; }
+  if (stale && libraryCache.scannedAt) { libraryStaleServed ??= libraryCache.sig; return libraryCache.items; }
   return libraryScan;
 }
 
@@ -1679,7 +1680,7 @@ async function scanLibraryNow() {
   const fulls = new Set(items.map((i) => i.full));
   const visible = items.filter((i) => !(converter.needsConversion(i.full) && fulls.has(converter.twinPath(i.full))));
   visible.sort((a, b) => b.added - a.added);
-  libraryCache = { at: Date.now(), scannedAt: Date.now(), items: visible, all: items };
+  libraryCache = { at: Date.now(), scannedAt: Date.now(), items: visible, all: items, sig: visible.map((i) => `${i.id}:${i.size}:${i.added}`).join('|') };
   const ids = visible.map((i) => i.id).sort().join('|');
   if (libraryIds != null && ids !== libraryIds) live.publish('library');
   libraryIds = ids;
@@ -8321,7 +8322,12 @@ async function handleApi(req, res, url) {
       message: result.queued ? 'On its way from SVT Play.' : result.added ? 'It was already on the server, so it’s in your library now.' : 'Already in your library.',
     });
   }
-  if (p === '/api/library') return sendJson(res, 200, localizedLibrary(await libraryView(user)));
+  // `tag` names this exact answer: a page that sends it back (?have=) gets a few bytes when nothing changed, not the library.
+  if (p === '/api/library') {
+    const view = localizedLibrary(await libraryView(user));
+    const tag = crypto.createHash('sha1').update(JSON.stringify(view)).digest('base64url');
+    return sendJson(res, 200, url.searchParams.get('have') === tag ? { same: true, tag } : { ...view, tag });
+  }
   // screensaver: the TV apps' slideshow of titles on the server (src/screensaver.js)
   if (p === '/api/tv/screensaver' && req.method === 'GET') {
     return sendJson(res, 200, screensaver.deckFor(user, await libraryView(user), { nameOf: personName, disliked: social.dislikedKeys(user.id) }));

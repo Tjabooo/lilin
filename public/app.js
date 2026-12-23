@@ -569,7 +569,9 @@ const luminance = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 // A TMDB rating the same way everywhere: one decimal, in the reader's language ("8.0", Swedish "8,0").
-const fmtRating = (r) => Number(r).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// One formatter each, made once: toLocaleString with options makes a new one every call, which adds up over a page of cards.
+const RATING_FMT = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtRating = (r) => RATING_FMT.format(Number(r));
 // WCAG contrast ratio between two colours (1 to 21).
 const contrastRatio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
@@ -2528,6 +2530,7 @@ let libraryLastChecked = 0;
 let libraryProgressRevision = 0;
 function invalidateLibraryProgress() { libraryProgressRevision++; }
 let librarySignature = null;
+let libraryTag = ''; // the server's name for the answer on this page: sent back, so an unchanged library is a few bytes
 let libraryRenderPending = false;
 let libraryRefreshNeeded = false;
 const libraryContentSignature = (data) => JSON.stringify([
@@ -2541,8 +2544,11 @@ function loadLibrary() {
   libraryLastChecked = Date.now();
   libraryRequest = (async () => {
     try {
-      const data = await api('/api/library', { signal: AbortSignal.timeout(15000) });
-      const signature = libraryContentSignature(data);
+      const have = librarySignature !== null && libraryTag;
+      let data = await api(have ? `/api/library?have=${have}` : '/api/library', { signal: AbortSignal.timeout(15000) });
+      if (data.same && librarySignature === null) data = await api('/api/library', { signal: AbortSignal.timeout(15000) }); // an Undo asked for all of it meanwhile
+      if (!data.same) libraryTag = data.tag || '';
+      const signature = data.same ? librarySignature : libraryContentSignature(data);
       const changed = signature !== librarySignature || state.libraryError !== null;
       if (signature !== librarySignature) {
         state.libraryItems = data.items;
@@ -13254,14 +13260,16 @@ function activityViewAs(picked) {
 }
 const personName = (person) => typeof person === 'string' ? person.split('@')[0]
   : person.name || String(person.user || T('Viewer')).split('@')[0];
-const clock = (ms) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const CLOCK_FMT = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (ms) => { const d = new Date(ms); return Number.isNaN(d.getTime()) ? String(d) : CLOCK_FMT.format(d); };
+let DAY_FMT = null;
 function dayLabel(ms) {
   const d = new Date(ms);
   const today = new Date();
   const yesterday = new Date(Date.now() - 86400000);
   if (d.toDateString() === today.toDateString()) return T('Today');
   if (d.toDateString() === yesterday.toDateString()) return T('Yesterday');
-  return d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  return (DAY_FMT ||= new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })).format(d);
 }
 function lastSeenText(ms) {
   const min = (Date.now() - ms) / 60000;
@@ -14131,10 +14139,11 @@ function renderActivity() {
   if (body.querySelector('.act-now-card')) nowTicker ||= setInterval(tickWatchingNow, 1000);
 }
 
+let REGION_NAMES = null;
 function activityDevice(entry) {
   const loc = entry.location;
   let country = loc?.country || '';
-  if (country) { try { country = new Intl.DisplayNames([lang], { type: 'region' }).of(country); } catch { /* use country code */ } }
+  if (country) { try { country = (REGION_NAMES ||= new Intl.DisplayNames([lang], { type: 'region' })).of(country); } catch { /* use country code */ } }
   return [T(entry.device), [loc?.city, country].filter(Boolean).join(', ') || T('Location unavailable')].filter(Boolean).join(' · ');
 }
 

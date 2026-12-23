@@ -193,15 +193,18 @@ function nameBlock(title) {
 }
 // every big line spans the column at the house condense; short lines cap at `max` and widen up to scaleX(1);
 // lines never go under `min` (long Swedish words get squeezed instead), and the whole stack stays under `maxH`
-function fit(box, { max = 110, min = 26, maxH = 220, S = 0.78 } = {}) {
-  const W = box.clientWidth;
-  if (!W) return false;
-  const lines = $$('.ln:not(.sm)', box).map((ln) => {
-    const fi = ln.firstElementChild;
-    fi.style.fontSize = '100px'; fi.style.transform = 'none'; fi.style.marginRight = '0';
-    return { ln, fi, sub: ln.classList.contains('sub') };
-  });
-  for (const l of lines) l.w = (l.fi.getBoundingClientRect().width || 1) / 100; // measured together: one layout, not one a line
+// (every line goes to 100px before any is measured: one layout for the lot, not one a line)
+const fit = (box, opts) => fitAll([box], opts)[0];
+function fitAll(boxes, opts) {
+  const jobs = boxes.map((box) => ({ box, W: box.clientWidth }));
+  for (const j of jobs) {
+    j.lines = j.W ? $$('.ln:not(.sm)', j.box).map((ln) => ({ ln, fi: ln.firstElementChild, sub: ln.classList.contains('sub') })) : [];
+    for (const { fi } of j.lines) { fi.style.fontSize = '100px'; fi.style.transform = 'none'; fi.style.marginRight = '0'; }
+  }
+  for (const j of jobs) for (const l of j.lines) l.w = (l.fi.getBoundingClientRect().width || 1) / 100;
+  return jobs.map((j) => Boolean(j.W) && fitLines(j.box, j.W, j.lines, opts));
+}
+function fitLines(box, W, lines, { max = 110, min = 26, maxH = 220, S = 0.78 } = {}) {
   const size = (l, cap) => {
     let fs = W / (l.w * S), s = S;
     if (fs > cap) { fs = cap; s = Math.min(1, W / (l.w * fs)); }
@@ -437,17 +440,17 @@ function fitBillboard() {
   const bb = BB.root;
   if (!bb) return;
   const w = wide();
-  $$('.bb-copy .ph-name', bb).forEach((box) => fit(box, w ? { max: 150, maxH: 250, min: 34 } : { max: 72, maxH: 128, min: 24 }));
+  fitAll($$('.bb-copy .ph-name', bb), w ? { max: 150, maxH: 250, min: 34 } : { max: 72, maxH: 128, min: 24 });
 }
 function placeRibbon() {
   const bb = BB.root, slide = $('.bb-slide.is-active', bb) || $('.bb-slide', bb);
   const copy = slide && $('.bb-copy', slide);
   if (!copy) return;
   const copyTop = copy.getBoundingClientRect().top - bb.getBoundingClientRect().top;
-  const top = copyTop - (wide() ? 96 : 70);
+  const top = copyTop - (wide() ? 96 : 70), mkTop = BB.marks?.offsetTop;
   bb.style.setProperty('--ph-rb-top', `${Math.max(wide() ? 130 : 70, top)}px`);
   if (BB.marks) {
-    const mkTop = BB.marks.offsetTop, h = Math.round(copyTop - 16 - mkTop);
+    const h = Math.round(copyTop - 16 - mkTop);
     bb.classList.toggle('ph-no-window', h < 90);
     bb.style.setProperty('--ph-mk-h', `${Math.max(0, h)}px`);
     if (h >= 90) requestAnimationFrame(() => frame(BB.marks, { cut: 14 }));
@@ -497,8 +500,9 @@ function queueFade() {
   const q = BB.root && $('.bb-bulbs', BB.root);
   if (!q) return;
   if (!q._ph) { q._ph = true; q.addEventListener('scroll', queueFade, { passive: true }); }
-  q.classList.toggle('ph-less', q.scrollLeft > 1);
-  q.classList.toggle('ph-more', q.scrollWidth - q.scrollLeft - q.clientWidth > 1);
+  const less = q.scrollLeft > 1, more = q.scrollWidth - q.scrollLeft - q.clientWidth > 1; // both read before either is written
+  q.classList.toggle('ph-less', less);
+  q.classList.toggle('ph-more', more);
 }
 // the auto-advance timer (billboard.js advances every 9 s on wide screens, paused on hover/focus/hidden)
 function hairline() {
@@ -520,6 +524,26 @@ function enhanceSkeleton(sk) {
   sk.append(L);
 }
 
+/* ================= sizes without a layout on every pass ================= */
+// clientWidth right after a change makes the browser lay the whole page out there and then, and the pass runs after every
+// change. The first look measures; after that a ResizeObserver keeps the numbers and asks for a pass when they change.
+const sizes = 'ResizeObserver' in window ? new ResizeObserver((es) => {
+  let changed = false;
+  for (const { target: e } of es) {
+    const w = e.clientWidth, h = e.clientHeight, s = e._phSize;
+    if (s && s.w === w && s.h === h) continue;
+    e._phSize = { w, h };
+    if (w) changed = true;
+  }
+  if (changed) schedule();
+}) : null;
+function sizeOf(e) {
+  if (sizes && e._phSize?.w) return e._phSize;
+  const s = { w: e.clientWidth, h: e.clientHeight };
+  if (sizes) { e._phSize = s; sizes.observe(e); }
+  return s;
+}
+
 /* ================= title pages ================= */
 let sheetSeen = null;
 function enhanceSheet(sheet) {
@@ -536,11 +560,12 @@ function enhanceSheet(sheet) {
     h2.append(box);
     h2.classList.add('ph-named');
   }
-  if (box._fitW !== box.clientWidth && fit(box, wide() ? { max: 132, maxH: 280, min: 30 } : { max: 76, maxH: 140, min: 24 })) box._fitW = box.clientWidth;
+  const bw = sizeOf(box).w;
+  if (box._fitW !== bw && fit(box, wide() ? { max: 132, maxH: 280, min: 30 } : { max: 76, maxH: 140, min: 24 })) box._fitW = bw;
   // the wave edge + the ribbon that rides it
   const hero = $('.sheet-hero', sheet);
   if (hero && !hero.classList.contains('no-image') && !hero.classList.contains('is-playing')) {
-    const W = hero.clientWidth, H = hero.clientHeight;
+    const { w: W, h: H } = sizeOf(hero);
     if (W && H && hero.dataset.phW !== `${W}x${H}`) {
       hero.dataset.phW = `${W}x${H}`;
       const lam = Math.round(W * 0.62), A = 11, yc = H - 26;
@@ -681,14 +706,13 @@ function tabMoment(view, name) {
     trace.innerHTML = `<svg viewBox="0 0 400 40" preserveAspectRatio="none"><path class="r" d="M0,20H400${ticks}" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/><path class="l" d="M24,13V27M24,20H64" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
     D.body.append(trace);
   }
-  const vh = innerHeight;
   moment('tab', 420, (m) => {
     m.track(view, 'opacity', [[0, 0], [200, 1]]);
     m.track(view, 'transform', [[0, 'translateY(12px)'], [200, 'translateY(0px)']]);
-    m.track(trace, 'transform', [[0, `translateY(${vh}px)`], [200, 'translateY(-40px)']]);
+    m.track(trace, 'transform', [[0, 'translateY(100dvh)'], [200, 'translateY(-40px)']]);
     m.track(trace, 'opacity', [[0, 1], [200, 1], [200, 0]]);
     if (word) {
-      const sx = getComputedStyle(root).getPropertyValue('--ph-sx').trim() || '.78', s = (k) => `scaleX(${(sx * k).toFixed(3)})`;
+      const s = (k) => `scaleX(calc(var(--ph-sx, .78) * ${k}))`; // var(), not getComputedStyle: reading it here restyles the page mid-swap
       m.track(word, 'opacity', [[0, 1], [160, 1], [420, 0.09]]);
       m.track(word, 'transform', [[0, s(1.3)], [F, s(1.3)], [F, s(1.16)], [2 * F, s(1.16)], [2 * F, s(1.05)], [3 * F, s(1.05)], [3 * F, s(1)]]);
     }
@@ -700,6 +724,7 @@ function watchViews() {
   $$('#main > .view').forEach((view) => {
     if (view._ph) return;
     view._ph = true;
+    new MutationObserver(() => { if (!view.hidden) schedule(); }).observe(view, { attributes: true, attributeFilter: ['hidden'] }); // what waited while it was hidden
     const name = view.id.replace(/^view-/, '');
     if (!TAB_VIEWS.includes(name)) return;
     if (!view.hidden) burnWord(view, name);
@@ -907,7 +932,8 @@ function enhanceYou() {
       box = nameBlock(text); box.classList.add('ph-you-name');
       nameEl.after(box); nameEl.classList.add('ph-sr');
     }
-    if (box._fitW !== box.clientWidth && fit(box, { max: 76, maxH: 132, min: 26, S: 0.8 })) box._fitW = box.clientWidth;
+    const bw = sizeOf(box).w;
+    if (box._fitW !== bw && fit(box, { max: 76, maxH: 132, min: 26, S: 0.8 })) box._fitW = bw;
     if (!$(':scope > .ph-ring', id)) id.prepend(deco('span', 'ph-ring'));
     // the title block's micro label over the name
     if (!$('.ph-mlabel', id)) box.before(deco('span', 'ph-mlabel', sv() ? 'Profil' : 'Profile'));
@@ -1027,10 +1053,13 @@ function enhanceShelves() {
 }
 
 /* ================= the pass ================= */
+// a page that isn't shown waits: showing it asks for a pass (watchViews)
+const viewHidden = (name) => Boolean($(`#view-${name}`)?.hidden);
 function pass() {
   queued = false;
   numberPosters();
-  const bb = $('#discover-body .billboard');
+  const onDiscover = !viewHidden('discover');
+  const bb = onDiscover && $('#discover-body .billboard');
   if (bb && $('.bb-slide', bb)) enhanceBillboard(bb);
   $$('.skel-billboard').forEach(enhanceSkeleton);
   watchSheet();
@@ -1038,7 +1067,7 @@ function pass() {
   const sheet = $('#sheet.open');
   if (sheet && !sheet.hidden) { enhanceSheet(sheet); titleKicker(sheet); ratingMeter(sheet); }
   enhanceYou();
-  enhanceShelves();
+  if (onDiscover) enhanceShelves();
   enhanceLive();
   enhancePlayer();
   relabelSwatches();
@@ -1048,6 +1077,7 @@ function pass() {
 // shelves' content-visibility containment, so every card read 00.
 function numberPosters() {
   for (const list of $$('.shelf-items, .poster-grid, .grid')) {
+    if (list.closest('.view')?.hidden) continue;
     let i = 0;
     for (const li of list.children) {
       if (li.tagName !== 'LI') continue;

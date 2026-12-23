@@ -1253,7 +1253,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader[data-theme="black"] { --bk-bg: #000; --bk-fg: #d6cfc5; --bk-dim: #8a8178; --bk-line: rgb(255 255 255 / .08); --bk-chrome: rgb(0 0 0 / .92); color-scheme: dark; }
 .bk-reader[data-theme="lilin"] { --bk-bg: #1a0d13; --bk-fg: #f0dcd8; --bk-dim: #a88c90; --bk-line: rgb(255 190 200 / .1); --bk-chrome: rgb(26 13 19 / .92); color-scheme: dark; }
 .bk-r-set .bk-pick:has(.bk-swatch-black) { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; } /* five in one row, not four and one */
-.bk-r-set .bk-pick:has(.bk-swatch-black) button { padding: 0; font-size: 12px; }
+.bk-r-set .bk-pick:has(.bk-swatch-black) .bk-swatch { padding: 0; font-size: 12px; }
 
 /* text: paragraphs, lines that don't strand, justified with hyphens and tighter spaces */
 .bk-page p { text-wrap: pretty; orphans: 2; widows: 2; }
