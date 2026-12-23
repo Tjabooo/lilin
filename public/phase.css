@@ -1570,6 +1570,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   box-shadow: inset 0 0 0 1px var(--bl); }
 .pf-ed-group { counter-reset: ph-row; }
 .pf-ed-row { position: relative; counter-increment: ph-row; gap: 6px; padding: 13px 16px 12px; }
+.pf-ed-pic { counter-increment: none; gap: 14px; }
 .pf-ed-row + .pf-ed-row, .pf-order li + li { border-top-color: var(--hairline); }
 .pf-ed-row:focus-within { background: var(--ph-pnl2); box-shadow: inset 2px 0 0 var(--ph-you); }
 .pf-ed-label { font: 700 11px/1.2 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); }
