@@ -391,6 +391,7 @@
 :root[data-skin="magazine"] .title-bar { gap: 10px; }
 :root[data-skin="magazine"] .title-bar .play-btn { flex: 1 1 100%; max-width: 420px; }
 @media (min-width: 600px) { :root[data-skin="magazine"] .title-bar .play-btn { flex: 0 0 auto; } }
+@media (max-width: 599px) { :root[data-skin="magazine"] .title-bar:not(:has(> .chip:not([hidden]))) .play-btn { flex-basis: 60%; } } /* no chips under it: ⋯ stays on its row */
 :root[data-skin="magazine"] :is(.row-more-btn, .thumb, .rate-review) { border-radius: 2px; }
 :root[data-skin="magazine"] .row-menu { border-radius: 2px; }
 /* the overview: the body copy, with a drop cap */

@@ -3386,7 +3386,8 @@ function titleContext(ref) {
 }
 // A title page follows along from any tab (renderLibrary and patchUnifiedLibrary call this).
 function updateOpenTitle() {
-  if (!titleView.ref || !$('#sheet').classList.contains('open')) return;
+  // sheetsOpen, not the open class: that one comes a frame later, and a release date answered from the cache was missed
+  if (!titleView.ref || !sheetsOpen.has($('#sheet'))) return;
   const { key } = titleContext(titleView.ref);
   if (key !== titleView.key && !sheetBusy()) { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
 }
@@ -4508,6 +4509,14 @@ function showSheet(sheet, backdrop, onClosed, { instant = false } = {}) {
     onClosed?.();
   };
 }
+
+// The × stays put while a title page scrolls: Trailer and the theme tune fade as they pass under it, so a tap there is never a mix-up.
+$('#sheet').addEventListener('scroll', () => {
+  const buttons = $('#sheet').querySelectorAll('.sheet-hero > :is(.trailer-btn, .theme-btn)');
+  if (!buttons.length) return;
+  const x = $('#sheet .sheet-close').getBoundingClientRect();
+  for (const b of buttons) { const r = b.getBoundingClientRect(); b.classList.toggle('is-under-close', r.top < x.bottom + 4 && r.right > x.left); }
+}, { passive: true });
 
 for (const [sheetSel, backdropSel] of [['#sheet', '#sheet-backdrop'], ['#picker', '#picker-backdrop']]) {
   const sheet = $(sheetSel);
