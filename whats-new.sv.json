@@ -1,4 +1,13 @@
 {
+  "2026-12-23-activity": {
+    "title": "Aktivitet",
+    "items": {
+      "“Last seen” survives an update": {
+        "title": "”Senast sedd” överlever en uppdatering",
+        "text": "När Lilin uppdaterade sig hoppade de som bara hade tittat runt tillbaka till det senaste de såg eller gjorde, så någon som var här för några minuter sedan kunde se ut att ha varit borta sedan i går kväll. Nu behålls deras riktiga senaste besök."
+      }
+    }
+  },
   "2026-12-23-design": {
     "title": "Lugnare sidor",
     "items": {

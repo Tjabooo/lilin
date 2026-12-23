@@ -59,6 +59,15 @@ export function initActivity({ dataDir, nameForUser = null, avatarForUser = null
   sweeper.unref?.();
   for (const e of events) if (!byLilin(e)) lastSeen.set(e.user, { at: e.at, device: e.device, location: e.location || null });
 }
+// The log only has what people did, so after a restart or reload someone who was just browsing fell back to their last
+// logged action (2026-12-23: here at 10:25, "seen 8 h ago" after the 10:31 update). accounts.js keeps every visit's
+// time: `visits` = [{ user, at }] moves the people already listed forward, never back. Private mode stays untraced.
+export function restoreSeen(visits = []) {
+  for (const { user, at } of visits) {
+    const known = lastSeen.get(user);
+    if (known && Number.isFinite(at) && at > known.at && !quietFor(user)) lastSeen.set(user, { ...known, at });
+  }
+}
 // A line Lilin wrote by itself under someone's name (a blocked or slow download from their list): not them being
 // there. Older lines have no mark; Lilin's own lines read "Unknown device" (2026-12-14: uwu "seen 60 min ago" after
 // a reload, from a list download blocked while they'd been away for nine days).

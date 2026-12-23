@@ -547,6 +547,10 @@ export function publicUser(u) {
     sharedWith: libraryMates(u.id).filter((id) => id !== u.id).map((id) => userById(id)).filter(Boolean).map((m) => ({ id: m.id, name: m.name, avatar: m.avatar })) };
 }
 
+// When each identity last made a request (userFor, to the minute), named the way activity.js names them.
+export const lastVisits = () => db.prepare('SELECT email, last_seen FROM users WHERE last_seen IS NOT NULL').all()
+  .map((r) => ({ user: r.email === HOME ? 'Home network' : r.email, at: r.last_seen }));
+
 // The owner's list of people: everyone who has opened Lilin, with what's in their library.
 export function listUsers() {
   const rows = db.prepare('SELECT * FROM users ORDER BY (last_seen IS NULL), last_seen DESC').all();

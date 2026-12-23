@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-23-activity",
+    "date": "2026-12-23",
+    "title": "Activity",
+    "items": [
+      {
+        "kind": "fix",
+        "audience": "owner",
+        "title": "“Last seen” survives an update",
+        "text": "When Lilin updated itself, people who had only been browsing jumped back to the last thing they watched or did, so someone here minutes ago could look gone since last night. Their real last visit is kept now."
+      }
+    ]
+  },
+  {
     "id": "2026-12-23-design",
     "date": "2026-12-23",
     "title": "Calmer pages",

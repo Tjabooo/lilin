@@ -9333,6 +9333,7 @@ var privateMode = createPrivateMode({ // var: notify() may run before this line 
   },
 });
 activity.setQuiet((email) => { const id = email ? accounts.idForEmail(email) : null; return id != null && privateMode.allowed(id); });
+activity.restoreSeen(accounts.lastVisits()); // after setQuiet: private mode's visits stay out
 profiles.setQuietSince((userId) => privateMode.quietSince(userId)); // Friends tab + profiles: their private-mode watching stays hidden
 setInterval(() => privateMode.tick().catch((e) => console.warn(`[private-mode] ${e.message}`)), 60 * 1000).unref();
 // DELETE_FINISHED (Lilin open): what someone finishes leaves the disk when they downloaded it themselves. Kept when it
