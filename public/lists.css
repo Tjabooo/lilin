@@ -48,7 +48,8 @@
 .ls-switch-row strong { font-weight: 650; }
 .ls-order li { gap: 8px; padding-left: 0; }
 .ls-order-poster { flex: none; width: 28px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 3px; background: var(--surface-1); }
-.ls-order .pf-order-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-order .pf-order-name { min-width: 0; padding-block: 6px; line-height: 1.3; overflow-wrap: anywhere; }
+.ls-order li > :not(.pf-order-name) { flex: none; }
 .ls-delete { color: #ff8a8a; }
 .ls-delete.confirm { color: #fff; background: #b4232a; border-color: #b4232a; }
 
@@ -75,7 +76,7 @@
 /* New list / Edit list: the profile editor's grouped fields; New list sizes to its content (no tall empty sheet) */
 .ls-editor .pf-ed-heading { margin: 0; }
 .ls-editor .picker-sub { margin: 6px 0 0; }
-.ls-ed-section { display: grid; gap: 10px; margin-top: var(--s5); }
+.ls-ed-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: var(--s5); }
 .ls-ed-section .pf-ed-note { padding: 0 4px; }
 .ls-switches .ls-switch-row { padding: 12px 14px; }
 .ls-switches .ls-switch-row + .ls-switch-row { border-top: 1px solid var(--hairline); }

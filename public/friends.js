@@ -6,12 +6,12 @@
 // app.js passes in its helpers; this file keeps its own little state and asks app.js to redraw the You page.
 import { T } from './i18n.js';
 
-export function createFriends({ h, api, jsonPost, toast, icon, people, me, rerender, openProfile = null, invite = () => null, addFriend = null }) {
+export function createFriends({ h, api, jsonPost, toast, icon, people, me, rerender, openProfile = null, invite = () => null, addFriend = null, notice = null }) {
   const view = { loaded: false, loading: null, data: { friends: [], incoming: [], outgoing: [] }, query: '', results: null, searching: 0 };
 
   function load() {
-    view.loading ||= api('/api/friends').then((r) => { view.data = r; view.loaded = true; })
-      .catch(() => { view.loaded = true; }).finally(() => { view.loading = null; });
+    view.loading ||= api('/api/friends').then((r) => { view.data = r; view.loaded = true; view.error = null; })
+      .catch((err) => { view.loaded = true; view.error = err.message; }).finally(() => { view.loading = null; });
     return view.loading;
   }
   const needed = () => { if (view.loaded || view.loading) return; load().then(rerender); };
@@ -147,6 +147,7 @@ export function createFriends({ h, api, jsonPost, toast, icon, people, me, reren
     if (me()?.restricted || !me()?.email) return [];
     needed();
     const d = view.data;
+    if (view.error && notice && !d.friends?.length) return [notice(T('Couldn’t load Friends'), view.error, () => { view.error = null; view.loaded = false; rerender(); })];
     const body = [];
     if (d.incoming?.length) {
       body.push(h('div', { class: 'friends-block' }, h('p', { class: 'friends-label' }, T('Asked to be your friend')),
@@ -176,7 +177,7 @@ export function createFriends({ h, api, jsonPost, toast, icon, people, me, reren
     if (me()?.restricted || !me()?.email) return [];
     return (view.data.incoming || []).slice(0, limit).map((p) => row(p, T('Wants to be your friend'), ...answerButtons(p)));
   }
-  const summary = () => ({ friends: friendList().length, requests: incomingCount(), loaded: view.loaded });
+  const summary = () => ({ friends: friendList().length, requests: incomingCount(), loaded: view.loaded, failed: Boolean(view.error) });
 
   return { page, forYou, summary, addNodes, load, invalidate, friendList, incomingCount, waitingAsks, askLater, askSheet, jumpNext: () => { view.loaded = false; } };
 }

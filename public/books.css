@@ -486,6 +486,8 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page table.bk-wide { display: block; width: fit-content; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .bk-page table.bk-plain :is(td, th) { padding: .1em .3em; border: 0; }
 .bk-page sup, .bk-page sub { line-height: 0; }
+.bk-wait.is-late { animation: bk-late .2s .35s both; } /* a quick start shows no spinner */
+@keyframes bk-late { from { opacity: 0; } }
 .bk-page .bk-note, .bk-page .bk-empty, .bk-page .bk-wait { font-family: var(--body); color: var(--bk-dim); }
 .bk-page .bk-spin { border-color: var(--bk-line); border-top-color: var(--bk-accent); }
 .bk-r-foot {
@@ -499,14 +501,16 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* The reader's chips keep the paper's colours in every design: a skin's .chip (same specificity, loaded later) is
    made for Lilin's own pages and left white text on white paper, or light ink on a light accent. [role] lifts these
    one step above it. --bk-on-accent (book-reader.js) is black or white, whichever reads on the accent. */
-.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip { color: var(--bk-fg); background-color: transparent; border-color: var(--bk-line); }
+.bk-reader[role] :is(.bk-page, .bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip {
+  color: var(--bk-fg); background-color: transparent; border-color: var(--bk-line); }
 .bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-panel) .chip.primary { color: var(--bk-on-accent, #fff); background-color: var(--bk-accent); border-color: var(--bk-accent); }
-.bk-reader[role] .bk-r-return .chip { background-color: var(--bk-chrome); }
-.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip:not(.primary):hover:not(:disabled) { color: var(--bk-fg); background-color: color-mix(in srgb, var(--bk-fg) 8%, transparent); }
+.bk-reader[role] .bk-r-return .chip { background-color: var(--bk-bg); }
+.bk-reader[role][aria-modal] :is(.bk-page, .bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip:not(.primary) { --bl: color-mix(in srgb, var(--bk-fg) 28%, transparent); --hl: color-mix(in srgb, var(--bk-fg) 70%, transparent); } /* PHASE LOCK draws its edges with these: Lilin's were white on white paper */
+.bk-reader[role] :is(.bk-page, .bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip:not(.primary):hover:not(:disabled) { color: var(--bk-fg); background-color: color-mix(in srgb, var(--bk-fg) 8%, transparent); }
 
 /* contents and the Aa panel */
 .bk-r-panel {
-  position: absolute; z-index: 3; top: calc(var(--safe-top) + 62px); right: max(var(--gutter), 8px); width: min(380px, calc(100% - 16px)); max-height: calc(100% - var(--safe-top) - 80px);
+  position: absolute; z-index: 3; top: calc(var(--safe-top) + 62px); right: max(8px, min(var(--gutter), (100% - 380px) / 2)); width: min(380px, calc(100% - 16px)); /* the same gap on both sides of a phone */ max-height: calc(100% - var(--safe-top) - 80px);
   overflow-y: auto; padding: var(--s3) var(--s4) var(--s4); color: var(--bk-fg); background: var(--bk-bg);
   border: 1px solid var(--bk-line); border-radius: var(--r-md); box-shadow: 0 18px 50px rgb(0 0 0 / .35);
   animation: bk-sheet-in var(--d-2) var(--ease-out);
@@ -725,7 +729,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 
 /* the line at the bottom: chapter, minutes left, page */
 .bk-r-status {
-  position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 14px); display: flex; justify-content: space-between; gap: 14px;
+  position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 14px); display: flex; align-items: center; justify-content: space-between; gap: 14px;
   padding: 0 max(var(--bk-mx), 16px, env(safe-area-inset-right, 0px)) 0 max(var(--bk-mx), 16px, env(safe-area-inset-left, 0px)); font: 600 12px/1.2 var(--body); color: var(--bk-dim); pointer-events: none; font-variant-numeric: tabular-nums;
   transition: opacity var(--d-2);
 }
@@ -755,6 +759,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-note-dot { display: inline-grid; place-items: center; width: .85em; height: .85em; margin-left: 2px; vertical-align: super; color: var(--bk-accent); }
 .bk-note-dot svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .bk-fr { cursor: pointer; text-decoration: underline dotted var(--bk-accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.bk-note-dot, .bk-fr-dot { text-indent: 0; line-height: 1; } /* an indented paragraph's indent pushed the letter out of its dot */
 .bk-fr-dot { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 3px; padding: 0 .3em; vertical-align: super; border-radius: 999px; background: var(--bk-accent); color: var(--bk-on-accent, #fff); font: 800 .5em/1 var(--body); text-decoration: none; }
 .bk-flash { animation: bk-flash 1.8s ease-out; border-radius: 3px; }
 @keyframes bk-flash { 0%, 35% { background-color: color-mix(in srgb, var(--bk-accent) 40%, transparent); } }
@@ -813,7 +818,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   margin: 6px 0 10px; max-height: 9.6em; overflow: hidden; font: 15.5px/1.5 "Iowan Old Style", Palatino, Georgia, serif; color: var(--bk-dim);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.4em); mask-image: linear-gradient(to bottom, transparent, #000 2.4em);
 }
-.bk-r-return { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 48px); }
+.bk-r-return { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); bottom: calc(var(--safe-bottom) + 48px); }
 .bk-r-return[hidden] { display: none; }
 /* "You read further on another device": under the bar, a chip and its × (book-reader.js offerAhead) */
 .bk-r-ahead { position: absolute; z-index: 4; top: calc(var(--safe-top) + 66px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px);
@@ -831,6 +836,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-family: var(--body);
 }
 .bk-tts[hidden] { display: none; }
+body:has(.bk-tts:not([hidden])) .toast { bottom: calc(var(--safe-bottom) + 100px); } /* above the read-aloud bar, not on its buttons */
 .bk-tts .bk-r-btn { width: 40px; height: 40px; }
 .bk-tts .bk-r-btn svg { width: 20px; height: 20px; }
 .bk-tts .bk-tts-play { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
@@ -844,6 +850,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-panel .bk-seg { display: flex; width: 100%; margin: 0 0 10px; padding: 3px; background: var(--bk-line); border: 0; }
 .bk-r-panel .bk-seg button { flex: 1; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--bk-fg); background: none; border: 0; border-radius: 999px; font: 700 13.5px/1 var(--body); }
 .bk-r-panel .bk-seg button[aria-selected="true"] { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
+.bk-r-panel .bk-seg .bk-count { color: inherit; }
 .bk-r-panel .bk-seg button[aria-selected="true"] .bk-count { color: inherit; opacity: .8; }
 .bk-r-panel .bk-r-set { grid-template-columns: 86px 1fr; }
 .bk-r-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; font-size: 13px; font-weight: 600; color: var(--bk-dim); }
@@ -1409,6 +1416,9 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-search:focus-within { border-color: var(--bk-accent); }
 .bk-search .bk-ico svg { width: 18px; height: 18px; }
 .bk-search input { flex: 1; min-width: 0; height: 100%; padding: 0; font: 500 15px/1 var(--body); color: var(--bk-fg); background: none; border: 0; outline: none; }
+.bk-reader[role][aria-modal] :is(.bk-search input, .bk-note-in):focus-visible { outline: none; } /* the box itself lights up */
+:root .bk-reader ::selection { color: var(--bk-fg); background: color-mix(in srgb, var(--bk-accent) 32%, transparent); } /* the paper's ink: Lilin's own is white */
+.bk-search input::-webkit-search-cancel-button { filter: grayscale(1); }
 .bk-q-snip { display: block; font-size: 14px; line-height: 1.45; color: var(--bk-fg); }
 .bk-q-snip mark { color: inherit; background: color-mix(in srgb, var(--bk-accent) 35%, transparent); border-radius: 2px; }
 .bk-page .bk-found { background: color-mix(in srgb, var(--bk-accent) 28%, transparent); border-radius: 2px; }
@@ -1431,7 +1441,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* footnotes in the pop-up */
 .bk-pop-note { max-height: 40vh; overflow-y: auto; font-family: "Literata", Georgia, serif; font-size: 15px; line-height: 1.5; }
 .bk-pop-note p { margin: 0 0 .5em; }
-.bk-pop-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+.bk-pop-note + .bk-pop-row { justify-content: flex-end; margin-top: 10px; } /* a footnote's Go to the note; the colours start at the left */
 /* read aloud: room for the voice's name, speed as presets */
 .bk-tts-voice { max-width: 150px; }
 .bk-tts-rate { max-width: 74px; }
@@ -1472,3 +1482,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 }
 /* a weak copy (the server's poorCopy), said quietly under the buttons */
 .bk-s-do .bk-poor { display: block; max-width: 46ch; margin: var(--s1) 0 0; font-size: 13px; line-height: 1.4; color: var(--text-3); }
+
+/* Fingers: the pop-up's colours and buttons answer on the space around them too (44 px high, no gaps between them). */
+@media (pointer: coarse) {
+  .bk-dot, .bk-pop-btn { position: relative; }
+  .bk-dot::after { content: ""; position: absolute; inset: -9px -5px; }
+  .bk-pop-btn::after { content: ""; position: absolute; inset: -3px; }
+  .bk-r-status .bk-r-st-r { margin-block: -16px; } /* a 44 px button in a 12 px line */
+}

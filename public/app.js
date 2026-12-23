@@ -5116,7 +5116,7 @@ const notices = createNotices({ h, api, jsonPost, toast: (t) => toast(t), ago: (
 const people = createPeople({ h, api, toast, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener) }); // faces and profile pictures (people.js); a face with an id opens its profile
 const social = createSocial({ h, api, jsonPost, toast, icon, people }); // likes, Popular, watch parties, Wrapped (social.js)
 // friends: You → Friends (friends.js); requests are also For you cards and light the You tab's dot
-const friendsUI = createFriends({ h, api, jsonPost, toast, icon, people, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener), invite: friendsInvite,
+const friendsUI = createFriends({ h, api, jsonPost, toast, icon, people, notice, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener), invite: friendsInvite,
   addFriend: (opener) => invite.open({ kind: 'friend' }, opener),
   rerender: () => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); invite.refresh('friend'); } });
 // One Invite sheet (invite.js): Lilin and Friend open in the picker; Room, Pick and Moment draw where they're used.
@@ -5231,7 +5231,7 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
   openTitle: (t) => openDetails(t, null), openProfile: (p) => profiles.open(p, null),
   washColour: (url) => washColour(url), logoIsDark: (url) => logoIsDark(url), logoIsLight: (url) => logoIsLight(url),
   medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
-const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
+const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, notice, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
   openTitle: openTitleFromProfile,
   openComic: (id) => mangaUI.openSeries(id), // Liked: a comic opens its series sheet over the profile
   overlay: { push: pushOverlay, close: closeTopOverlay },
@@ -5322,7 +5322,7 @@ function openCustomizeHome(opener) {
 // timeplan (time-plan-ui.js): Discover's "Got 45 minutes?" row, a show page's time to finish, Up next's "ends at".
 // Owners: You → Clean up history. A removal changes the profile's numbers, so You's tiles are asked again.
 // Get it when it's out (waits.js): the waits, their buttons and notes, You → Waiting for.
-const waitsUI = createWaits({ h, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), me: () => state.me, canWait: () => canGet(),
+const waitsUI = createWaits({ h, notice, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), me: () => state.me, canWait: () => canGet(),
   ago: (ms) => ago(ms), openTitle: (t, opener, w) => openWaited(t, opener, w),
   onChange: () => { readyTick(); redrawEpisodeList(); if (state.route === 'you/waiting') redrawYouPage(); if (state.view === 'you') renderYouRows(); } });
 // A wait's title from the list: its page; one that's here plays.
@@ -9099,7 +9099,7 @@ medialogBtn.addEventListener('click', (e) => {
   const session = current;
   medialogUI.openEditor(target, { title: watchAbout(current).title, onClose: () => { if (resume && current === session && !playerEl.hidden) video.play().catch(() => {}); } });
 });
-const momentsUI = createMoments({ h, api, jsonPost, toast, icon, people, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
+const momentsUI = createMoments({ h, api, jsonPost, toast, icon, people, notice, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
   current: () => current, subCues: () => (subTrack?.cues ? [...subTrack.cues] : []), inRoom: () => Boolean(party),
   describe: (f) => {
     const show = f.show != null ? state.libraryShows.find((s) => s.id === f.show) : null;
@@ -11632,8 +11632,8 @@ function loadYouData() {
   if (Date.now() - youView.asked < 30000) return;
   youView.asked = Date.now();
   const jobs = [profiles.mine().catch(() => null)];
-  if (sharesSocial() && !friendsUI.summary().loaded) jobs.push(friendsUI.load());
-  if (!momentsUI.summary().loaded) jobs.push(momentsUI.load());
+  if (sharesSocial() && (!friendsUI.summary().loaded || friendsUI.summary().failed)) jobs.push(friendsUI.load());
+  if (!momentsUI.summary().loaded || momentsUI.summary().failed) jobs.push(momentsUI.load());
   if (!pactsUI.loaded()) jobs.push(pactsUI.load()); // together: asks wait here too
   if (!state.me.isOwner && !ideasView.loaded) jobs.push(loadIdeas());
   youView.loading = true;
@@ -11757,12 +11757,12 @@ function youRowMeta(sub) {
     case 'liked': return st && (st.likes ? n1(st.likes, T('1 title'), T('{0} titles', st.likes)) : T('Nothing yet'));
     case 'friends': {
       const f = friendsUI.summary();
-      if (!f.loaded) return null;
+      if (!f.loaded || f.failed) return null;
       return [n1(f.friends, T('1 friend'), T('{0} friends', f.friends)), f.requests && n1(f.requests, T('1 request'), T('{0} requests', f.requests))].filter(Boolean).join(' · ');
     }
     case 'moments': {
       const m = momentsUI.summary();
-      if (!m.loaded) return null;
+      if (!m.loaded || m.failed) return null;
       if (m.unseen) return n1(m.unseen, T('1 new from a friend'), T('{0} new from friends', m.unseen));
       const all = m.mine + m.shared;
       return all ? n1(all, T('1 moment'), T('{0} moments', all)) : T('Clip one from the player’s ⋯ menu');
