@@ -59,7 +59,7 @@ function accessFixture() {
   const now = Math.floor(Date.now() / 1000);
   const good = { aud: ['aud123'], iss: 'https://team.cloudflareaccess.com', email: 'Member@Example.com', exp: now + 600, iat: now };
   const trust = createTrust({ trustedProxies: '127.0.0.1', teamDomain: 'team.cloudflareaccess.com', audience: 'aud123', fetchImpl });
-  return { trust, sign, good, fetches: () => certFetches };
+  return { trust, sign, good, fetchImpl, fetches: () => certFetches };
 }
 
 test('with Access verification, the email comes from a valid token only', async () => {
@@ -107,4 +107,22 @@ test('on a path the proxy leaves open, an identity header is the visitor’s own
   // The proxy's own headers still say where the visit came from.
   assert.equal(claimed.headers['cf-ray'], 'x');
   assert.equal(claimed.headers['cf-connecting-ip'], '203.0.113.9');
+});
+
+test('with only the team known (Lilin is Access’s sign-in), the header needs Access’s own token beside it', async () => {
+  const { sign, good, fetchImpl } = accessFixture();
+  const trust = createTrust({ teamDomain: '', audience: '', oidcRedirectUris: 'https://team.cloudflareaccess.com/cdn-cgi/access/callback', fetchImpl });
+  assert.equal(trust.mode, 'access-jwt');
+  const typed = req('127.0.0.1', { [ID]: 'owner@example.com' });
+  await trust.sanitize(typed);
+  assert.equal(typed.headers[ID], undefined);
+  const signed = req('127.0.0.1', { [ID]: 'owner@example.com', 'cf-access-jwt-assertion': sign(good) });
+  await trust.sanitize(signed);
+  assert.equal(signed.headers[ID], 'member@example.com');
+  // The cookie copy outlives a sign-out, so it isn't enough here.
+  const cookieOnly = req('127.0.0.1', { cookie: `CF_Authorization=${sign(good)}` });
+  await trust.sanitize(cookieOnly);
+  assert.equal(cookieOnly.headers[ID], undefined);
+  // Another sign-in service says nothing about Access.
+  assert.equal(createTrust({ teamDomain: '', audience: '', oidcRedirectUris: 'https://sso.example.com/callback' }).mode, 'trusted-proxy');
 });
