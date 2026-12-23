@@ -9,7 +9,7 @@
 import { T, locale } from './i18n.js';
 import { contentsItems, contentsKinds } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
-import { createReader, localDay, readingAgain, resolveHref } from './book-reader.js';
+import { createReader, localDay, openingAt, readingAgain, resolveHref } from './book-reader.js';
 import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
 import { viewingAs } from './view-as.js';
 import { isAway, offline } from './books-offline.js';
@@ -1364,7 +1364,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     s.book = () => d || b;
     // Back from reading: your new place on the button, the line under it and the contents.
     s.refresh = () => api(`/api/books/${b.id}`).then((x) => { d = x; b.progress = x.progress; err = null; s.render(); }).catch(() => {});
-    api(`/api/books/${b.id}`).then((x) => { d = x; if (!readOnly()) shelf.follow(x); }).catch((e) => { err = e.message; }).finally(() => s.render());
+    api(`/api/books/${b.id}`).then((x) => { d = x; if (!readOnly()) { shelf.follow(x); fetchAhead(x); } }).catch((e) => { err = e.message; }).finally(() => s.render());
     if (b.format !== 'pdf') {
       api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; s.render(); }).catch(() => {});
       api(`/api/books/${b.id}/friends`).then((x) => { st.people = x.people; s.render(); }).catch(() => {});
@@ -1478,6 +1478,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // The server lost the file and there's no copy saved on this device: nothing to open.
   const gone = (b) => Boolean(b?.missing) && !shelf.isSaved(b.id);
+  // The chapter Read opens, fetched while the book's page is open (one book's, the last one looked at).
+  let aheadOf = null; // { id, chapter, answer }
+  function fetchAhead(book) {
+    if (book.format === 'pdf' || !book.chapters?.length) return;
+    const chapter = openingAt(book), mine = { id: book.id, chapter, answer: api(`/api/books/${book.id}/chapter/${chapter}`) };
+    aheadOf = mine;
+    mine.answer.catch(() => { if (aheadOf === mine) aheadOf = null; });
+  }
   function openReader(book, at = null) {
     if (gone(book)) { openBook(book); return; }
     if (readOnly()) { toast(T('Books don’t open while you’re viewing as someone else.')); return; }
@@ -1490,7 +1498,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
     let inner = null;
     const r = { bookId: book.id, close: () => inner.close() };
-    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
+    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, ahead: (i) => (aheadOf?.id === book.id && aheadOf.chapter === i ? aheadOf.answer : null), onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }

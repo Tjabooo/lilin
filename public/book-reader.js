@@ -129,6 +129,11 @@ export function resolveHref(base, href) {
 }
 // A finished book being read again: a place well before the end. (Finished stays; opening it carries on from there
 // instead of the first page. Just finished, the place is the end, and it opens at the start.)
+// Which chapter a book most likely opens at, from what's known before its answer is here.
+export const openingAt = (book, at = null, unsent = null) => {
+  const p = unsent && !(book.progress?.at > unsent.t) ? unsent : book.progress;
+  return at ? at.chapter ?? 0 : p && (!p.done || readingAgain(p)) ? p.chapter || 0 : 0;
+};
 export const readingAgain = (p) => Boolean(p?.done && p.percent >= 1 && p.percent < 90);
 // Reading speed: a new sample (words a minute) folded into the old one; silly samples (skimming, a nap) are dropped.
 export const WPM_DEFAULT = 230;
@@ -281,7 +286,7 @@ const DAY = 86400000;
 // ---------- the reader ----------
 
 // el: the overlay (books.js made it); book: { id, title, authors, format }; at: { chapter, pos, frag } to open at.
-export function createReader(el, book, at, { h, api: request, jsonPost, toast, closeTopOverlay, pushOverlay = null, onClose, onPdf = null, keptFirst = false }) {
+export function createReader(el, book, at, { h, api: request, jsonPost, toast, closeTopOverlay, pushOverlay = null, onClose, onPdf = null, keptFirst = false, ahead = null }) {
   const api = offline().api(request, { keptFirst }); // without a connection: the saved copy, and changes wait their turn
   let bookOnly = ownPrefs(book.id); // "This book only": the settings live under this book
   let prefs = loadPrefs(book.id);
@@ -1774,7 +1779,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   // ---------- chapters ----------
   async function fetchChapter(i) {
     if (cache.has(i)) return cache.get(i);
-    const p = api(`/api/books/${book.id}/chapter/${i}`);
+    const p = ahead?.(i) || api(`/api/books/${book.id}/chapter/${i}`); // (ahead: the book's page has it on its way already)
     cache.set(i, p);
     p.catch(() => cache.delete(i));
     while (cache.size > 4) cache.delete(cache.keys().next().value);
@@ -1799,7 +1804,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     scrolledDown = 0;
     n = Math.max(0, Math.min(d.chapters.length - 1, i));
     const want = n, mine = ++token;
-    if (!cache.has(n)) { page.replaceChildren(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))); foot.replaceChildren(); }
+    if (!cache.has(n) || !page.firstChild) { page.replaceChildren(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))); foot.replaceChildren(); }
     let c;
     try { c = await fetchChapter(n); }
     catch (e) {
@@ -1949,7 +1954,10 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
 
   const start = async () => {
     retry = null;
-    try { d = await api(`/api/books/${book.id}`); }
+    const info = api(`/api/books/${book.id}`, { headers: { 'X-Lilin-Reading': '1' } });
+    // The chapter it most likely opens at, asked for at the same time instead of after the answer.
+    if (book.format !== 'pdf') fetchChapter(openingAt(book, at, unsent())).catch(() => {});
+    try { d = await info; }
     catch (e) {
       if (closed) return;
       const again = !(e?.status >= 400 && e.status < 500);
