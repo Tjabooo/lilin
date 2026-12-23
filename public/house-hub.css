@@ -18,6 +18,8 @@
   #house-body .hub-tools .tool-grid > .tool { min-height: 112px; }
 }
 .hub-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+/* Server rules, People…: room between a card and the next heading (PHASE LOCK sets its own) */
+:where(#house-body) .set-group + .set-group { margin-top: var(--s5); }
 #house-body .hub-head > .set-head { flex: 1 1 auto; min-width: 0; margin: 0; }
 .hub-head > .chip { flex: none; }
 .hub-note { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--text-2); }

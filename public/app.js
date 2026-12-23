@@ -9115,7 +9115,7 @@ const mangaUI = createManga({ h, emptyPage, api, jsonPost, toast, actionToast, r
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
-const booksUI = createBooks({ h, emptyPage, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const booksUI = createBooks({ h, emptyPage, notice, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 booksUI.onSaved(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
@@ -11105,7 +11105,7 @@ window.addEventListener('pageshow', (event) => {
 
 // ---------- search box + tabs ----------
 const input = $('#q');
-const notesView = createNotesView({ h, icon, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
+const notesView = createNotesView({ h, icon, notice, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
   playVideo: (a) => openPlayer({ kind: 'note', id: a.fileId, key: `note:${a.fileId}`, title: a.name }),
   overlay: { push: pushOverlay, close: closeTopOverlay },
   clearQuery: () => clearFilter('notes') });
@@ -14155,7 +14155,7 @@ function activityDevice(entry) {
 
 // ---------- pulse: playback health (pulse.js) ----------
 // House → Pulse for owners, You → Pulse for members who may see Activity; also the drives' fill forecast (diskRows).
-const pulseUI = createPulse({ h, api, people, segmented, clock, fmtBytes,
+const pulseUI = createPulse({ h, notice, api, people, segmented, clock, fmtBytes,
   openTitle: (t, opener) => openDetails(t, opener),
   openPerson: (s) => { state.activityPerson = s.user; setView(state.status?.admin ? 'house/activity' : 'you/activity'); },
   // the page itself, or the House tiles (Pulse's tile says how the last 24 hours went)

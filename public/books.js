@@ -94,7 +94,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null }) {
+export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;
@@ -464,7 +464,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
     if (getting.size) kids.push(h('ul', { class: 'bk-uploads bk-getting' }, [...getting.values()].map((g) => h('li', {}, h('span', {}, g.title),
       h('span', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), g.since))))));
     if (!lib) {
-      kids.push(libErr ? h('div', { class: 'bk-empty' }, h('h3', {}, T('Couldn’t load your books')), h('p', {}, libErr), h('button', { type: 'button', class: 'chip', onclick: () => { libErr = null; render(); load(true); } }, T('Try again')))
+      kids.push(libErr ? notice(T('Couldn’t load your books'), libErr, () => { libErr = null; render(); load(true); })
         : h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Opening your library…')));
       return kids;
     }
@@ -816,7 +816,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   function homeBody() {
     const d = cat.home;
     if (!d) {
-      if (cat.err) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Couldn’t load Discover')), h('p', {}, cat.err), h('button', { type: 'button', class: 'chip', onclick: () => loadHome(true) }, T('Try again')))];
+      if (cat.err) return [notice(T('Couldn’t load Discover'), cat.err, () => loadHome(true))];
       if (!cat.busy) loadHome();
       return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'bk-skel' }, Array.from({ length: 6 }, () => h('i')))];
     }
@@ -919,7 +919,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   }
 
   function searchBody() {
-    if (searchErr) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Search didn’t work')), h('p', {}, searchErr), h('button', { type: 'button', class: 'chip', onclick: () => { const q = query; query = ''; runSearch(q); } }, T('Try again')))];
+    if (searchErr) return [notice(T('Search didn’t work'), searchErr, () => { const q = query; query = ''; runSearch(q); })];
     if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.search(), searchSince || Date.now()))];
     if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query), ' ', T('Check the spelling, or try the author’s name.')),
       // "Brott och straff" while reading in English: it's there, in the other languages.
@@ -970,7 +970,8 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
           onclick: () => { if (L.sort === v) return; Object.assign(L, { sort: v, items: [], page: 0, more: true, error: null, busy: false }); loadList(); },
         }, label))))];
     if (L.items.length) kids.push(h('div', { class: 'bk-tiles' }, L.items.map((c) => tile(c))));
-    if (L.error) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
+    if (L.error && !L.items.length) kids.push(notice(T('Couldn’t open this list'), L.error, () => { L.error = null; loadList(); }));
+    else if (L.error) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
     else if (L.busy) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Loading…')));
     else if (!L.items.length) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, T('Nothing here yet.'))));
     else if (L.more) {

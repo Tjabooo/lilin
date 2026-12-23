@@ -833,6 +833,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   display: flex; align-items: center; gap: 2px; padding: 3px 3px 3px 4px; border-radius: 999px; background: var(--bk-chrome); border: 1px solid var(--bk-line);
   box-shadow: 0 10px 30px rgb(0 0 0 / .25); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: bk-sheet-in var(--d-2) var(--ease-out); }
 .bk-r-ahead[hidden] { display: none; }
+.bk-reader.panel-open .bk-r-ahead { visibility: hidden; } /* waits until Contents, Text or Search is closed */
 .bk-reader[role] .bk-r-ahead .chip { min-width: 0; white-space: normal; text-align: left; color: var(--bk-fg); background-color: transparent; border-color: transparent; }
 .bk-r-ahead.is-tip { top: auto; bottom: calc(var(--safe-bottom) + 44px); }
 .bk-r-tip { margin: 0; padding: 8px 4px 8px 14px; font: 600 14px/1.4 var(--body); color: var(--bk-fg); text-wrap: balance; }
