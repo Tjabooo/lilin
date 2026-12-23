@@ -102,7 +102,7 @@
 .pf-align-center .pf-sub { justify-content: center; }
 .pf-handle { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-dot { opacity: .6; }
-.pf-bio { max-width: 34em; margin: 12px 0 0; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; color: color-mix(in srgb, var(--text) 92%, var(--text-2)); }
+.pf-bio { text-wrap: pretty; max-width: 34em; margin: 12px 0 0; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; color: color-mix(in srgb, var(--text) 92%, var(--text-2)); }
 .pf-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: 8px 14px; margin-top: 16px; }
 .pf-align-center .pf-actions { justify-content: center; }
 .pf-actions .chip { min-height: 38px; }
@@ -267,7 +267,7 @@
 .pf-diary-head .pf-diary-title { margin-bottom: 0; }
 .pf-diary-filter { display: flex; gap: 6px; }
 .pf-diary-filter .chip { min-height: 32px; padding-inline: 12px; font-size: 13px; }
-.pf-entry-day.is-range { font-size: 12px; letter-spacing: -.03em; white-space: nowrap; }
+.pf-entry-day.is-range { margin-inline: -4px; font-size: 12px; letter-spacing: -.03em; white-space: nowrap; }
 .pf-show-run { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; border-bottom: 1px solid var(--hairline); }
 .pf-show-run > .pf-entry { border-bottom: 0; }
 .pf-run-toggle { display: grid; place-items: center; width: 36px; height: 100%; min-height: 44px; padding: 0; color: var(--text-2); background: none; border: 0; }

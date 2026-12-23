@@ -50,6 +50,13 @@
 .ls-order-poster { flex: none; width: 28px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 3px; background: var(--surface-1); }
 .ls-order .pf-order-name { min-width: 0; padding-block: 6px; line-height: 1.3; overflow-wrap: anywhere; }
 .ls-order li > :not(.pf-order-name) { flex: none; }
+:root[data-skin="phase"] .ls-order .pf-order-name { padding-left: 29px; } /* a second line starts under the title, not under its number */
+:root[data-skin="phase"] .ls-order .pf-order-name::before { min-width: 0; width: 29px; margin: 0 0 0 -29px; }
+@media (max-width: 560px) { /* three buttons and a poster leave the title little room: all of it for the words */
+  .ls-order li { gap: 4px; }
+  :root .ls-order .pf-order-name { padding-left: 4px; font-size: 14px; }
+  :root .ls-order .pf-order-name::before { display: none; }
+}
 .ls-delete { color: #ff8a8a; }
 .ls-delete.confirm { color: #fff; background: #b4232a; border-color: #b4232a; }
 
