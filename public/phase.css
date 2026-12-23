@@ -1303,10 +1303,11 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .title-bar .row-more { --chip-bg: transparent; }
 #sheet .sheet-close { --bl: rgb(255 255 255 / .34); --hl: rgb(255 255 255 / .85); border-radius: 0; }
 /* press: one frame of a lit edge; focus: the hairline turns solid text colour, drawn inside so nothing clips it */
-:is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):active { --bl: var(--ph-you); --hl: var(--ph-you); transition: none; }
-:is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):focus-visible { outline: none; --bl: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
-:is(.play-btn, .btn-primary):not(.player *):focus-visible { box-shadow: inset 0 0 0 2px var(--on-bulb-bold); }
-.btn-glass:focus-visible, #sheet .sheet-close:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
+:root:root :is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):active:not(:disabled) { --bl: var(--ph-you); --hl: var(--ph-you); transition: none; }
+:root:root :is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):focus-visible { outline: none; --bl: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+:root:root .chip:is([aria-pressed="true"], [aria-selected="true"], .primary, .friend-yes):not(.player *):focus-visible { box-shadow: inset 0 0 0 2px var(--text), inset 0 0 0 4px var(--velvet); } /* filled: a dark line inside, or the frame drowns in the fill */
+:root:root :is(.play-btn, .btn-primary):not(.player *):focus-visible, #sheet .sheet-content .play-btn:not(:disabled):focus-visible { box-shadow: inset 0 0 0 2px var(--on-bulb-bold); }
+:root:root .btn-glass:not(.player *):focus-visible, #sheet .sheet-close:focus-visible, :root #picker .sheet-close:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
 
 /* poster corners (round 2h): the index moves to the bottom-left, above the progress meter, so it never meets the
    top-left "Plays instantly" mark or the top-right New/SVT badges; the badges themselves become chamfered cells */
