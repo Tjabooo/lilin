@@ -668,8 +668,8 @@ export function view(viewer, target) {
   const self = sight === 'self';
   const person = { id: target.id, name: target.name, avatar: target.avatar, handle: p.handle };
   const friend = self ? null : isRestricted(viewer) || isRestricted(target) ? 'unavailable' : stateBetween(viewer.id, target.id);
-  // Locked: colours and fonts only. No uploaded banner (the picture is theirs to share), no status.
-  if (sight === 'locked') return { person, me: false, locked: true, visibility: p.visibility, friend, look: { ...p.look, upload: null, banner: p.look.banner === 'upload' ? 'gradient' : p.look.banner }, sections: [] };
+  // Locked: colours and fonts only. No uploaded banner (the picture is theirs to share), no picked title, no status.
+  if (sight === 'locked') return { person, me: false, locked: true, visibility: p.visibility, friend, look: { ...p.look, upload: null, bannerKey: null, bannerImage: null, banner: p.look.banner === 'upload' ? 'gradient' : p.look.banner }, sections: [] };
   // friends: Restrict. A restricted person still sees their own page, as a private one: nothing on it hints at other
   // people (no friends, comments, taste match, lists, reviews or stars, no Edit or Share). solo tells the page.
   const solo = self && isRestricted(target);
