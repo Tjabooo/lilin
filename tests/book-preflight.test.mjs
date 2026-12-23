@@ -29,8 +29,8 @@ test('ordinary, unreadable and other files pass; one that takes too long does no
     const at = performance.now();
     assert.equal(await readsInTime('epub', slow), false, 'stopped by the clock');
     assert.ok(performance.now() - at < 10000);
-    // a damaged chapter before the slow one hides nothing
-    const damaged = book({ chapters: ['<p>damaged</p>', `<p>${'&nbsp;'.repeat(30000)}x</p>`] });
+    // a damaged chapter (one the contents don't list) before the slow one hides nothing
+    const damaged = book({ chapters: [para().repeat(20), `<p>${'&nbsp;'.repeat(30000)}x</p>`, para()], toc: [['One', 'c1.xhtml'], ['Two', 'c2.xhtml']] });
     const local = damaged.indexOf('c0.xhtml');
     damaged.fill(0xff, local + 8, local + 20);
     assert.equal(await readsInTime('epub', damaged), false, 'every chapter is tried');
