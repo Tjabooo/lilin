@@ -29,6 +29,7 @@ import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
 import { pickBest, swarmOf, pickEpisode, choose, preferUhdAhead, fitsUhdAhead, fitsSharpWatch, fitsWatch, fidelity, languageFit, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
+import { withoutPaths } from './plain-paths.js';
 
 const jobs = new Map();          // id -> job
 const JOB_TTL = 60 * 60 * 1000;
@@ -78,7 +79,7 @@ export function startSmartJob(spec, deps) {
   if (spec.dub) deps = dubbedOnly(deps);
   (spec.type === 'tv' ? (spec.upgrade ? runUpgrade : runSeason)(job, { ...spec, only }, deps) : runFilm(job, spec, deps)).catch((e) => {
     job.state = 'failed';
-    job.error = e.status === 503 ? 'Lilin can’t get new titles right now.' : e.message || String(e);
+    job.error = e.status === 503 ? 'Lilin can’t get new titles right now.' : withoutPaths(e.message || String(e));
     job.message = job.error;
     job.step = null;
     deps.log?.(`[smart] ${spec.title}${spec.season != null ? ` S${pad(spec.season)}` : ''}: ${e.message || e}`);

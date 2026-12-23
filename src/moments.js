@@ -26,6 +26,7 @@ import { trackChild } from './load.js';
 import { background } from './priority.js';
 import { page, baseUrl, esc, playerPage } from './clips.js';
 import { translateHtml } from './i18n.js';
+import { withoutPaths } from './plain-paths.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -247,7 +248,7 @@ async function cut(id) {
   } catch (e) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {});
     console.warn(`[moments] ${id}: ${e.message}`);
-    db().prepare("UPDATE moments SET state = 'failed', error = ? WHERE id = ?").run(String(e.message || 'failed').slice(0, 300), id);
+    db().prepare("UPDATE moments SET state = 'failed', error = ? WHERE id = ?").run(withoutPaths(e.message || 'failed').slice(0, 300), id);
   }
 }
 

@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { execFile, spawn } from 'node:child_process';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
+import { withoutPaths } from './plain-paths.js';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 
@@ -195,7 +196,7 @@ export function friendlyError(e) {
   if (/No space left/i.test(msg)) return 'The server’s disk is full. Try again later.';
   if (/ENOENT|No such file or directory/i.test(msg)) return 'The video isn’t on the server any more (it may have been replaced by a better copy). Open it again and choose Download to phone.';
   if (/Invalid data|moov atom|corrupt|Error while decoding/i.test(msg)) return 'The video file looks damaged, so it can’t be copied. Report it from the player and it’ll be replaced.';
-  return msg;
+  return withoutPaths(msg);
 }
 
 export class TravelStore {

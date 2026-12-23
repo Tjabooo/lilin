@@ -13,6 +13,7 @@ import { GB, freeBytes, pickEvictions, sameDrive } from './disk-space.js';
 import { diskSlot, diskSlotNow } from './disk-slots.js';
 import { writeStateFile } from './state-file.js';
 import { isPaused } from './lifecycle.js';
+import { withoutPaths } from './plain-paths.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -1739,8 +1740,8 @@ async function runJob(lane, job, adopted = null) {
       console.warn(`[convert] ${path.basename(job.file)}: ${why}.`);
       return;
     }
-    const msg = e.message || String(e);
-    console.warn(`[convert] failed: ${path.basename(job.file)}: ${msg}`);
+    console.warn(`[convert] failed: ${path.basename(job.file)}: ${e.message || e}`);
+    const msg = withoutPaths(e.message || String(e)); // the player and the banner show it
     const key = failureKey(job.file);
     // A crash without an error line (transient) is tried again after 30 min, 1 h, 2 h; then it sticks like any failure.
     const tries = e.transient ? (failures[key]?.tries || 0) + 1 : 0;
