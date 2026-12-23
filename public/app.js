@@ -396,13 +396,13 @@ function lastTimeOnPage(c) {
 // The connection test runs a few seconds after the app opens, so pressing Play rarely waits for it (connection.js).
 // Not while the page itself is still arriving: on a slow line up to 8 MB of test would hold back the first pictures (and
 // measure what they left over). Waits for quiet, at most a minute; Play measures by itself when it's needed sooner.
-const whenPageIsIn = async () => {
-  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); if (performance.now() - last < 2000) return false;
+const whenPageIsIn = async (calm = 2000) => {
+  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); if (performance.now() - last < calm) return false;
     // a picture on screen that's still on its way isn't in that list yet
     return ![...document.images].some((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; }); };
   const end = Date.now() + 60_000;
   await new Promise((ok) => { if (document.readyState === 'complete') ok(); else addEventListener('load', ok, { once: true }); });
-  while (!quiet() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 1000));
+  while (!quiet() && Date.now() < end) await new Promise((ok) => setTimeout(ok, Math.min(calm, 1000)));
 };
 setTimeout(() => { whenPageIsIn().then(() => measureSpeed()).catch(() => {}); }, 5000);
 const VERSION_PICKS = 'lilin:versions';
@@ -11108,10 +11108,11 @@ const partsFor = async (view) => {
   if ((view === 'clips' || view === 'editor') && !editorUI) editorUI = await (editorComing ||= makeEditor().catch((e) => { editorComing = null; throw e; }));
 };
 // The first page is in and the line is quiet: fetch what the other tabs need, so opening them doesn't wait.
-function warmParts() {
+async function warmParts() {
   const may = (id) => Boolean(resolve(id, state.me, state.status));
-  if (may('read')) import('./manga.js').catch(() => {});
-  if (may('books')) import('./books.js').catch(() => {});
+  const breath = () => new Promise((ok) => setTimeout(ok, 50)); // a tap in between isn't kept waiting
+  if (may('books')) { await booksPart.get().catch(() => {}); await breath(); }
+  if (may('read')) { await comicsPart.get().catch(() => {}); await breath(); }
   if (may('house/notes')) import('./notes-view.js').catch(() => {});
   if (may('house/clips')) import('./editor.js').catch(() => {});
 }
@@ -16306,7 +16307,8 @@ const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), 
   { const url = new URL(location.href); if (url.searchParams.has('title')) await openTitleLink(url); } // a "here" notification
   schedulePoll();
   connectLive();
-  whenPageIsIn().then(() => { warmParts(); pushDevice.registerWorker(); }); // a new worker downloads its offline pages: after this one
+  whenPageIsIn(400).then(warmParts).catch(() => {});
+  whenPageIsIn().then(() => pushDevice.registerWorker()); // a new worker downloads its offline pages: after this one
   if (!viewAsUi.viewing()) notices.showPending(); // owner popups: over everything, OK to carry on (view as: theirs stay unread)
   setTimeout(maybeShowWhatsNew, 1200); // let the first screen settle before showing update notes
   // For you (the You tab's dot) and friend requests waiting for an answer (their popup)
