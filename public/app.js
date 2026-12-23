@@ -9090,7 +9090,7 @@ const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), p
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 booksUI.onSaved(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
-const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, root: $('#friends-body'),
+const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, notice, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
   openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))),
   openComic: (id) => mangaUI.openSeries(id), findFriends: () => setView('you/friends'),
