@@ -344,14 +344,15 @@ function putDown(user, n) {
     detail: comic && n.part ? `${n.title} · ${n.part}` : n.title, meta: cleanMeta(meta) });
 }
 
+const kindOf = (meta) => `${meta?.mode || ''}|${meta?.done ?? ''}`;
 // recentKeys lives in memory, so a restart forgets it: the log itself says when the same line was last written
 // (a film's credits saving "finished" every 15 s logged it again after each restart).
-function loggedAt(user, action, mode, detail, quietMs) {
+function loggedAt(user, action, meta, detail, quietMs) {
   const since = Date.now() - quietMs;
   const text = String(detail || '').slice(0, 300);
   for (let i = events.length - 1; i >= 0 && events[i].at >= since; i--) {
     const e = events[i];
-    if (e.user === user && e.action === action && e.detail.toLowerCase() === text.toLowerCase() && (e.meta?.mode || '') === (mode || '')) return e.at;
+    if (e.user === user && e.action === action && e.detail.toLowerCase() === text.toLowerCase() && kindOf(e.meta) === kindOf(meta)) return e.at;
   }
   return 0;
 }
@@ -381,8 +382,8 @@ export function record(req, action, detail, { quietMs = 0, user: who = null, met
   if (untraced(req)) return;
   const user = who || userOf(req);
   if (action === 'exit' && endedSince(user, detail, Date.now() - EXIT_TWIN_MS)) return;
-  const key = `${user}|${action}|${meta?.mode || ''}|${String(detail || '').toLowerCase()}`; // a MAGIc search isn't a repeat of the same words typed
-  if (quietMs && Date.now() - (recentKeys.get(key) ?? loggedAt(user, action, meta?.mode, detail, quietMs)) < quietMs) return;
+  const key = `${user}|${action}|${kindOf(meta)}|${String(detail || '').toLowerCase()}`; // a MAGIc search isn't a repeat of the same words typed, nor a save's end of its start
+  if (quietMs && Date.now() - (recentKeys.get(key) ?? loggedAt(user, action, meta, detail, quietMs)) < quietMs) return;
   recentKeys.set(key, Date.now());
   if (recentKeys.size > 500) recentKeys.delete(recentKeys.keys().next().value);
   const entry = { at: at || Date.now(), user, device: deviceOf(req), location: locationOf(req), action, detail: String(detail || '').slice(0, 300) };

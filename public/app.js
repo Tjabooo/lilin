@@ -13528,9 +13528,9 @@ const ACTIVITY_TEXT = {
   download: (d) => T('started downloading {0}', d),
   delete: (d) => T('deleted {0}', d),
   travel: (d) => T('asked for a copy of {0}', d), // the server makes it; nothing is on their device yet
-  // It went to their device: kept inside Lilin, or saved as a file (src/travel.js copyLeaving). Older lines don't say which.
+  // It went to their device: kept inside Lilin, or saved as a file (server.js logSaving). Older lines don't say which, or whether it all arrived.
   offline: (d, meta) => (meta?.mode === 'lilin' ? T('saved {0} in Lilin to watch offline', d)
-    : meta?.mode === 'file' ? T('downloaded {0} as a file', d) : T('downloaded {0} to watch offline', d)),
+    : meta?.mode === 'file' ? (meta.done === true ? T('finished downloading {0} as a file', d) : meta.done === false ? T('started downloading {0} as a file', d) : T('downloaded {0} as a file', d)) : T('downloaded {0} to watch offline', d)),
   pause: (d) => T('paused the download of {0}', d),
   resume: (d) => T('resumed the download of {0}', d),
   // idle: Play now got it ready, but no picture ever showed (they'd gone to another tab)
@@ -13919,6 +13919,9 @@ function sessionLines(events) {
     const m = e.action === 'travel' && /^(.+?) for a phone(?: when it’s downloaded)? \((.+)\)$/.exec(e.detail || '');
     if (m && onPhone.has(videoKey(m[1]))) ridden.add(e);
   }
+  // The same for a file's start once its end is there; a start left alone is a download that hasn't finished.
+  const whole = new Map(events.filter((e) => e.action === 'offline' && e.meta?.done === true).map((e) => [`${e.meta.mode}|${videoKey(e.detail)}`, e.at]));
+  for (const e of events) if (e.action === 'offline' && e.meta?.done === false && whole.get(`${e.meta.mode}|${videoKey(e.detail)}`) >= e.at) ridden.add(e);
   // View as: each start and its stop are one visit. One line per person looked at ("viewed Lilin as X ×3", time spent as
   // a tag) instead of a "started" line and a "stopped" line that each count on their own.
   // One owner views as one person at a time, so starting on someone else ends the view before it.
@@ -13982,7 +13985,7 @@ function sessionLines(events) {
     const ep = own || action === 'play' ? null : episodeOf(subject);
     const clip = action === 'delete' && String(e.detail || '').startsWith('the clip ');
     const key = own ? `${action}|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
-      : action === 'offline' ? `offline|${e.meta?.mode || ''}|${ep ? `${ep.show}|${ep.season}` : subject}` // in Lilin and as a file stay apart
+      : action === 'offline' ? `offline|${e.meta?.mode || ''}|${e.meta?.done ?? ''}|${ep ? `${ep.show}|${ep.season}` : subject}` // in Lilin and as a file stay apart
       : clip ? 'delete|clips' // a clean-up of a dozen clips is one line, not a dozen
         : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,

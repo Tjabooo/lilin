@@ -1853,6 +1853,8 @@ export default {
   "asked for a copy of {0}": "bad om en kopia av {0}",
   "saved {0} in Lilin to watch offline": "sparade {0} i Lilin för att titta offline",
   "downloaded {0} as a file": "laddade ner {0} som en fil",
+  "started downloading {0} as a file": "började ladda ner {0} som en fil",
+  "finished downloading {0} as a file": "laddade klart {0} som en fil",
   "paused the download of {0}": "pausade nedladdningen av {0}",
   "resumed the download of {0}": "återupptog nedladdningen av {0}",
   "watched {0}": "såg {0}",
