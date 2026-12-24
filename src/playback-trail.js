@@ -1,7 +1,7 @@
 // The trail of a sitting (public/playback-trail.js), on the server: what a player may say in it, what the server itself
 // was doing at each moment (load.js around()), and what most likely caused each one. No database and no HTTP in here;
 // pulse.js stores the trail with the sitting, tools/why-lag.mjs prints it.
-const KINDS = ['start', 'stall', 'chop', 'crawl', 'resume', 'switch', 'net', 'hls', 'error', 'reconnect'];
+const KINDS = ['start', 'stall', 'chop', 'crawl', 'resume', 'switch', 'net', 'hls', 'error', 'reconnect', 'cast'];
 const TROUBLE = ['stall', 'chop', 'crawl', 'error', 'reconnect'];
 const TYPES = ['original', 'copy', 'hd', '1080', '720', '480'];
 const MAX = 40;
@@ -105,6 +105,7 @@ export function trailLines(trail, { startedAt, others = () => 0, needs = null } 
     else if (e.k === 'resume') bits.push(`back after a pause of ${span(e.ms || 0)}`);
     else if (e.k === 'switch') bits.push(`switched${e.to ? ` to ${e.to}` : ''}: ${SWITCHED[e.why] || '?'}`, e.mbps && `${e.mbps} Mbps assumed`);
     else if (e.k === 'net') bits.push(`connection ${e.what || '?'}`, e.type);
+    else if (e.k === 'cast') bits.push(`TV ${e.what || '?'}`);
     else if (e.k === 'hls') bits.push(`stream trouble: ${e.what || '?'}${e.code ? ` ${e.code}` : ''}${e.fatal ? ' (fatal)' : ''}`);
     else if (e.k === 'error') bits.push(`ERROR code ${e.code ?? 0}`);
     else if (e.k === 'reconnect') bits.push('"Reconnecting…"');

@@ -7516,7 +7516,8 @@ const TV_SPOT_MS = 20_000;
 const lostTvSpot = (session) => Boolean(session?.tvSpot) && (video.currentTime || 0) < 5;
 const spotNow = (session) => (lostTvSpot(session) ? session.tvSpot.time : video.currentTime || 0);
 function holdTvSpot(session, time) {
-  if (!session || !video.webkitCurrentPlaybackTargetIsWireless || !(time > 10)) return;
+  // burnedOnTv/onTvVersion: right after a swap Safari may not call it AirPlay yet.
+  if (!session || !(video.webkitCurrentPlaybackTargetIsWireless || burnedOnTv || onTvVersion) || !(time > 10)) return;
   const spot = session.tvSpot = { time };
   const source = session.sourceUrl;
   const events = ['canplay', 'playing', 'timeupdate'];
@@ -7749,22 +7750,39 @@ async function followSubsOnTv(session) {
   } catch (err) { if (current === session) toast(err.message); }
 }
 
-// Safari reports AirPlay off and on again whenever the video gets a new source, our own swaps included. "Off" during a
-// swap only counts if it's still off once the new source is ready.
+// Safari reports AirPlay off and on again whenever the video gets a new source, our own swaps included, and the "on" can
+// come seconds after the new source is ready. "Off" only counts once it has stayed off for a while with a source ready
+// (ebi 12-24: taken at its word, it brought the first version back, which made Safari report "on", and so on for ever).
+const OFF_TV_MS = 6000;
 async function reallyOffTv(session, generation) {
-  const until = Date.now() + 8000;
-  while (session.sourceSnapshot && current === session && generation === castGeneration && Date.now() < until) {
+  const mine = () => current === session && generation === castGeneration && !video.webkitCurrentPlaybackTargetIsWireless;
+  const giveUp = Date.now() + 20_000;
+  let since = Date.now();
+  while (mine() && Date.now() - since < OFF_TV_MS && Date.now() < giveUp) {
+    if (session.sourceSnapshot) since = Date.now();
     await new Promise((resolve) => { setTimeout(resolve, 250); });
   }
-  return current === session && generation === castGeneration && !video.webkitCurrentPlaybackTargetIsWireless;
+  return mine();
+}
+// Whatever Safari reports, one video goes to the TV with subtitles burned in at most twice a minute; after that it stays
+// on what's playing. Kept outside the session: coming back from a TV can load the video anew.
+let tvSwaps = [];
+function maySwapForTv(key) {
+  const now = Date.now();
+  tvSwaps = tvSwaps.filter((x) => now - x.at < 60_000);
+  if (tvSwaps.filter((x) => x.key === key).length >= 2) return false;
+  tvSwaps.push({ key, at: now });
+  return true;
 }
 
 async function onWireless(on) {
   const generation = ++castGeneration;
+  // For tools/why-lag.mjs: what Safari said about the TV, and whether the source was ours and ready.
+  if (current) playbackPulse.note('cast', { what: `${on ? 'on' : 'off'}${burnedOnTv ? 'Subs' : ''}${current.sourceSnapshot ? 'Loading' : ''}`, pos: Math.max(0, video.currentTime || 0) });
   if (on && party) { leaveWatchRoom(); toast(T('Left Watch Together: casting is not synchronized.')); }
   const session = current;
   if (!session) return;
-  if (!on && hasAirPlay && session.sourceSnapshot && !(await reallyOffTv(session, generation))) return;
+  if (!on && hasAirPlay && !(await reallyOffTv(session, generation))) return;
   if (on) cancelAudioIntent(session);
   renderAudioControls();
   renderQualityMenu();
@@ -7785,6 +7803,7 @@ async function onWireless(on) {
     // "On" again after our own swap: the TV has this stream already. Swapping once more would never end (ebi 12-24:
     // 15 streams in 35 seconds, and nothing on the TV).
     if (burnedOnTv?.lang === castBurnLang()) { onTvVersion = true; renderAudioControls(); return; }
+    if (!maySwapForTv(`${session.kind}:${mediaId(session)}:${castBurnLang()}`)) return;
     try {
       const link = await burnedTvLink(session, castBurnLang());
       if (current !== session || generation !== castGeneration) return;

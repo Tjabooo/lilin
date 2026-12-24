@@ -105,14 +105,17 @@ test('a track read again since it was fetched is loaded again', async () => {
 function casting({ subs = null } = {}) {
   const requests = [], swaps = [];
   const button = { hidden: false, classList: { remove() {} } };
+  const clock = { now: 1e6, tick: null };
   const context = vm.createContext({ T: englishT, current: { kind: 'lib', browserName: 'browser.mp4' }, party: null,
     castGeneration: 0, onTvVersion: false, hasAirPlay: true, hasRemotePlayback: false,
-    video: { webkitCurrentPlaybackTargetIsWireless: false }, setTimeout,
+    video: { webkitCurrentPlaybackTargetIsWireless: false },
+    // A clock the waits move themselves: six seconds of "still off?" take no time here.
+    Date: { now: () => clock.now }, setTimeout: (fn, ms) => { clock.now += ms; clock.tick?.(clock.now); setImmediate(fn); },
     cancelAudioIntent() {}, renderAudioControls() {}, renderQualityMenu() {}, refreshAudioMetadata() {}, mediaId: () => 'example',
     $: () => ({ textContent: '', hidden: false }), airplayBtn: button,
     api: () => { const request = deferred(); requests.push(request); return request.promise; },
     swapSource: url => swaps.push(url),
-    refitAfterCast: async () => false,
+    refitAfterCast: async () => false, browserVariant: () => 'browser', playbackPulse: { note() {} },
     // Subtitles on the TV (burned in): off unless the test turns them on.
     burnedOnTv: null, TV_FILES: ['mp4', 'm4v', 'mov'], toast() {}, renderCues() {}, leaveBurned() {},
     castBurnLang: () => subs, canBurnForTv: () => Boolean(subs),
@@ -120,8 +123,8 @@ function casting({ subs = null } = {}) {
     playBurned(session, link, lang) { swaps.push(link.url); context.burnedOnTv = { lang }; },
   });
   vm.runInContext(between('function resetCasting(', '// Only the current source'), context);
-  vm.runInContext(between('async function reallyOffTv(', '\nconst ccBtn ='), context);
-  return { context, requests, swaps, wireless: on => vm.runInContext(`onWireless(${on})`, context) };
+  vm.runInContext(between('const OFF_TV_MS', '\nconst ccBtn ='), context);
+  return { context, requests, swaps, clock, wireless: on => vm.runInContext(`onWireless(${on})`, context) };
 }
 const tvLink = { ext: 'mp4', name: 'original.mp4', url: '/original.mp4' };
 
@@ -174,12 +177,47 @@ test('AirPlay reported again after our own swap does not swap again', async () =
   assert.deepEqual(h.swaps, ['/burned/index.m3u8']);
 });
 
+// The real order on her iPhone: the new source is ready first, and "on" comes a second or two later.
+test('AirPlay coming back seconds after the new source is ready is not a disconnect', async () => {
+  const h = casting({ subs: 'en' });
+  const pending = h.wireless(true);
+  h.requests[0].resolve({ ext: 'm3u8', url: '/burned/index.m3u8' }); await pending;
+  const start = h.clock.now;
+  h.clock.tick = (now) => { if (now - start >= 3000) h.context.video.webkitCurrentPlaybackTargetIsWireless = true; };
+  await h.wireless(false);
+  await h.wireless(true);
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(h.swaps, ['/burned/index.m3u8']);
+});
+
+test('a real disconnect brings the phone version back', async () => {
+  const h = casting({ subs: 'en' });
+  const pending = h.wireless(true);
+  h.requests[0].resolve({ ext: 'm3u8', url: '/burned/index.m3u8' }); await pending;
+  const off = h.wireless(false);
+  for (let i = 0; i < 200 && h.requests.length < 2; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(h.requests.length, 2);
+  h.requests[1].resolve({ ext: 'mp4', name: 'browser.mp4', url: '/browser.mp4' }); await off;
+  assert.deepEqual(h.swaps, ['/burned/index.m3u8', '/browser.mp4']);
+  assert.equal(h.context.burnedOnTv, null);
+});
+
+test('however often AirPlay is reported, a video goes to the TV at most twice a minute', async () => {
+  const h = casting({ subs: 'en' });
+  for (let i = 0; i < 6; i++) {
+    h.context.burnedOnTv = null; h.context.onTvVersion = false;
+    const n = h.requests.length, pending = h.wireless(true);
+    h.requests[n]?.resolve({ ext: 'm3u8', url: `/burned/${i}` }); await pending;
+  }
+  assert.deepEqual(h.swaps, ['/burned/0', '/burned/1']);
+});
+
 test('a TV that starts a new source from 0:00 is sent back to the spot, and the start is never taken for it', () => {
   const listeners = new Map();
   let now = 0;
   const video = { currentTime: 1613, webkitCurrentPlaybackTargetIsWireless: true, seeking: false, paused: false,
     addEventListener(e, f) { listeners.set(e, f); }, removeEventListener(e) { listeners.delete(e); } };
-  const context = vm.createContext({ video, current: { ready: true, sourceUrl: 'a' }, Date: { now: () => now }, setTimeout: () => 1, clearTimeout() {} });
+  const context = vm.createContext({ video, burnedOnTv: null, onTvVersion: false, current: { ready: true, sourceUrl: 'a' }, Date: { now: () => now }, setTimeout: () => 1, clearTimeout() {} });
   vm.runInContext(between('const TV_SPOT_MS', 'function restorePlayback('), context);
   vm.runInContext('holdTvSpot(current, 1613)', context);
   video.currentTime = 0.9; now = 1500;
