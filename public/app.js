@@ -7680,7 +7680,30 @@ async function refitAfterCast(session, generation) {
 }
 const castBurnLang = () => (ccActive && ccActive !== 'und' ? ccActive : null);
 const canBurnForTv = (s) => Boolean(s) && ['lib', 'dl'].includes(s.kind) && !s.live && !party;
-const burnedTvLink = (session, lang) => api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=tv&sub=${encodeURIComponent(lang)}`);
+// What the TV gets (the server's tvLink): the audio heard now, and no more than a slow connection was given (the TV
+// streams over the same line). lang: subtitles to burn in, or null. stream: the TV refused the file.
+const slowLine = (s) => (['1080', '720', '480'].includes(String(s.speedStream)) ? String(s.speedStream) : null);
+const tvLink = (s, lang = null) => {
+  // Kept from when the cast began: a new source resets the player's own idea of which track is playing.
+  if (!s.tvTrack && s.audio?.actual != null && s.audio.source) s.tvTrack = { index: s.audio.actual, source: s.audio.source };
+  return api(`/api/play-link?kind=${s.kind}&id=${encodeURIComponent(mediaId(s))}&variant=tv&cast=1`
+  + (lang ? `&sub=${encodeURIComponent(lang)}` : '') + (slowLine(s) ? `&quality=${slowLine(s)}` : '') + (s.tvRefused ? '&stream=1' : '')
+    + (s.tvTrack ? `&track=${s.tvTrack.index}&trackSource=${encodeURIComponent(s.tvTrack.source)}` : ''));
+};
+// The TV couldn't open what it was sent: once per video, the H.264 stream every TV plays, from the same spot.
+// (A dropped connection, error 2, is not a refusal: the player reconnects.)
+function tvPlanB(session, why = 'refused') {
+  if (why === 'refused' && video.error?.code === 2) return false;
+  if (!hasAirPlay || !(onTvVersion || video.webkitCurrentPlaybackTargetIsWireless) || burnedOnTv || session.tvRefused || !canBurnForTv(session)) return false;
+  session.tvRefused = true;
+  playbackPulse.note('cast', { what: why, code: video.error?.code || 0 });
+  tvLink(session).then((link) => {
+    if (current !== session) return;
+    swapSource(link.url, () => refreshAudioMetadata(session, true));
+    onTvVersion = true;
+  }).catch((err) => { if (current === session) toast(err.message); });
+  return true;
+}
 const TV_FILES = ['mp4', 'm4v', 'mov'];
 
 function playBurned(session, link, lang, restore = null) {
@@ -7701,6 +7724,7 @@ function leaveBurned(session) {
 // stream goes in first and the cast picker opens on it. Only for a plain file playing (not through hls.js).
 async function castFromChrome() {
   const session = current;
+  if (session) session.tvTrack = null;
   const lang = castBurnLang();
   const burnable = lang && canBurnForTv(session) && !session.hlsPlayer && session.sourceUrl && playsHls();
   if (!burnable) {
@@ -7709,7 +7733,7 @@ async function castFromChrome() {
     return;
   }
   let link;
-  try { link = await burnedTvLink(session, lang); }
+  try { link = await tvLink(session, lang); }
   catch (err) { toast(err.message); video.remote.prompt().catch(() => {}); return; }
   if (current !== session) return;
   playBurned(session, link, lang, session.sourceUrl);
@@ -7724,6 +7748,13 @@ async function castFromChrome() {
 }
 
 // Subtitles picked or turned off while casting: AirPlay switches streams at the same spot; Chromecast can't.
+const TV_STUCK_MS = 25_000;
+function watchTvStart(session) { // it took the file but nothing moves
+  const source = session.sourceUrl;
+  setTimeout(() => {
+    if (current === session && session.sourceUrl === source && (!session.ready || (!video.paused && video.readyState < 3))) tvPlanB(session, 'stuck');
+  }, TV_STUCK_MS);
+}
 async function followSubsOnTv(session) {
   if (!castingNow() || !canBurnForTv(session)) return;
   const lang = castBurnLang();
@@ -7732,18 +7763,16 @@ async function followSubsOnTv(session) {
   const generation = castGeneration;
   try {
     if (lang) {
-      const link = await burnedTvLink(session, lang);
+      const link = await tvLink(session, lang);
       if (current !== session || generation !== castGeneration) return;
       playBurned(session, link, lang);
       onTvVersion = true;
     } else {
-      let link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=tv`);
-      const tv = TV_FILES.includes(link.ext);
-      if (!tv) link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}`);
+      const link = await tvLink(session);
       if (current !== session || generation !== castGeneration) return;
       swapSource(link.url, () => refreshAudioMetadata(session, true));
       burnedOnTv = null;
-      onTvVersion = tv;
+      onTvVersion = true;
       renderCues();
     }
     renderAudioControls();
@@ -7783,6 +7812,7 @@ async function onWireless(on) {
   const session = current;
   if (!session) return;
   if (!on && hasAirPlay && !(await reallyOffTv(session, generation))) return;
+  if (!on) session.tvTrack = null;
   if (on) cancelAudioIntent(session);
   renderAudioControls();
   renderQualityMenu();
@@ -7805,7 +7835,7 @@ async function onWireless(on) {
     if (burnedOnTv?.lang === castBurnLang()) { onTvVersion = true; renderAudioControls(); return; }
     if (!maySwapForTv(`${session.kind}:${mediaId(session)}:${castBurnLang()}`)) return;
     try {
-      const link = await burnedTvLink(session, castBurnLang());
+      const link = await tvLink(session, castBurnLang());
       if (current !== session || generation !== castGeneration) return;
       playBurned(session, link, castBurnLang());
       onTvVersion = true;
@@ -7816,13 +7846,15 @@ async function onWireless(on) {
   // With AirPlay, switch to the TV version so the TV gets the original surround audio.
   // (Chromecast keeps the current version: changing the source would end the cast.)
   if (!hasAirPlay || on === onTvVersion) return;
+  if (on && (!canBurnForTv(session) || slowLine(session) || !maySwapForTv(`${session.kind}:${mediaId(session)}:file`))) return; // what plays now goes along
   try {
-    const link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${on ? 'tv' : browserVariant()}`);
+    const link = on ? await tvLink(session)
+      : await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}`);
     if (current !== session || generation !== castGeneration) return;
-    const tvCanPlay = TV_FILES.includes(link.ext);
-    if (on && (!tvCanPlay || link.name === session.browserName)) return; // nothing better to send
+    if (on && link.name === session.browserName && TV_FILES.includes(link.ext) && !phoneQuality(session) && !liveStream(session)) return; // the TV has it already
     swapSource(link.url, () => refreshAudioMetadata(session, true));
     onTvVersion = on;
+    if (on) watchTvStart(session);
     if (!on && burnedOnTv) { burnedOnTv = null; renderCues(); }
     renderAudioControls();
   } catch { /* keep playing the current version */ }
@@ -11305,6 +11337,7 @@ video.addEventListener('error', (event) => {
   const hls = event.detail?.hls;
   if (hls ? hls !== current.hlsPlayer || !current.hlsSourceUrl : !current.sourceUrl || video.currentSrc !== current.sourceUrl) return;
   if (current.renewing) return; // the old link failing while the new one loads (above)
+  if (!hls && tvPlanB(current)) return;
   // codec-trust: a picture this browser can't decode after all: H.264 instead (and for every HEVC video after it)
   // Only before its first picture: an error mid-film (a server update dropping a range request) says nothing about HEVC.
   if (!current.loadedAt && decodeRefused(video.error?.code, current.ready) && pictureFallback(current, `error ${video.error.code}`)) return;

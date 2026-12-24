@@ -118,8 +118,10 @@ function casting({ subs = null } = {}) {
     refitAfterCast: async () => false, browserVariant: () => 'browser', playbackPulse: { note() {} },
     // Subtitles on the TV (burned in): off unless the test turns them on.
     burnedOnTv: null, TV_FILES: ['mp4', 'm4v', 'mov'], toast() {}, renderCues() {}, leaveBurned() {},
-    castBurnLang: () => subs, canBurnForTv: () => Boolean(subs),
-    burnedTvLink: () => { const request = deferred(); requests.push(request); return request.promise; },
+    castBurnLang: () => subs, canBurnForTv: () => true,
+    slowLine: () => null, phoneQuality: () => null, liveStream: () => null,
+    watchTvStart() {},
+    tvLink: () => { const request = deferred(); requests.push(request); return request.promise; },
     playBurned(session, link, lang) { swaps.push(link.url); context.burnedOnTv = { lang }; },
   });
   vm.runInContext(between('function resetCasting(', '// Only the current source'), context);
@@ -188,6 +190,23 @@ test('AirPlay coming back seconds after the new source is ready is not a disconn
   await h.wireless(true);
   assert.equal(h.requests.length, 1);
   assert.deepEqual(h.swaps, ['/burned/index.m3u8']);
+});
+
+test('without subtitles too, a video is sent to the TV once however often AirPlay is reported', async () => {
+  const h = casting();
+  for (let i = 0; i < 6; i++) {
+    h.context.onTvVersion = false;
+    const n = h.requests.length, pending = h.wireless(true);
+    h.requests[n]?.resolve(tvLink); await pending;
+  }
+  assert.equal(h.swaps.length, 2);
+});
+
+test('on a slow connection the TV keeps the lighter version that plays', async () => {
+  const h = casting();
+  h.context.slowLine = () => '720';
+  await h.wireless(true);
+  assert.equal(h.requests.length, 0);
 });
 
 test('a real disconnect brings the phone version back', async () => {

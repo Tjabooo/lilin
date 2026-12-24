@@ -170,6 +170,7 @@ import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
 import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone, copyKeyframes, PHONE_QUALITIES } from './phone-stream.js';
 import { preferredAudio, audioCode } from './audio-pref.js';
+import { tvPlays, tvQuality } from './tv-safe.js';
 import { creditsSong } from '../public/credits-song.js';
 import * as historyCleanup from './history-cleanup.js'; // owners: You → Clean up history
 import { createAirDates } from './air-dates.js'; // episodes that came out before TMDB's date
@@ -4491,7 +4492,7 @@ const BROWSER_VARIANTS = ['browser', 'browser-hevc'];
 // "phone1080" / "phone720" / "phone480" (+ "-a<stream>" for a chosen audio track): a live, lighter HLS stream made from
 // the best file there is (phone-stream.js). The file itself is never changed.
 // "-s<lang>" draws that language's subtitles into the picture: casting (AirPlay, Chromecast) can't carry the page's own
-// subtitle tracks, so a TV gets them burned in (castBurnLink).
+// subtitle tracks, so a TV gets them burned in (tvLink).
 // "phonecopy" / "phonehd": the live streams a computer's browser gets in place of a browser copy (LIVE_BROWSER_STREAMS,
 // see liveChoice): the picture as it is with the sound made live, or H.264 up to 1080p. Same engine, same limits.
 const PHONE_VARIANT = /^phone(1080|720|480|copy|hd)(?:-a(\d{1,5}))?(?:-s([a-z]{2,3}(?:-[a-z]{2})?))?$/;
@@ -5314,15 +5315,41 @@ async function burnSubtitle(kind, id, lang) {
   return srt;
 }
 
-// Casting with subtitles on: a TV can't show the player's own subtitle track (AirPlay plays only what's in the stream,
-// Chromecast through the browser gets just the video URL), so it gets a live 1080p stream with them burned in.
-// lan: the address a TV on the home network reaches directly (Play on TV), else a path for the browser.
-async function castBurnLink(kind, id, lang, { lan = false } = {}) {
-  if (!['lib', 'dl'].includes(kind)) throw new HttpError(409, 'Subtitles can be sent to a TV once the download has finished.');
+// What a TV gets (AirPlay, Chromecast with subtitles, Play on TV to an Apple TV):
+// - the file itself when TVs play it (tv-safe.js) and it starts on the right language;
+// - else a live H.264 stream: with subtitles on (a TV can't show the player's own subtitle track, so they're burned in),
+//   on a connection that was given a lighter version (quality), or after a TV refused the file (stream).
+// track + trackSource: the audio the viewer hears now, as numbered in the file their browser plays. Without one, the
+// language they prefer. lan: the address a TV on the home network reaches directly (Play on TV), else a path.
+async function tvLink(user, kind, id, { sub = null, track = null, trackSource = null, quality = null, stream = false, lan = false } = {}) {
+  if (!['lib', 'dl'].includes(kind)) throw new HttpError(409, sub ? 'Subtitles can be sent to a TV once the download has finished.' : 'This video hasn’t finished downloading yet.');
   if (!/^[A-Za-z0-9_-]+$/.test(String(id))) throw new HttpError(400, 'Invalid file.');
-  await burnSubtitle(kind, id, lang); // fails here, before the TV is asked to play anything
-  const link = await phoneLink(kind, id, `phone1080-s${lang}`, null, null);
-  return { ...link, url: lan ? `http://${LAN_IP}:${PORT}${link.url}` : link.url, burned: lang };
+  if (sub) await burnSubtitle(kind, id, sub); // fails here, before the TV is asked to play anything
+  const out = (link, more = {}) => ({ ...link, ...more, url: lan ? `http://${LAN_IP}:${PORT}${link.url}` : link.url });
+  const source = await streamFile(kind, id, 'phone1080');
+  const tracks = (await converter.probeAudio(source).catch(() => null)) || [];
+  let wanted = null;
+  if (/^\d{1,5}$/.test(String(track ?? ''))) {
+    for (const file of new Set([source, await streamFile(kind, id, 'browser')])) {
+      if (!fs.existsSync(file) || converter.audioSourceKey(file) !== trackSource) continue;
+      const heard = (await converter.probeAudio(file).catch(() => null))?.find((t) => t.index === Number(track));
+      if (heard) wanted = file === source ? heard : converter.matchAudioTrack(heard, tracks);
+      break;
+    }
+  }
+  wanted ||= await audioPreference(user, source, tracks).catch(() => null);
+  if (!sub && !quality && !stream) {
+    for (const variant of ['tv', 'browser-hevc']) {
+      const file = await streamFile(kind, id, variant);
+      const info = await probePhone(file).catch(() => null);
+      if (!info) continue;
+      const audio = pickAudio(info.audios || []);
+      const rightAudio = !wanted || !audio || (info.audios || []).length < 2 || trackLanguage(wanted) === trackLanguage(audio);
+      if (rightAudio && tvPlays({ ext: path.extname(file).slice(1), video: info.video, audio })) return out(filePlayLink(kind, id, variant, file), { variant });
+    }
+  }
+  const variant = `phone${tvQuality(quality)}${sub ? `-s${sub}` : ''}`;
+  return out(await phoneLink(kind, id, variant, wanted ? wanted.index : null, wanted ? converter.audioSourceKey(source) : null), sub ? { burned: sub } : {});
 }
 
 // The phone stream's playlist (index.m3u8) or one of its 4-second pieces (s00012.ts). One session per
@@ -5630,12 +5657,13 @@ async function resolveMedia(kind, id, subLang = null) {
 }
 
 // What a TV is sent. Smart TVs (DLNA) take the subtitle file next to the video; an Apple TV only shows subtitles
-// inside the stream, so with subtitles on it gets the live stream with them burned in.
-async function castMedia(deviceId, kind, id, sub) {
+// inside the stream, and only opens some formats (tvLink).
+async function castMedia(deviceId, kind, id, sub, user = null) {
   const appleTv = cast.knownDevices().find((d) => d.id === deviceId)?.kind === 'airplay';
-  if (!appleTv || !sub) return resolveMedia(kind, id, appleTv ? null : sub);
+  if (!appleTv) return resolveMedia(kind, id, sub);
   const media = await resolveMedia(kind, id, null);
-  const link = await castBurnLink(kind, id, sub, { lan: true });
+  const link = await tvLink(user, kind, id, { sub, lan: true });
+  if (link.ext !== 'm3u8') return { ...media, url: link.url, ext: link.ext, mime: MIME[`.${link.ext}`] || 'video/mp4', size: null };
   return { ...media, url: link.url, ext: 'm3u8', mime: 'application/vnd.apple.mpegurl', size: null, subLang: sub };
 }
 
@@ -8596,9 +8624,12 @@ async function handleApi(req, res, url) {
         }
       } catch { /* unknown file: the normal link says why */ }
     }
-    // Casting with subtitles on (the browser's AirPlay / Chromecast button): the stream with them burned in.
+    // Casting from the browser (its AirPlay / Chromecast button): what a TV plays, with any subtitles burned in.
     const castSub = String(q.get('sub') || '').toLowerCase();
-    if (castSub && !tizen && q.get('audio') === null) return sendJson(res, 200, await castBurnLink(q.get('kind') || '', q.get('id') || '', castSub));
+    if ((castSub || q.get('cast') === '1') && !tizen && q.get('audio') === null) {
+      return sendJson(res, 200, await tvLink(user, q.get('kind') || '', q.get('id') || '', { sub: castSub || null, track: q.get('track'),
+        trackSource: q.get('trackSource'), quality: ['1080', '720', '480'].includes(quality) ? quality : null, stream: q.get('stream') === '1' }));
+    }
     const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '', user) : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1', playsParam(q));
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', activityName(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
@@ -8661,7 +8692,7 @@ async function handleApi(req, res, url) {
     }
     const body = await readJson(req);
     const sub = body.sub && subtitles.validLang(body.sub) ? String(body.sub).toLowerCase() : null;
-    const media = await castMedia(String(body.deviceId || ''), body.kind, body.id, sub);
+    const media = await castMedia(String(body.deviceId || ''), body.kind, body.id, sub, user);
     const session = await cast.castTo(String(body.deviceId || ''), media);
     castOwners.set(session.deviceId, clientOf(req));
     console.log(`[cast] ${session.title} on ${session.deviceName}, started by ${clientOf(req).slice(0, 12)}`);
@@ -8678,7 +8709,7 @@ async function handleApi(req, res, url) {
     const session = cast.getSession(m[1]);
     if (!session) throw new HttpError(404, 'Nothing is playing on that TV.');
     const sub = body.lang && subtitles.validLang(body.lang) ? String(body.lang).toLowerCase() : null;
-    const media = await castMedia(m[1], session.media.kind, session.media.id, sub);
+    const media = await castMedia(m[1], session.media.kind, session.media.id, sub, user);
     let position = null;
     try { position = (await cast.status(m[1])).position; } catch { /* start from the beginning */ }
     const next = await cast.castTo(m[1], media);

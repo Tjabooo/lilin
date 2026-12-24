@@ -12,7 +12,7 @@
       {
         "kind": "fix",
         "title": "AirPlay with subtitles works again",
-        "text": "With subtitles on, sending a video to an Apple TV could restart it over and over and lose your place. Now it starts once and carries on where you were."
+        "text": "With subtitles on, sending a video to an Apple TV could restart it over and over and lose your place. Now it starts once and carries on where you were. The TV also gets the audio language you picked, a version that suits your connection, and a format TVs can play."
       }
     ]
   },
