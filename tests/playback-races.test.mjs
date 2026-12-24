@@ -107,6 +107,7 @@ function casting({ subs = null } = {}) {
   const button = { hidden: false, classList: { remove() {} } };
   const context = vm.createContext({ T: englishT, current: { kind: 'lib', browserName: 'browser.mp4' }, party: null,
     castGeneration: 0, onTvVersion: false, hasAirPlay: true, hasRemotePlayback: false,
+    video: { webkitCurrentPlaybackTargetIsWireless: false }, setTimeout,
     cancelAudioIntent() {}, renderAudioControls() {}, renderQualityMenu() {}, refreshAudioMetadata() {}, mediaId: () => 'example',
     $: () => ({ textContent: '', hidden: false }), airplayBtn: button,
     api: () => { const request = deferred(); requests.push(request); return request.promise; },
@@ -119,7 +120,7 @@ function casting({ subs = null } = {}) {
     playBurned(session, link, lang) { swaps.push(link.url); context.burnedOnTv = { lang }; },
   });
   vm.runInContext(between('function resetCasting(', '// Only the current source'), context);
-  vm.runInContext(between('async function onWireless(', '\nconst ccBtn ='), context);
+  vm.runInContext(between('async function reallyOffTv(', '\nconst ccBtn ='), context);
   return { context, requests, swaps, wireless: on => vm.runInContext(`onWireless(${on})`, context) };
 }
 const tvLink = { ext: 'mp4', name: 'original.mp4', url: '/original.mp4' };
@@ -155,4 +156,37 @@ test('AirPlay with subtitles on sends the stream with them burned in', async () 
   assert.deepEqual(h.swaps, ['/burned/index.m3u8']);
   assert.equal(h.context.onTvVersion, true);
   assert.deepEqual(h.context.burnedOnTv, { lang: 'en' });
+});
+
+// ebi 12-24: every new source makes Safari report AirPlay again, and each report swapped the source once more.
+test('AirPlay reported again after our own swap does not swap again', async () => {
+  const h = casting({ subs: 'en' });
+  const pending = h.wireless(true);
+  h.requests[0].resolve({ ext: 'm3u8', url: '/burned/index.m3u8' }); await pending;
+  // Off and on again while the new source loads, then on once more.
+  h.context.current.sourceSnapshot = { time: 1613 };
+  const off = h.wireless(false);
+  h.context.video.webkitCurrentPlaybackTargetIsWireless = true;
+  await h.wireless(true); await off;
+  h.context.current.sourceSnapshot = null;
+  await h.wireless(true);
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(h.swaps, ['/burned/index.m3u8']);
+});
+
+test('a TV that starts a new source from 0:00 is sent back to the spot, and the start is never taken for it', () => {
+  const listeners = new Map();
+  let now = 0;
+  const video = { currentTime: 1613, webkitCurrentPlaybackTargetIsWireless: true, seeking: false, paused: false,
+    addEventListener(e, f) { listeners.set(e, f); }, removeEventListener(e) { listeners.delete(e); } };
+  const context = vm.createContext({ video, current: { ready: true, sourceUrl: 'a' }, Date: { now: () => now }, setTimeout: () => 1, clearTimeout() {} });
+  vm.runInContext(between('const TV_SPOT_MS', 'function restorePlayback('), context);
+  vm.runInContext('holdTvSpot(current, 1613)', context);
+  video.currentTime = 0.9; now = 1500;
+  assert.equal(vm.runInContext('capturePlayback().time', context), 1613);
+  listeners.get('timeupdate')();
+  assert.equal(video.currentTime, 1613);
+  video.currentTime = 1615; listeners.get('timeupdate')();
+  assert.equal(context.current.tvSpot, null);
+  assert.equal(listeners.size, 0);
 });

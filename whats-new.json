@@ -8,6 +8,11 @@
         "kind": "fix",
         "title": "Lilin no longer gets stuck loading",
         "text": "On a phone with a shaky connection, Discover could stay on its loading screen forever. Now Lilin asks again after a few seconds, and tells you if there’s no connection."
+      },
+      {
+        "kind": "fix",
+        "title": "AirPlay with subtitles works again",
+        "text": "With subtitles on, sending a video to an Apple TV could restart it over and over and lose your place. Now it starts once and carries on where you were."
       }
     ]
   },

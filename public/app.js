@@ -7168,6 +7168,7 @@ function saveProgress(force = false) {
   }
   if (plainMedia(current) && current.kind !== 'part') return; // clips and note videos have no resume point
   if (!current?.ready || !sourceIsCurrent(current) || !video.duration || !isFinite(video.duration)) return;
+  if (current.tvSpot && video.currentTime < 5) return; // the TV hasn't jumped to the spot yet (holdTvSpot)
   const now = Date.now();
   if (!force && now - lastSave < 5000) return;
   lastSave = now;
@@ -7508,9 +7509,36 @@ function watchStreamErrors(Hls, hls, session) {
   });
 }
 
+// An Apple TV can ignore a jump made the moment a new source is ready and start from 0:00 instead (ebi 12-24: 26:53 became
+// 0:01, and was saved). After a swap on AirPlay the spot is held for up to 20 s: fallen back to the start means jump again,
+// and until it has landed the start is neither saved nor taken along to the next source.
+const TV_SPOT_MS = 20_000;
+const lostTvSpot = (session) => Boolean(session?.tvSpot) && (video.currentTime || 0) < 5;
+const spotNow = (session) => (lostTvSpot(session) ? session.tvSpot.time : video.currentTime || 0);
+function holdTvSpot(session, time) {
+  if (!session || !video.webkitCurrentPlaybackTargetIsWireless || !(time > 10)) return;
+  const spot = session.tvSpot = { time };
+  const source = session.sourceUrl;
+  const events = ['canplay', 'playing', 'timeupdate'];
+  let last = Date.now();
+  const stop = () => {
+    clearTimeout(timer);
+    for (const event of events) video.removeEventListener(event, check);
+    if (session.tvSpot === spot) session.tvSpot = null;
+  };
+  const check = () => {
+    if (current !== session || session.tvSpot !== spot || session.sourceUrl !== source) { stop(); return; }
+    if (video.currentTime > time + 1) { stop(); return; } // playing on from the spot
+    if (video.seeking || !lostTvSpot(session) || Date.now() - last < 1000) return;
+    last = Date.now();
+    video.currentTime = time;
+  };
+  const timer = setTimeout(stop, TV_SPOT_MS);
+  for (const event of events) video.addEventListener(event, check);
+}
 function capturePlayback(session = current) {
   if (!session?.ready && session?.sourceSnapshot) return { ...session.sourceSnapshot };
-  return { url: video.currentSrc || video.src, time: video.currentTime || 0, playing: !video.paused && !video.ended,
+  return { url: video.currentSrc || video.src, time: spotNow(session), playing: !video.paused && !video.ended,
     hlsSourceUrl: session?.hlsSourceUrl, quality: session?.quality,
     muted: video.muted, volume: video.volume, rate: video.playbackRate || 1 };
 }
@@ -7519,6 +7547,7 @@ function restorePlayback(snapshot) {
   video.muted = snapshot.muted;
   if (canSetVolume) video.volume = snapshot.volume;
   video.playbackRate = snapshot.rate;
+  holdTvSpot(current, snapshot.time);
   applySubModes();
   if (party) { party.endSwap(); party.pulse(); party.sync(); }
   else if (snapshot.playing) video.play().catch(() => {});
@@ -7643,7 +7672,7 @@ async function refitAfterCast(session, generation) {
   if (!mbps || stale()) return false;
   const fitted = await fitToConnection(session.origin || session).catch(() => null);
   if (!fitted || stale() || (fitted.id === session.id && !fitted.speedStream)) return false;
-  const at = video.currentTime || 0;
+  const at = spotNow(session);
   saveProgress(true);
   await loadPlayerMedia({ ...fitted, wanted: session.wanted || session.origin || session }, { fitted: true, startAt: at });
   return true;
@@ -7720,11 +7749,22 @@ async function followSubsOnTv(session) {
   } catch (err) { if (current === session) toast(err.message); }
 }
 
+// Safari reports AirPlay off and on again whenever the video gets a new source, our own swaps included. "Off" during a
+// swap only counts if it's still off once the new source is ready.
+async function reallyOffTv(session, generation) {
+  const until = Date.now() + 8000;
+  while (session.sourceSnapshot && current === session && generation === castGeneration && Date.now() < until) {
+    await new Promise((resolve) => { setTimeout(resolve, 250); });
+  }
+  return current === session && generation === castGeneration && !video.webkitCurrentPlaybackTargetIsWireless;
+}
+
 async function onWireless(on) {
   const generation = ++castGeneration;
   if (on && party) { leaveWatchRoom(); toast(T('Left Watch Together: casting is not synchronized.')); }
   const session = current;
   if (!session) return;
+  if (!on && hasAirPlay && session.sourceSnapshot && !(await reallyOffTv(session, generation))) return;
   if (on) cancelAudioIntent(session);
   renderAudioControls();
   renderQualityMenu();
@@ -7742,6 +7782,9 @@ async function onWireless(on) {
   if (current !== session || generation !== castGeneration) return;
   // AirPlay with subtitles on: the TV gets them burned in (it can't show the page's own track).
   if (hasAirPlay && on && castBurnLang() && canBurnForTv(session)) {
+    // "On" again after our own swap: the TV has this stream already. Swapping once more would never end (ebi 12-24:
+    // 15 streams in 35 seconds, and nothing on the TV).
+    if (burnedOnTv?.lang === castBurnLang()) { onTvVersion = true; renderAudioControls(); return; }
     try {
       const link = await burnedTvLink(session, castBurnLang());
       if (current !== session || generation !== castGeneration) return;

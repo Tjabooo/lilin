@@ -5,6 +5,10 @@
       "Lilin no longer gets stuck loading": {
         "title": "Lilin fastnar inte längre när det laddar",
         "text": "På en mobil med ostadig uppkoppling kunde Upptäck stå kvar på laddningsskärmen för alltid. Nu frågar Lilin igen efter några sekunder, och säger till om uppkopplingen saknas."
+      },
+      "AirPlay with subtitles works again": {
+        "title": "AirPlay med undertexter fungerar igen",
+        "text": "Med undertexter på kunde en video som skickades till en Apple TV starta om gång på gång och tappa bort var du var. Nu startar den en gång och fortsätter där du var."
       }
     }
   },
