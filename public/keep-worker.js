@@ -23,7 +23,7 @@ function pause(ms, signal) {
 
 // One request's worth onto the end of the file. Returns the new length and the size Lilin says the video has.
 async function piece(handle, url, have, size, signal, onBytes) {
-  const res = await fetch(url, { headers: { Range: `bytes=${have}-${have + PIECE - 1}` }, credentials: 'same-origin', cache: 'no-store', signal });
+  const res = await fetch(url, { headers: { Range: `bytes=${have}-${have + PIECE - 1}`, 'X-Lilin-Keep': '1' }, credentials: 'same-origin', cache: 'no-store', signal });
   if (res.status === 404 || res.status === 416) throw coded('gone');
   if (res.redirected || res.status === 401 || res.status === 403) throw coded('signin');
   const total = Number(/\/(\d+)$/.exec(res.headers.get('Content-Range') || '')?.[1]);

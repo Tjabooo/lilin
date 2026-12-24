@@ -611,3 +611,15 @@ export class TravelStore {
     return this.request(userId, [{ kind, id, title: row.title, dub: Boolean(row.dub) }], quality);
   }
 }
+
+// How a phone copy is leaving the server, for the Activity log (ebi 2026-12-24): 'lilin' = Save in Lilin (keep-worker.js
+// marks its requests; the HEVC copy only exists for it), 'file' = saved as a file. null = not the request to log: a file
+// counts when its download starts (nobody sees the end), a copy in Lilin when its last piece is fetched, so one that
+// was interrupted halfway isn't called saved.
+export function copyLeaving(req, { size, quality }) {
+  if (req.method !== 'GET') return null;
+  const range = String(req.headers.range || '');
+  if (req.headers['x-lilin-keep'] === undefined && !QUALITIES[quality]?.keepOnly) return /^bytes=(?!0-)/.test(range) ? null : 'file';
+  const m = /^bytes=(\d+)-(\d*)$/.exec(range);
+  return !m || m[2] === '' || Number(m[2]) >= size - 1 ? 'lilin' : null;
+}

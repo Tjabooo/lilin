@@ -157,7 +157,7 @@ import { PushStore, KINDS as PUSH_KINDS } from './push.js';
 import { Previews } from './previews.js';
 import { svg as qrSvg } from './qr.js';
 import { waitProgress, waitFetch } from './travel-waits.js';
-import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
+import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality, copyLeaving } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust, unresolved } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress, addressBucket, TV_HEADER, isRemote } from './auth.js';
@@ -5207,7 +5207,7 @@ async function handleSave(req, res, url) {
     if (!row || !travel.ready(key)) throw new HttpError(404, 'That phone copy isn’t ready, or has been cleared away. Ask for it again.');
     if (first) {
       travel.markDownloaded(user.id, key);
-      activity.record(req, 'offline', row.title, { user: user.email, quietMs: 10 * 60000, meta: { size: TRAVEL_QUALITIES[row.quality]?.label || row.quality } });
+      activity.record(req, 'offline', row.title, { user: user.email, quietMs: 10 * 60000, meta: { mode: 'file', size: TRAVEL_QUALITIES[row.quality]?.label || row.quality } });
     }
     const name = travelName(row.title, row.quality);
     return sendVideo(req, res, travel.filePath(key), { headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': attachment(name) }, label: `Phone copy · ${row.title}` });
@@ -5218,7 +5218,7 @@ async function handleSave(req, res, url) {
   }
   const [, kind, id] = /^(lib|dl)-(.+)$/.exec(link.target);
   const served = converter.preferConverted(await sourceFile(kind, id));
-  if (first) activity.record(req, 'offline', activityName(served), { user: user.email, quietMs: 10 * 60000, meta: { size: 'Full quality' } });
+  if (first) activity.record(req, 'offline', activityName(served), { user: user.email, quietMs: 10 * 60000, meta: { mode: 'file', size: 'Full quality' } });
   return sendVideo(req, res, served, { headers: { 'Content-Disposition': attachment(path.basename(served)) }, label: `Download · ${path.basename(served)}` });
 }
 
@@ -9004,7 +9004,7 @@ async function handleApi(req, res, url) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
     // Logged once per download (the first request, not every range after it), like phone copies below.
     if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || '')) && fileExists(served)) {
-      activity.record(req, 'offline', activityName(served), { quietMs: 10 * 60000, meta: { size: 'Full quality' } });
+      activity.record(req, 'offline', activityName(served), { quietMs: 10 * 60000, meta: { mode: 'file', size: 'Full quality' } });
     }
     return sendVideo(req, res, served, { headers: { 'Content-Disposition': attachment(path.basename(served)) }, label: `Download · ${path.basename(served)}` });
   }
@@ -9073,8 +9073,9 @@ async function handleApi(req, res, url) {
     // Counted once per download, not per range request.
     if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || ''))) {
       travel.markDownloaded(user.id, m[1]);
-      activity.record(req, 'offline', row.title, { quietMs: 10 * 60000, meta: { size: TRAVEL_QUALITIES[row.quality]?.label || row.quality } });
     }
+    const mode = copyLeaving(req, { size: fs.statSync(travel.filePath(m[1])).size, quality: row.quality }); // Activity: saved in Lilin, or as a file
+    if (mode) activity.record(req, 'offline', row.title, { quietMs: 10 * 60000, meta: { mode, size: TRAVEL_QUALITIES[row.quality]?.label || row.quality } });
     const name = travelName(row.title, row.quality);
     return sendVideo(req, res, travel.filePath(m[1]), { headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': attachment(name) }, label: `Phone copy · ${row.title}` });
   }

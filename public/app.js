@@ -13409,8 +13409,10 @@ const ACTIVITY_TEXT = {
   },
   download: (d) => T('started downloading {0}', d),
   delete: (d) => T('deleted {0}', d),
-  travel: (d) => T('saved {0}', d),
-  offline: (d) => T('downloaded {0} to watch offline', d), // the file reached their device (phone copy or full quality)
+  travel: (d) => T('asked for a copy of {0}', d), // the server makes it; nothing is on their device yet
+  // It went to their device: kept inside Lilin, or saved as a file (src/travel.js copyLeaving). Older lines don't say which.
+  offline: (d, meta) => (meta?.mode === 'lilin' ? T('saved {0} in Lilin to watch offline', d)
+    : meta?.mode === 'file' ? T('downloaded {0} as a file', d) : T('downloaded {0} to watch offline', d)),
   pause: (d) => T('paused the download of {0}', d),
   resume: (d) => T('resumed the download of {0}', d),
   // idle: Play now got it ready, but no picture ever showed (they'd gone to another tab)
@@ -13862,6 +13864,7 @@ function sessionLines(events) {
     const ep = own || action === 'play' ? null : episodeOf(subject);
     const clip = action === 'delete' && String(e.detail || '').startsWith('the clip ');
     const key = own ? `${action}|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
+      : action === 'offline' ? `offline|${e.meta?.mode || ''}|${ep ? `${ep.show}|${ep.season}` : subject}` // in Lilin and as a file stay apart
       : clip ? 'delete|clips' // a clean-up of a dozen clips is one line, not a dozen
         : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,

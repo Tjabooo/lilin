@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  TravelStore, estimateBytes, travelName, lang3, pickAudio, videoFilter, travelArgs, progressSeconds, isHdr, MAX_PER_PERSON,
+  TravelStore, estimateBytes, travelName, lang3, pickAudio, videoFilter, travelArgs, progressSeconds, isHdr, MAX_PER_PERSON, copyLeaving,
 } from '../src/travel.js';
 import { travelTitle, sizeWords, stateWords, travelSummary, travelOrder } from '../public/travel.js';
 import { topicFor } from '../src/live.js';
@@ -333,4 +333,17 @@ test('the exact film or episode reservation stays linked after the copy is made'
     assert.equal(store.row(1, 'lib', show, 'standard').wait_ref, row.wait_ref);
   }
   store.db.close();
+});
+
+test('Activity knows a copy saved in Lilin from one saved as a file, and logs each once', () => {
+  const get = (range, keep) => ({ method: 'GET', headers: { ...(range ? { range } : {}), ...(keep ? { 'x-lilin-keep': '1' } : {}) } });
+  const copy = { size: 40_000_000, quality: 'small' };
+  assert.equal(copyLeaving(get(), copy), 'file');
+  assert.equal(copyLeaving(get('bytes=0-'), copy), 'file');
+  assert.equal(copyLeaving(get('bytes=5000-'), copy), null, 'a resumed download is not a second one');
+  assert.equal(copyLeaving({ method: 'HEAD', headers: {} }, copy), null);
+  assert.equal(copyLeaving(get('bytes=0-16777215', true), copy), null, 'not saved yet');
+  assert.equal(copyLeaving(get('bytes=33554432-50331647', true), copy), 'lilin', 'the last piece');
+  assert.equal(copyLeaving(get('bytes=0-16777215', true), { ...copy, size: 1000 }), 'lilin', 'one piece is all of it');
+  assert.equal(copyLeaving(get('bytes=33554432-50331647'), { ...copy, quality: 'hevc' }), 'lilin', 'the HEVC copy only plays in Lilin');
 });
