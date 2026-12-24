@@ -1,13 +1,4 @@
 {
-  "2026-12-24-activity": {
-    "title": "Aktivitet",
-    "items": {
-      "See how people save videos": {
-        "title": "Se hur folk sparar videor",
-        "text": "Aktivitet visar nu om någon sparade en film eller ett avsnitt i Lilin för att titta offline, eller laddade ner det som en fil, och i vilken storlek. Bad de bara om en kopia men aldrig hämtade den står det i stället."
-      }
-    }
-  },
   "2026-12-24-stuck-loading": {
     "title": "Mindre fixar",
     "items": {

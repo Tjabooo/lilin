@@ -1,18 +1,5 @@
 [
   {
-    "id": "2026-12-24-activity",
-    "date": "2026-12-24",
-    "title": "Activity",
-    "items": [
-      {
-        "kind": "new",
-        "audience": "owner",
-        "title": "See how people save videos",
-        "text": "Activity now says whether someone saved a film or episode in Lilin to watch offline, or downloaded it as a file, and in which size. If they only asked for a copy and never fetched it, it says that instead."
-      }
-    ]
-  },
-  {
     "id": "2026-12-24-stuck-loading",
     "date": "2026-12-24",
     "title": "Smaller fixes",
