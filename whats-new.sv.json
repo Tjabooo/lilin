@@ -1,4 +1,13 @@
 {
+  "2026-12-24-stuck-loading": {
+    "title": "Mindre fixar",
+    "items": {
+      "Lilin no longer gets stuck loading": {
+        "title": "Lilin fastnar inte längre när det laddar",
+        "text": "På en mobil med ostadig uppkoppling kunde Upptäck stå kvar på laddningsskärmen för alltid. Nu frågar Lilin igen efter några sekunder, och säger till om uppkopplingen saknas."
+      }
+    }
+  },
   "2026-12-23-speed": {
     "title": "Ett snabbare Lilin",
     "items": {

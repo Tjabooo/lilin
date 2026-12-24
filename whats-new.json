@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-24-stuck-loading",
+    "date": "2026-12-24",
+    "title": "Smaller fixes",
+    "items": [
+      {
+        "kind": "fix",
+        "title": "Lilin no longer gets stuck loading",
+        "text": "On a phone with a shaky connection, Discover could stay on its loading screen forever. Now Lilin asks again after a few seconds, and tells you if there’s no connection."
+      }
+    ]
+  },
+  {
     "id": "2026-12-23-speed",
     "date": "2026-12-23",
     "title": "A faster Lilin",

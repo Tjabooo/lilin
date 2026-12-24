@@ -234,6 +234,25 @@ async function api(path, opts = {}) {
   if (!r.ok) throw Object.assign(new Error(data.error || T('The server responded with {0}.', r.status)), { status: r.status });
   return data;
 }
+// What a page can't open without: a phone's connection can die without saying so, and then a request never answers or
+// fails. Asked again next to the first after a few seconds (a slow line's first answer still counts), given up in the end.
+async function apiInTime(path, { signal } = {}) {
+  signal?.throwIfAborted();
+  const ctrl = new AbortController(), stop = () => ctrl.abort();
+  signal?.addEventListener('abort', stop, { once: true });
+  let again, over;
+  try {
+    return await Promise.race([
+      api(path, { signal: ctrl.signal }),
+      new Promise((ok) => { again = setTimeout(() => api(path, { signal: ctrl.signal }).then(ok, () => {}), 6000); }),
+      new Promise((_, no) => { over = setTimeout(() => no(Object.assign(new Error(T('No connection to Lilin. Check your Wi-Fi and try again.')), { offline: true })), 25000); }),
+    ]);
+  } finally {
+    clearTimeout(again); clearTimeout(over);
+    signal?.removeEventListener('abort', stop);
+    ctrl.abort(); // the one that lost
+  }
+}
 
 // The connection went while Lilin is open (a phone that comes out of a pocket on the plane never reloads the page, so
 // sw.js's offline page doesn't show): one line with the way to the videos saved on this device. Nothing saved, no line.
@@ -763,7 +782,7 @@ function savedProgress(f) {
 }
 let dozeUndone = new Set();
 async function loadProgress() {
-  try { const data = await api('/api/me/progress'); state.progress = data.progress || {}; state.parked = data.parked || []; state.parkedShows = data.parkedShows || []; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {};
+  try { const data = await apiInTime('/api/me/progress'); state.progress = data.progress || {}; state.parked = data.parked || []; state.parkedShows = data.parkedShows || []; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {};
     dozeUndone = new Set(dozeUI.load(data.doze)); } catch { /* local copy only */ } // doze: "You dozed off" offers
 }
 
@@ -772,7 +791,7 @@ const watch = { items: [], autoDownload: false, revision: 0 };
 const watchItem = (type, id) => watch.items.find((i) => i.type === type && i.id === Number(id)) || null;
 async function loadWatchlist() {
   if (!state.status.search) return;
-  try { Object.assign(watch, await api('/api/watchlist')); watch.revision++; } catch { return; }
+  try { Object.assign(watch, await apiInTime('/api/watchlist')); watch.revision++; } catch { return; }
   refreshWatchViews();
 }
 // Every place that shows the list: My list buttons in open sheets and on Coming soon cards, Discover's My list row.
@@ -894,7 +913,7 @@ const travelView = { items: [], loaded: false, open: null }; // open: () => redr
 async function loadTravel() {
   const previous = travelView.items;
   try {
-    const { items } = await api('/api/travel');
+    const { items } = await apiInTime('/api/travel');
     if (previous !== travelView.items) return; // a newer request or removal already updated this list
     travelView.items = items;
     travelView.loaded = true;
@@ -1385,9 +1404,9 @@ const TYPE_LABELS = [['all', T('All')], ['movie', T('Films')], ['tv', T('Shows')
 const allOnInstant = (type) => (['docs', 'anime', 'drama'].includes(type) ? 'all' : type);
 const SORT_LABELS = [['popular', T('Popular')], ['rating', T('Top rated')], ['newest', T('Newest')]];
 
-async function cachedApi(url, signal) {
+async function cachedApi(url, signal, ask = api) {
   if (disc.cache.has(url)) return disc.cache.get(url);
-  const data = await api(url, { signal });
+  const data = await ask(url, { signal });
   disc.cache.set(url, data);
   if (disc.cache.size > 60) disc.cache.delete(disc.cache.keys().next().value);
   return data;
@@ -2459,7 +2478,7 @@ async function renderDiscover() {
   const { signal } = searchCtrl;
 
   if (!disc.genres) {
-    try { disc.genres = (await cachedApi('/api/discover/genres', signal)).genres; } catch { disc.genres = []; }
+    try { disc.genres = (await cachedApi('/api/discover/genres', signal, apiInTime)).genres; } catch { disc.genres = []; }
     if (signal.aborted) return;
   }
   const content = h('div', { class: 'discover-content' });
@@ -2513,7 +2532,7 @@ async function renderDiscover() {
   const anime = disc.type === 'anime' || disc.type === 'drama';
   const tabMoods = anime ? cachedApi(`/api/discover/moods?type=${disc.type}`, signal).catch(() => null) : null;
   try {
-    const data = await cachedApi(`/api/discover/home?type=${disc.type}`, signal);
+    const data = await cachedApi(`/api/discover/home?type=${disc.type}`, signal, apiInTime);
     const ranked = anime ? await Promise.race([tabMoods, new Promise((r) => setTimeout(r, 800))]) : null; // never holds the page long
     // The rows that ask the server; make can be asked again (showDiscover). For you and Because share one pass (run).
     const late = [];
@@ -6063,7 +6082,7 @@ function openTorrents({ query = '', opener } = {}) {
 
 // ---------- casting: remote control ----------
 async function loadSessions() {
-  try { state.sessions = (await api('/api/cast/sessions')).sessions.filter((s) => s.mine !== false); } catch { /* keep last known */ }
+  try { state.sessions = (await apiInTime('/api/cast/sessions')).sessions.filter((s) => s.mine !== false); } catch { /* keep last known */ }
   renderNowbar();
 }
 
@@ -16482,7 +16501,7 @@ const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), 
   if (toComics) await comicsPart.get().catch(() => {});
   const linkHash = location.hash; // a profile link (/#@ebicat) opens once Lilin has started
   try {
-    state.status = await api('/api/status');
+    state.status = await apiInTime('/api/status');
   } catch {
     const heading = $('#discover-heading');
     heading.textContent = T('Lilin isn’t answering'); heading.classList.add('sr-only');
