@@ -11397,6 +11397,11 @@ async function reopenPlayerAfterReload() {
   const replace = !!history.state?.overlay && !overlayStack.length;
   await openPlayer(kept.f, { replace, ...(at > 0 ? { startAt: at } : {}) });
 }
+// For tools/why-lag.mjs: the phone locked or left Lilin while the TV played. A TV that drops right after "hidden" was let
+// go by the phone (ebi 12-24: the stream was fine, and "off" only arrived when the page came back 50 s later).
+document.addEventListener('visibilitychange', () => {
+  if (current && castingNow()) playbackPulse.note('cast', { what: document.hidden ? 'hidden' : 'shown', pos: Math.max(0, video.currentTime || 0) });
+});
 window.addEventListener('pageshow', (event) => {
   if (event.persisted && party?.closed) { const token = party.state.token; leaveWatchRoom(false); video.pause(); offerWatchRoom(token); }
 });
