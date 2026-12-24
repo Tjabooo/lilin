@@ -529,7 +529,10 @@ const upgradeChecked = new Map(); // key -> when we last looked for people's sub
 // a busy drive) goes on in the background and takes the download's place when it's done.
 // download: false = only what costs no OpenSubtitles download (the video's own track, the release's files);
 // with nothing of that kind it throws the same "limit used up" error a download would (`quota`).
-export function ensureSubtitle(file, info, lang, { pending = false, patient = false, download: mayDownload = true } = {}) {
+// showNow: a player is waiting with nothing on screen: subtitles already saved here are handed over within SHOW_NOW
+// while the video's own track is still being read (readingOwn tells; the player loads it when it's there). ebi
+// 2026-12-24: "Switch now" on Play now left the picture without subtitles for 30 s, though they were on the disk.
+export function ensureSubtitle(file, info, lang, { pending = false, patient = false, showNow = false, download: mayDownload = true } = {}) {
   lang = String(lang).toLowerCase();
   if (!validLang(lang)) return Promise.reject(fail(400, 'Unknown language.'));
   // A bad or stale id resolves to a path that isn't there: don't spend an OpenSubtitles download on it.
@@ -555,6 +558,8 @@ export function ensureSubtitle(file, info, lang, { pending = false, patient = fa
         // A read that failed (the file was busy, the read ran out of time) is tried again later: the track is there.
         const failed = (e) => { if (e?.retry) ownChecked.set(key, Date.now() + OWN_FAILED_RETRY); return null; };
         const reading = Promise.resolve().then(() => ownTracks.use(file, info, lang));
+        const settled = reading.then(() => {}, () => {}).then(() => { if (ownReads.get(key) === settled) ownReads.delete(key); });
+        ownReads.set(key, settled);
         let slow = null;
         const own = patient ? await reading.catch(failed)
           : await Promise.race([reading.catch(failed), new Promise((r) => { slow = setTimeout(() => r(SLOW), OWN_PATIENCE); slow.unref?.(); })]);
@@ -578,8 +583,16 @@ export function ensureSubtitle(file, info, lang, { pending = false, patient = fa
     })();
     inflight.set(jobKey, job.finally(() => inflight.delete(jobKey)));
   }
-  return inflight.get(jobKey);
+  const job = inflight.get(jobKey);
+  if (!showNow || !existing || isAutoSidecar(existing)) return job;
+  let timer = null;
+  const saved = new Promise((r) => { timer = setTimeout(() => r(fs.existsSync(existing) ? existing : job), SHOW_NOW); });
+  return Promise.race([job, saved]).finally(() => clearTimeout(timer));
 }
+
+// The read of the video's own track that's going on right now: a promise that resolves when it ends (it never
+// rejects), or null. What's saved meanwhile may be replaced by it.
+export const readingOwn = (file, lang) => ownReads.get(`${file}|${String(lang).toLowerCase()}`) || null;
 
 // The video's own subtitle tracks (subsync.js, set by the server):
 // { languages(file, info) → codes, use(file, info, lang) → saved path | null, replaceable(srt) → bool }
@@ -588,6 +601,8 @@ const ownChecked = new Map(); // key -> when the video's own track may be looked
 const OWN_RETRY = 2 * 60 * 1000;          // a video still downloading: its track may not have arrived yet
 const OWN_FAILED_RETRY = 10 * 60 * 1000;  // the read itself failed
 const OWN_PATIENCE = 25 * 1000;           // how long a viewer waits for the read before a download stands in
+const SHOW_NOW = 1500;                    // … and before subtitles that are already saved are shown (showNow)
+const ownReads = new Map(); // key -> the read of the video's own track going on now
 const SLOW = Symbol('slow');
 export function setOwnTracks(source) { ownTracks = source; }
 

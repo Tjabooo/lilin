@@ -6,6 +6,11 @@
     "items": [
       {
         "kind": "fix",
+        "title": "Subtitles stay on when you switch to full quality",
+        "text": "Pressing Switch now while watching something that had just finished downloading could leave you without subtitles until you turned them on again. Now they carry on in the same language."
+      },
+      {
+        "kind": "fix",
         "title": "Lilin no longer gets stuck loading",
         "text": "On a phone with a shaky connection, Discover could stay on its loading screen forever. Now Lilin asks again after a few seconds, and tells you if there’s no connection."
       },

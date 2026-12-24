@@ -102,6 +102,57 @@ test('a track read again since it was fetched is loaded again', async () => {
   assert.deepEqual(reloads, ['en'], 'unchanged: no reload');
 });
 
+// The saved subtitles are shown while the server reads the video's own track; the player asks until that's done.
+test('subtitles replaced while the server was busy with them are loaded again', async () => {
+  const h = subtitles();
+  vm.runInContext(between('async function watchSubSync(', '// Swaps the track'), h.context);
+  const reloads = [], timers = [];
+  h.context.reloadSubTrack = (l) => reloads.push(l.code);
+  h.context.subSyncBusy = (s) => s?.state === 'syncing';
+  h.context.setTimeout = (fn) => timers.push(fn);
+  const tick = () => new Promise((r) => setImmediate(r));
+  const selected = h.pick('en');
+  h.requests[0].resolve({ url: '/example.en.vtt', stamp: '300:1' }); await selected;
+  h.requests[1].resolve({ state: 'syncing', stamp: '300:1' }); await tick();
+  assert.deepEqual(reloads, []);
+  timers.shift()();
+  h.requests[2].resolve({ state: 'trusted', growing: false, stamp: '400:2' }); await tick();
+  assert.deepEqual(reloads, ['en']);
+});
+
+// "Switch now" from Play now to the finished file (ebi 2026-12-24): the subtitles that were on stay on.
+function switching(session, prefs = {}) {
+  const h = subtitles();
+  Object.assign(h.context, { current: session, ccLangs: [], ccBtn: {}, encodeURIComponent, prefs: () => prefs });
+  h.context.localStorage.getItem = () => null;
+  vm.runInContext(between('async function setupPlayerSubs(', '// remember: a choice made'), h.context);
+  h.start = () => vm.runInContext("setupPlayerSubs({kind:'lib'},current)", h.context);
+  return h;
+}
+test('subtitles that were on are asked for at once when the video carries on in another file', async () => {
+  const h = switching({ carrySub: { code: 'en', name: 'English' } }); // no saved subtitle language on the account
+  const done = h.start();
+  assert.equal(h.requests.length, 2, 'the subtitles don’t wait for the list of languages');
+  h.requests[0].resolve({ url: '/example.en.vtt' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.context.ccActive, 'en', 'on before the list has arrived');
+  h.requests[1].resolve({ languages: [{ code: 'en', name: 'English', saved: true }, { code: 'sv', name: 'Swedish' }], configured: true });
+  await done;
+  assert.equal(h.context.ccActive, 'en');
+  assert.equal(h.requests.length, 2, 'and not asked for twice');
+  assert.deepEqual(h.tracks.map((x) => x.srclang), ['en']);
+});
+test('Off picked while the carried subtitles load stays Off', async () => {
+  const h = switching({ carrySub: { code: 'en', name: 'English' } }, { subLang: 'en' });
+  const done = h.start();
+  await h.pick(null);
+  h.requests[0].resolve({ url: '/example.en.vtt' });
+  h.requests[1].resolve({ languages: [{ code: 'en', name: 'English', saved: true }], configured: true });
+  await done;
+  assert.equal(h.context.ccActive, null);
+  assert.equal(h.tracks.length, 0);
+});
+
 function casting({ subs = null } = {}) {
   const requests = [], swaps = [];
   const button = { hidden: false, classList: { remove() {} } };

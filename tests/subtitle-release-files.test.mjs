@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findSidecar, localLanguages, ensureSubtitle, setOwnTracks } from '../src/subtitles.js';
+import { findSidecar, localLanguages, ensureSubtitle, readingOwn, setOwnTracks } from '../src/subtitles.js';
 
 const stamp = (s) => `00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')},000`;
 const srt = (n, line) => Array.from({ length: n }, (_, i) => `${i + 1}\n${stamp(i * 2)} --> ${stamp(i * 2 + 1)}\n${line(i)}`).join('\n\n');
@@ -144,4 +144,38 @@ test('a viewer doesn’t wait for a slow read of the video’s own track; it arr
   finish();
   await new Promise((r) => setImmediate(r));
   assert.equal(await ensureSubtitle(video, { title: 'Film' }, 'en', { download: false }), out);
+});
+
+// ebi 2026-12-24 (The Florida Project): downloaded subtitles were on, she pressed "Switch now", and the finished 9 GB
+// file's own track took so long to read that the picture stood without any for half a minute.
+test('a player gets the subtitles that are already saved at once, while the video’s own track is read', async (t) => {
+  const dir = tmp();
+  const video = path.join(dir, 'Film.2017.1080p.mkv');
+  fs.writeFileSync(video, '');
+  const out = path.join(dir, 'Film.2017.1080p.en.srt');
+  fs.writeFileSync(out, english(300));
+  let finish, reads = 0;
+  setOwnTracks({
+    languages: async () => ['en'],
+    use: () => { reads++; return new Promise((resolve) => { finish = () => { fs.writeFileSync(out, english(400)); resolve(out); }; }); },
+    replaceable: () => true,
+  });
+  t.after(() => setOwnTracks(null));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tick = () => new Promise((r) => setImmediate(r));
+  let waited = null;
+  ensureSubtitle(video, { title: 'Film' }, 'en', { download: false }).then((f) => { waited = f; });
+  const asked = ensureSubtitle(video, { title: 'Film' }, 'en', { download: false, showNow: true });
+  await tick();
+  assert.ok(readingOwn(video, 'en'), 'the server knows better subtitles are on their way');
+  t.mock.timers.tick(1600);
+  assert.equal(await asked, out);
+  assert.equal(lines(out), 300, 'the saved ones, for now');
+  assert.equal(waited, null, 'without showNow (subtitles burned into a copy) the own track is still waited for');
+  finish();
+  await tick(); await tick();
+  assert.equal(readingOwn(video, 'en'), null);
+  assert.equal(waited, out);
+  assert.equal(lines(out), 400);
+  assert.equal(reads, 1, 'read once, however many ask');
 });

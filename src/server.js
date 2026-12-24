@@ -8750,7 +8750,7 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const lang = String(body.lang || '').toLowerCase();
     const { file, info, partial } = await subsTarget(user, body.kind, body.id);
-    const plain = await subtitles.ensureSubtitle(file, info, lang, { pending: partial });
+    const plain = await subtitles.ensureSubtitle(file, info, lang, { pending: partial, showNow: true });
     // Hearing the English dub (body.dub from the player): captions written for the dub when the server has them.
     const dubSrt = body.dub && lang === 'en' && !partial ? subtitles.findDubSidecar(file) : null;
     const srt = dubSrt || plain;
@@ -8758,9 +8758,16 @@ async function handleApi(req, res, url) {
     // finished video, or retimed), instead of keeping the partial read it may have loaded meanwhile.
     const { stamp } = subsync.stateOf(srt);
     // The timing check listens to the video's sound: a download still missing pieces waits until it's watched in full.
-    if (!partial) subsync.ensureSync(plain, file);
     // Read from the video while it downloads: read again (now and then, and once complete).
-    subsync.refreshOwnTrack(plain, partial ? info.hashFile : file, partial).catch(() => {});
+    // Both wait for a read of the video's own track that's still going on: it makes them unnecessary.
+    const check = () => {
+      const now = subtitles.findSidecar(file, lang) || plain;
+      if (!partial) subsync.ensureSync(now, file);
+      subsync.refreshOwnTrack(now, partial ? info.hashFile : file, partial).catch(() => {});
+    };
+    const reading = subtitles.readingOwn(file, lang);
+    if (reading) reading.then(check).catch((e) => console.warn(`[subtitles] ${path.basename(file)}: ${e.message}`));
+    else check();
     activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${activityName(file)}`, { quietMs: 24 * 3600 * 1000 });
     // Picked in a player (web, or the TV apps, which don't say): the account's subtitle language from now on, so the
     // next episode starts with them. The web player's automatic pick at the start sends remember: false.
@@ -8785,6 +8792,11 @@ async function handleApi(req, res, url) {
     const { file: video, info, partial } = await subsTarget(user, kind, String(id || ''));
     const srt = subtitles.findSidecar(video, lang);
     if (!srt) throw new HttpError(404, 'Those subtitles aren’t on the server.');
+    // The video's own track is being read and takes this file's place in a moment: the player keeps asking until then.
+    if (subtitles.readingOwn(video, lang)) {
+      if (body) throw new HttpError(409, 'The timing is being checked right now. Try again in a moment.');
+      return sendJson(res, 200, { ...subsync.stateOf(srt), state: 'syncing', canSync: false, canUndo: false });
+    }
     if (!body) await subsync.refreshOwnTrack(srt, partial ? info.hashFile : video, partial).catch(() => {});
     if (!body) {
       const st = subsync.stateOf(srt);

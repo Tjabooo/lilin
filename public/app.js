@@ -8157,7 +8157,7 @@ async function watchSubSync(f, session, l, wasBusy = false, lastStamp = null, se
   const grew = lastStamp && s.stamp && s.stamp !== lastStamp;
   if (!subSyncBusy(s) && s.growing) ccSyncTimer = setTimeout(() => watchSubSync(f, session, l, false, s.stamp), 90000);
   if (subSyncBusy(s)) {
-    ccSyncTimer = setTimeout(() => watchSubSync(f, session, l, true), 3000);
+    ccSyncTimer = setTimeout(() => watchSubSync(f, session, l, true, lastStamp), 3000); // the stamp: replaced meanwhile = load it again
   } else if (grew || (wasBusy && ['synced', 'ok'].includes(s.state))) {
     reloadSubTrack(l);
   } else if (wasBusy && s.state === 'failed') {
@@ -8182,10 +8182,22 @@ async function setupPlayerSubs(f, session) {
   clearSubTracks();
   closeCcMenu();
   ccBtn.hidden = true;
+  // The same video carries on in another file (Play now → full quality, another version): the subtitles that were on
+  // are asked for right away, not after the list of languages, which means reading into the new file first.
+  const carried = session.carrySub;
+  session.carrySub = null;
+  let carrying = null, carryGeneration = 0;
+  if (carried) {
+    ccLangs = [carried];
+    ccBtn.hidden = false;
+    carrying = pickPlayerSub(f, session, carried, { quiet: true });
+    carryGeneration = subtitleGeneration;
+  }
   let data;
   try { data = await api(`/api/subs/langs?kind=${f.kind}&id=${encodeURIComponent(mediaId(f))}`); } catch { return; }
   if (current !== session) return;
   ccLangs = data.languages;
+  if (carried && !ccLangs.some((l) => l.code === carried.code)) ccLangs = [...ccLangs, carried];
   // Foreign-language lines show by themselves while subtitles are off (and step aside when they're on).
   if (data.forced?.url && !f.live) {
     const code = `${data.forced.lang}-x-forced`;
@@ -8198,6 +8210,10 @@ async function setupPlayerSubs(f, session) {
   if (!ccLangs.length && !data.configured) return; // nothing local and no API key
   ccBtn.hidden = false;
   renderCcMenu(f, session, ccLangs.length ? null : (data.problem || T('No subtitles found for this.')));
+  if (carrying) {
+    await carrying;
+    if (current !== session || ccActive || carryGeneration !== subtitleGeneration) return; // on, or something else was picked meanwhile
+  }
   // The account's language comes first: the one from Settings, which picking subtitles in any player (here or on
   // a TV) also changes, so the next episode starts with them; fetched when it isn't saved yet. Then this browser's
   // last used language when it's already saved locally (no download quota used).
@@ -10468,9 +10484,11 @@ async function loadPlayerMedia(f, opts = {}) {
     const [was, now] = [watchAbout(current), watchAbout(f)];
     if (was.titleKey && was.titleKey === now.titleKey && was.season === now.season && was.episode === now.episode) current.carriesOn = true; // Activity: not an exit
   }
+  const carrySub = (current?.carriesOn && ccActive && ccLangs.find((l) => l.code === ccActive)) || null; // before the reset clears it
   resetPlayerMedia();
   const session = current = { ...f, origin: f.origin || f, ready: false, renewing: false, sourceUrl: null, hlsSourceUrl: null, hlsPlayer: null, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
+  if (carrySub) session.carrySub = { code: carrySub.code, name: carrySub.name }; // setupPlayerSubs
   if (opts.manual) session.manual = true; // a version picked while watching: step-downs leave it alone
   session.autoStarted = autoChain > 0; // exitwhy: the Next countdown started this one (closing it early = done for now)
   playbackPulse.begin(session, opts); // pulse: a sitting begins (or carries on after Try again / a reconnect)

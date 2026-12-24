@@ -2,6 +2,10 @@
   "2026-12-24-stuck-loading": {
     "title": "Mindre fixar",
     "items": {
+      "Subtitles stay on when you switch to full quality": {
+        "title": "Undertexterna är kvar när du byter till full kvalitet",
+        "text": "När du tryckte på Byt nu i något som just laddats ner klart kunde undertexterna försvinna tills du slog på dem igen. Nu fortsätter de på samma språk."
+      },
       "Lilin no longer gets stuck loading": {
         "title": "Lilin fastnar inte längre när det laddar",
         "text": "På en mobil med ostadig uppkoppling kunde Upptäck stå kvar på laddningsskärmen för alltid. Nu frågar Lilin igen efter några sekunder, och säger till om uppkopplingen saknas."
