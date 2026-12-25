@@ -4,6 +4,8 @@
 // Audio language setting, then the language the title was made in (TMDB). With no original language known,
 // a Russian/Ukrainian voice-over first still gives way to an English track.
 
+import { trackTitle } from '../public/player-audio.js';
+
 const ISO3 = {
   eng: 'en', swe: 'sv', dan: 'da', nor: 'no', nob: 'no', nno: 'no', fin: 'fi', ice: 'is', isl: 'is',
   ger: 'de', deu: 'de', dut: 'nl', nld: 'nl', fre: 'fr', fra: 'fr', spa: 'es', ita: 'it', pol: 'pl',
@@ -41,4 +43,17 @@ export function preferredAudio(tracks, { setting = '', original = null, dub = fa
   if (orig) { const t = find(orig); if (t) return better(t); }
   if (!orig && VOICE_OVER.has(lang(first))) return better(find('en'));
   return null;
+}
+
+// The file's audio tracks in file order, for the TV app's Audio menu: a TV's own player may only give a language
+// (LG says nothing about channels), and two English tracks then look the same. tracks: converter.probeAudio.
+const ENGLISH = new Intl.DisplayNames(['en'], { type: 'language' });
+export function trackDetails(tracks) {
+  return [...(tracks || [])].sort((a, b) => a.audioIndex - b.audioIndex).map((t) => {
+    const code = audioCode(t.language);
+    let name = '';
+    try { name = (code && ENGLISH.of(code)) || ''; } catch { /* not a language code */ }
+    const title = trackTitle(t, name);
+    return { language: code, channels: t.channels || 0, title: /^soundhandler$/i.test(title) ? '' : title };
+  });
 }

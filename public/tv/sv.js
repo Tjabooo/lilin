@@ -155,6 +155,8 @@ window.LilinTvStrings = {
   // audio tracks in the player's menu
   'Mono': 'Mono',
   'Stereo': 'Stereo',
+  '5.1 surround': '5.1 surround',
+  '7.1 surround': '7.1 surround',
   'English': 'Engelska',
   'Swedish': 'Svenska',
   'Danish': 'Danska',

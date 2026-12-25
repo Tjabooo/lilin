@@ -175,7 +175,7 @@ import { checkConfig } from './config-check.js';
 import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
 import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone, copyKeyframes, PHONE_QUALITIES } from './phone-stream.js';
-import { preferredAudio, audioCode } from './audio-pref.js';
+import { preferredAudio, audioCode, trackDetails } from './audio-pref.js';
 import { tvPlays, tvQuality } from './tv-safe.js';
 import { creditsSong } from '../public/credits-song.js';
 import * as historyCleanup from './history-cleanup.js'; // owners: You → Clean up history
@@ -8878,6 +8878,9 @@ async function handleApi(req, res, url) {
         } else if (!/\.m3u8(?:$|\?)/.test(link.url)) {
           const source = await sourceFile(kind, id);
           link.preferAudio = trackLanguage(await audioPreference(user, source, await converter.probeAudio(source)));
+          // What tells the tracks apart, read from the very file the link plays (a copy can have others than the source).
+          const served = await converter.probeAudio(await streamFile(kind, id, link.url.split('/')[4]));
+          if (served?.length > 1) link.audioTracks = trackDetails(served);
         }
       } catch { /* unreadable: the file's default track */ }
     }

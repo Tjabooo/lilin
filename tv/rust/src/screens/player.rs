@@ -286,6 +286,8 @@ pub struct Player {
     /// The audio language to start on ('en'): the server's pick when a dub comes first, or the track chosen in
     /// the menu. Applied whenever the stream opens (a reopen starts on the file's default track again).
     want_audio: String,
+    /// The file's audio tracks as the server read them (language, channels, title): not every TV tells channels itself.
+    file_audio: Value,
     sub_watch: bool,
     sub_growing: bool,
     sub_ticks: u32,
@@ -447,6 +449,7 @@ impl Player {
             sub_url: String::new(),
             sub_stamp: String::new(),
             want_audio: String::new(),
+            file_audio: Value::Null,
             sub_watch: false,
             sub_growing: false,
             sub_ticks: 0,
@@ -1433,12 +1436,27 @@ impl Player {
         }
         let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
         let current = i(&audio, "current").unwrap_or(-1);
-        for tr in arr(&audio, "tracks") {
+        let tracks = arr(&audio, "tracks");
+        // The server's list only when it is clearly the same one: as many tracks, in the same languages.
+        let known: &[Value] = self.file_audio.as_array().map(|k| k.as_slice()).unwrap_or(&[]);
+        let same = known.len() == tracks.len()
+            && known.iter().zip(tracks).all(|(k, t)| {
+                let (a, b) = (logic::audio_code(s(k, "language")), logic::audio_code(s(t, "language")));
+                a.is_empty() || b.is_empty() || a == b
+            });
+        let mut labels: Vec<String> = Vec::new();
+        for (n, tr) in tracks.iter().enumerate() {
+            let more = if same { &known[n] } else { &Value::Null };
+            let lang = if s(tr, "language").is_empty() { s(more, "language") } else { s(tr, "language") };
+            let name_lang = if lang.is_empty() { t!("Track {0}", (n + 1).to_string()) } else { language_name(lang) };
+            let ch = channels_name(i(tr, "channels").filter(|c| *c > 0).or_else(|| i(more, "channels")).unwrap_or(0));
+            labels.push(crate::util::join(&[&name_lang, s(more, "title"), &ch, s(tr, "codec")], " · "));
+        }
+        for (n, tr) in tracks.iter().enumerate() {
             let idx = i(tr, "index").unwrap_or(0);
-            let lang = s(tr, "language");
-            let name_lang = if lang.is_empty() { t!("Track {0}", (idx + 1).to_string()) } else { language_name(lang) };
-            let ch = channels_name(i(tr, "channels").unwrap_or(0));
-            let label = crate::util::join(&[&name_lang, &ch, s(tr, "codec")], " · ");
+            // Still the same words twice: at least say which is which.
+            let twin = labels.iter().filter(|l| **l == labels[n]).count() > 1;
+            let label = if twin { crate::util::join(&[&labels[n], &t!("Track {0}", (n + 1).to_string())], " · ") } else { labels[n].clone() };
             items.push(MenuItem { head: false, note: false, label, on: idx == current, act: MenuAct::Audio(idx as i32) });
         }
     }
@@ -1582,14 +1600,14 @@ fn language_name(tag: &str) -> String {
     };
     if name.is_empty() { tag.to_uppercase() } else { String::from(name) }
 }
-/// Mono, Stereo, 5.1, 7.1 (else "N ch"); "" when unknown.
+/// Mono, Stereo, 5.1 surround, 7.1 surround (else "N ch"); "" when unknown.
 fn channels_name(n: i64) -> String {
     match n {
         n if n <= 0 => String::new(),
         1 => String::from(t!("Mono")),
         2 => String::from(t!("Stereo")),
-        6 => String::from("5.1"),
-        8 => String::from("7.1"),
+        6 => String::from(t!("5.1 surround")),
+        8 => String::from(t!("7.1 surround")),
         n => alloc::format!("{} ch", n),
     }
 }
@@ -2155,6 +2173,7 @@ impl Screen for Player {
             FRESH_LINK => {
                 if res.ok() && !s(&res.json, "url").is_empty() {
                     self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
+                    self.file_audio = res.json.get("audioTracks").cloned().unwrap_or(Value::Null);
                     if self.want_audio.is_empty() {
                         self.want_audio = String::from(s(&res.json, "preferAudio"));
                     }
@@ -2249,6 +2268,7 @@ impl Screen for Player {
                     return;
                 }
                 self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
+                self.file_audio = res.json.get("audioTracks").cloned().unwrap_or(Value::Null);
                 if self.want_audio.is_empty() {
                     self.want_audio = String::from(s(&res.json, "preferAudio"));
                 }
