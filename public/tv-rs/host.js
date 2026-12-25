@@ -384,6 +384,19 @@
       return f[o] !== 0 || f[o + 1] !== 0 || f[o + 2] !== 0 || (f[o + 3] !== 0 && f[o + 3] !== 1);
     }
 
+    // Is a title's logo art mostly white lettering? (The website's logoIsLight, public/app.js.) It vanishes on a light
+    // theme's page, so the app draws it dark there. Only TMDB's PNGs: posters and backdrops are JPEGs.
+    function whiteLogo(url, pic) {
+      if (!/image\.tmdb\.org\/.*\.png$/i.test(url)) return false;
+      try {
+        var c = document.createElement('canvas'); c.width = 48; c.height = 24;
+        var g = c.getContext('2d'); g.drawImage(pic, 0, 0, 48, 24);
+        var d = g.getImageData(0, 0, 48, 24).data, sum = 0, n = 0;
+        for (var i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; n++; }
+        return n > 0 && sum / n > 0.62;
+      } catch (e) { return false; }
+    }
+
     // ---------- images: fetched as blobs (no CORS taint), decoded off the main thread ----------
     var images = {}; // id -> texture
     var loading = {}; // id -> true while fetching (image_free during a load drops the result)
@@ -600,9 +613,9 @@
           var t = newTexture();
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
           images[id] = t;
-          var w = pic.width, h = pic.height;
+          var w = pic.width, h = pic.height, white = whiteLogo(url, pic);
           if (pic.close) pic.close();
-          ex.image_done(id, 1, w, h);
+          ex.image_done(id, white ? 2 : 1, w, h); // 2: white lettering
         }
       },
       image_free: function (id) {

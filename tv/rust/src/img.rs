@@ -18,6 +18,8 @@ struct Pic {
     st: St,
     w: f32,
     h: f32,
+    /// Logo art in white lettering (host.js whiteLogo).
+    white: bool,
     ready_at: f64,
     used: u64,
     /// Failed loads so far, and when the last one failed: a picture that failed once (a slow or dropped
@@ -42,6 +44,7 @@ pub struct Got {
     pub id: u32,
     pub w: f32,
     pub h: f32,
+    pub white: bool,
     pub fade: f32,
 }
 
@@ -80,7 +83,7 @@ impl Images {
                     if fade < 1.0 {
                         self.fading = true;
                     }
-                    return Some(Got { id: p.id, w: p.w, h: p.h, fade });
+                    return Some(Got { id: p.id, w: p.w, h: p.h, white: p.white, fade });
                 }
                 if p.st == St::Failed && p.tries < TRIES && now - p.failed_at > RETRY_MS * p.tries as f64 {
                     p.st = St::Queued;
@@ -91,7 +94,7 @@ impl Images {
             None => {
                 let id = self.next;
                 self.next += 1;
-                self.pics.insert(k, Pic { id, url: String::from(url), st: St::Queued, w: 0.0, h: 0.0, ready_at: 0.0, used: frame, tries: 0, failed_at: 0.0 });
+                self.pics.insert(k, Pic { id, url: String::from(url), st: St::Queued, w: 0.0, h: 0.0, white: false, ready_at: 0.0, used: frame, tries: 0, failed_at: 0.0 });
                 self.ids.insert(id, k);
                 self.queue.push(k);
                 None
@@ -134,7 +137,7 @@ impl Images {
         self.queue = keep;
         self.evict();
     }
-    pub fn done(&mut self, id: u32, ok: bool, w: f32, h: f32, now: f64) {
+    pub fn done(&mut self, id: u32, ok: bool, white: bool, w: f32, h: f32, now: f64) {
         self.inflight = self.inflight.saturating_sub(1);
         let Some(k) = self.ids.get(&id).copied() else { return };
         if let Some(p) = self.pics.get_mut(&k) {
@@ -142,6 +145,7 @@ impl Images {
                 p.st = St::Ready;
                 p.w = w;
                 p.h = h;
+                p.white = white;
                 // Here before the first frame (the wordmark): it was on the page's splash already, so no fade.
                 p.ready_at = if self.frame == 0 { now - FADE_MS } else { now };
                 self.bytes += (w * h * 4.0) as f64;

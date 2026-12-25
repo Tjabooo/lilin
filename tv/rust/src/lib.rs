@@ -881,7 +881,7 @@ pub extern "C" fn http_done(id: u32, status: i32, p: *mut u8, n: usize) {
 pub extern "C" fn image_done(id: u32, ok: i32, w: i32, h: i32) {
     let a = app();
     a.cx.now = host::time();
-    a.cx.im.done(id, ok != 0, w as f32, h as f32, a.cx.now);
+    a.cx.im.done(id, ok != 0, ok == 2, w as f32, h as f32, a.cx.now);
     a.cx.im.pump();
     a.cx.redraw();
 }

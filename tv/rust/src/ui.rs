@@ -434,7 +434,9 @@ pub fn contain(cx: &mut Cx, url: &str, r: Rect, alpha: f32) -> Option<Rect> {
     let w = p.w * s;
     let h = p.h * s;
     let b = rect(r.x, r.y, w, h);
-    cx.g.image(p.id, b, [0.0, 0.0, 1.0, 1.0], 0.0, WHITE.alpha(p.fade * alpha));
+    // White lettering would vanish on a light page: there it's drawn dark, as on the website.
+    let ink = if p.white && crate::theme::is_light() { Rgba(0.0, 0.0, 0.0, 0.88) } else { WHITE };
+    cx.g.image(p.id, b, [0.0, 0.0, 1.0, 1.0], 0.0, ink.alpha(p.fade * alpha));
     Some(b)
 }
 

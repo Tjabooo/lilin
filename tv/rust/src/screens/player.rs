@@ -185,11 +185,6 @@ struct MenuItem {
     on: bool,
     act: MenuAct,
 }
-impl MenuItem {
-    fn height(&self) -> f32 {
-        if self.head { 52.0 } else { 62.0 }
-    }
-}
 enum MenuAct {
     None,
     Subs(String, String),
@@ -1135,7 +1130,7 @@ impl Player {
             if self.sharper_note.is_empty() {
                 items.push(MenuItem { head: false, note: false, label: String::from(t!("Get a sharper copy")), on: false, act: MenuAct::Sharper });
             } else {
-                items.push(MenuItem { head: false, note: false, label: self.sharper_note.clone(), on: false, act: MenuAct::None });
+                items.push(MenuItem { head: false, note: true, label: self.sharper_note.clone(), on: false, act: MenuAct::None });
             }
         }
     }
@@ -1505,10 +1500,15 @@ impl Screen for Player {
         }
         // Menu
         if let Some(items) = &self.menu {
-            let total = 48.0 + items.iter().map(|m| m.height()).sum::<f32>();
+            // A note is smaller and dimmer than the choices it stands among, so it doesn't look like one, and takes the
+            // lines it needs ("A sharper 4K copy is on its way. It plays from next time.").
+            let nf = body(22.0, 400);
+            let notes: Vec<Vec<String>> = items.iter().map(|m| if m.note { cx.tx.wrap(nf, &m.label, 580.0 - 50.0 - 32.0, 3) } else { Vec::new() }).collect();
+            let height = |k: usize| if items[k].head { 52.0 } else if items[k].note { 32.0 + 30.0 * notes[k].len() as f32 } else { 62.0 };
+            let total = 48.0 + (0..items.len()).map(height).sum::<f32>();
             let h = total.min(760.0);
             let r = rect(1920.0 - ui::EDGE - 580.0, 120.0, 580.0, h);
-            let before = items.iter().take(self.menu_i).map(|m| m.height()).sum::<f32>();
+            let before = (0..self.menu_i.min(items.len())).map(height).sum::<f32>();
             let sel = self.menu_i;
             ui::panel(cx, r);
             cx.g.push_clip(r);
@@ -1519,16 +1519,21 @@ impl Screen for Player {
                 y -= (before - (h - 160.0)).min(total - h);
             }
             for (k, m) in items.iter().enumerate() {
-                if m.head || m.note {
-                    // A note is smaller and dimmer than the choices it stands among, so it doesn't look like one.
-                    let (f, tx, c) = if m.note { (body(22.0, 400), r.x + 50.0, ui::dust().alpha(0.75)) } else { (body(24.0, 500), r.x + 32.0, ui::dust()) };
-                    cx.tx.draw_fit(&mut cx.g, f, &m.label, tx, y + 12.0, r.r() - 32.0 - tx, c);
-                    y += m.height();
+                if m.head {
+                    cx.tx.draw(&mut cx.g, body(24.0, 500), &m.label, r.x + 32.0, y + 12.0, ui::dust());
+                    y += height(k);
+                    continue;
+                }
+                if m.note {
+                    for (n, l) in notes[k].iter().enumerate() {
+                        cx.tx.draw(&mut cx.g, nf, l, r.x + 50.0, y + 12.0 + n as f32 * 30.0, ui::dust().alpha(0.75));
+                    }
+                    y += height(k);
                     continue;
                 }
                 let ir = rect(r.x + 24.0, y, r.w - 48.0, 58.0);
                 ui::line_item(cx, ir, &m.label, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, m.on);
-                y += m.height();
+                y += height(k);
             }
             cx.g.pop_clip();
         }
@@ -1865,15 +1870,21 @@ impl Screen for Player {
                 self.sharper_polls = 0;
                 if !self.sharper_job.is_empty() {
                     cx.timer(5000.0, self.sid, SHARPER_T);
+                } else {
+                    self.sharper_note.clear();
                 }
             }
             SHARPER_JOB => {
+                // No answer to be had: the menu offers the search again instead of "Looking…" for good.
                 if !res.ok() {
+                    self.sharper_note.clear();
                     return;
                 }
                 if s(&res.json, "state") == "running" {
                     if self.sharper_polls < 24 {
                         cx.timer(5000.0, self.sid, SHARPER_T);
+                    } else {
+                        self.sharper_note.clear();
                     }
                     return;
                 }

@@ -85,8 +85,10 @@ impl Hero {
         // The picture has melted into the room at 74 % (666 px): nothing is painted below that, and its shades are part of
         // it (what a Fire TV's GPU doesn't have to paint, it doesn't have to be slow at).
         let seen = rect(0.0, 0.0, 1920.0, 666.0);
+        // Dark text on a light theme gets lost on a dark coat or a night sky sooner than light text on a dark one.
+        let across: &[(f32, f32)] = if crate::theme::is_light() { &[(0.0, 1.0), (0.38, 0.86), (0.66, 0.3), (1.0, 0.0)] } else { &[(0.0, 1.0), (0.30, 0.78), (0.64, 0.1), (1.0, 0.0)] };
         self.amb.draw_with(cx, 0.7, &|cx, url, a| {
-            ui::backdrop_shaded(cx, url, art, a, seen, &[(0.0, 1.0), (0.30, 0.78), (0.64, 0.1), (1.0, 0.0)], &[(0.0, 0.0), (0.34 / 0.74, 0.0), (1.0, 1.0)])
+            ui::backdrop_shaded(cx, url, art, a, seen, across, &[(0.0, 0.0), (0.34 / 0.74, 0.0), (1.0, 1.0)])
         });
         let a = self.text_in.v;
         cx.g.push_alpha(a);
