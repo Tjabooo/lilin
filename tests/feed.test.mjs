@@ -219,3 +219,13 @@ test('friends feed: "watched" means seen to the end (or the credits), not just s
   const line = feed.page(reader, { now }).items.filter((i) => i.key === 'movie:701');
   assert.deepEqual(line.map((i) => [i.day, i.rewatch]), [[localDay(at + 86400e3), false]]);
 });
+
+test('a show’s poster follows the season being watched', () => {
+  const show = { seasons: [{ season_number: 0, poster_path: null }, { season_number: 1, poster_path: '/one.jpg' }, { season_number: 4, poster_path: '/four.jpg' }] };
+  assert.equal(feed.seasonPosterPath({ episodes: [[1, 5], [1, 6]] }, show), '/one.jpg');
+  assert.equal(feed.seasonPosterPath({ episodes: [[1, 8], [4, 1]] }, show), '/four.jpg', 'a line over two seasons takes the last');
+  assert.equal(feed.seasonPosterPath({ season: 1 }, show), '/one.jpg', 'something playing now');
+  assert.equal(feed.seasonPosterPath({ season: 0 }, show), null, 'no poster of its own: the show’s is used');
+  assert.equal(feed.seasonPosterPath({ episodes: [] }, show), null);
+  assert.equal(feed.seasonPosterPath({ season: 1 }, null), null);
+});

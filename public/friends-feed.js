@@ -155,7 +155,7 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
     toast(T('Couldn’t open {0}', it.title || ''));
   }
   const art = (it, cls = 'ff-poster') => {
-    const src = it.card?.poster || it.cover || null;
+    const src = it.seasonPoster || it.card?.poster || it.cover || null;
     return h('button', { type: 'button', class: cls, 'aria-label': it.title || it.card?.title || '', onclick: (e) => openItem(it, e.currentTarget) },
       src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() }) : null,
       h('span', { class: 'ff-poster-fallback', 'aria-hidden': 'true' }, (it.title || it.card?.title || '?').slice(0, 1)));
@@ -195,7 +195,7 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
     return h('span', { class: `ff-status is-${state}` }, h('i', { 'aria-hidden': 'true' }), text);
   }
   function nowArt(n, symbol, control, title, { wide = false } = {}) {
-    const pic = (wide ? n.card?.backdrop || n.card?.poster : n.card?.poster || n.card?.backdrop) || n.cover;
+    const pic = (wide ? n.card?.backdrop || n.seasonPoster || n.card?.poster : n.seasonPoster || n.card?.poster || n.card?.backdrop) || n.cover;
     const percent = n.kind === 'watch' && n.duration ? 100 * n.time / n.duration : n.percent;
     const pct = percent != null && Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : null;
     const clickable = n.card || n.key || (n.kind !== 'watch' && n.id != null);
