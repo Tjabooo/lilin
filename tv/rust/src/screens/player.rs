@@ -119,6 +119,11 @@ fn episode_line(f: &Value) -> String {
     crate::util::join(&[&logic::episode_label(f), s(f, "episodeName")], " · ")
 }
 
+/// Where this TV keeps that a person turned subtitles off themselves.
+fn subs_off_key(cx: &Cx) -> String {
+    alloc::format!("lilin:tv-subs-off:{}", crate::util::id(&cx.state.me, "id"))
+}
+
 // ---------- resume dialog ----------
 pub struct Resume {
     sid: u32,
@@ -325,18 +330,15 @@ impl Player {
         if part {
             stream = alloc::format!("{}{}", cx.server, s(&f, "url"));
             cx.timer(1.0, sid, PART_T);
-            if !cx.state.setting("subLang").is_empty() {
-                cx.get(&alloc::format!("/api/subs/langs?kind=part&id={}", crate::util::enc(&fid)), sid, LANGS_PREF);
-            }
+            // Asked without a language of their own too: an anime's English ones, and the lines for foreign speech and signs.
+            cx.get(&alloc::format!("/api/subs/langs?kind=part&id={}", crate::util::enc(&fid)), sid, LANGS_PREF);
         } else {
             cx.get(&alloc::format!("/api/play-link?kind=lib&id={}&variant={}", crate::util::enc(&fid), variant), sid, LINK);
             let base = alloc::format!("/api/media/lib/{}", crate::util::enc(&fid));
             cx.get(&alloc::format!("{}/intro", base), sid, INTRO);
             cx.get(&alloc::format!("{}/recap", base), sid, RECAP);
             cx.get(&alloc::format!("{}/credits", base), sid, CREDITS);
-            if !cx.state.setting("subLang").is_empty() {
-                cx.get(&alloc::format!("/api/subs/langs?kind=lib&id={}", crate::util::enc(&fid)), sid, LANGS_PREF);
-            }
+            cx.get(&alloc::format!("/api/subs/langs?kind=lib&id={}", crate::util::enc(&fid)), sid, LANGS_PREF);
         }
         // Skip filler (public/filler.js): a long anime's filler episodes are passed over; the card says how many.
         let skip_filler = cx.state.setting("skipFiller") == "skip";
@@ -990,6 +992,13 @@ impl Player {
     /// A language picked in the menu becomes the account's subtitle language (the server keeps it when the
     /// subtitles are fetched; Off is saved here), so the next episode starts with it, or without after Off.
     fn remember_subs(&mut self, cx: &mut Cx, lang: &str) {
+        // Off is also what someone who never picked has; this TV remembers which it was (see LANGS_PREF).
+        let key = subs_off_key(cx);
+        if lang.is_empty() {
+            crate::host::save(&key, "1");
+        } else {
+            crate::host::forget(&key);
+        }
         if cx.state.setting("subLang") == lang {
             return;
         }
@@ -1000,7 +1009,8 @@ impl Player {
             cx.post_quiet("/api/subs/off", serde_json::json!({}));
         }
     }
-    fn set_subs(&mut self, cx: &mut Cx, lang: &str, name: &str) {
+    /// `remember`: it's this person's language from now on (the server keeps it), not only this video's.
+    fn set_subs(&mut self, cx: &mut Cx, lang: &str, name: &str, remember: bool) {
         self.sub_lang = String::from(lang);
         self.sub_name = String::from(name);
         self.cues.clear();
@@ -1011,7 +1021,7 @@ impl Player {
         if lang.is_empty() {
             return;
         }
-        let body = serde_json::json!({ "kind": self.media_kind(), "id": s(&self.f, "id"), "lang": lang });
+        let body = serde_json::json!({ "kind": self.media_kind(), "id": s(&self.f, "id"), "lang": lang, "remember": remember });
         cx.post("/api/subs/fetch", body, self.sid, SUB_FETCH);
     }
     /// The subtitles on screen: the chosen language, or with subtitles off the forced track's foreign-language lines.
@@ -1595,7 +1605,7 @@ impl Screen for Player {
                                 cx.toast(&t!("Getting {0} subtitles…", name.clone()));
                             }
                             self.remember_subs(cx, &code);
-                            self.set_subs(cx, &code, &name);
+                            self.set_subs(cx, &code, &name, true);
                         }
                         Some(MenuAct::Audio(n)) => {
                             if !av::select_audio(n) {
@@ -1934,9 +1944,17 @@ impl Screen for Player {
                     cx.get(&alloc::format!("{}{}", cx.server, forced), self.sid, FORCED_FILE);
                 }
                 let pref = String::from(cx.state.setting("subLang"));
-                if let Some(l) = arr(&res.json, "languages").iter().find(|l| s(l, "code") == pref) {
+                let langs = arr(&res.json, "languages");
+                if let Some(l) = langs.iter().find(|l| s(l, "code") == pref) {
                     let name = String::from(s(l, "name"));
-                    self.set_subs(cx, &pref, &name);
+                    self.set_subs(cx, &pref, &name, true);
+                } else if pref.is_empty() && crate::util::b(&res.json, "anime") && crate::host::load(&subs_off_key(cx)).is_none() {
+                    // Anime (Japanese audio) for someone who never picked subtitles: the English ones it came with, as on
+                    // the website. Turned off once, they stay off.
+                    if let Some(l) = langs.iter().find(|l| s(l, "code") == "en" && crate::util::b(l, "saved")) {
+                        let name = String::from(s(l, "name"));
+                        self.set_subs(cx, "en", &name, false);
+                    }
                 }
             }
             LANGS_MENU => {

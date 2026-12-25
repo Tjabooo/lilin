@@ -13,6 +13,10 @@
       "Starting Lilin on the TV looks smoother": {
         "title": "Lilin startar mjukare på tv:n",
         "text": "Logotypen blinkar inte längre till i fel typsnitt medan appen laddar. Nu löper ett ljus längs linjen under den, och sedan sjunker den och sträcker ut sig medan profilerna tonas in."
+      },
+      "Smaller fixes in the TV app": {
+        "title": "Mindre fixar i tv-appen",
+        "text": "När du väljer en stämning visas nu en titel ur den högst upp. En series sida visar hur långa avsnitten brukar vara och räknar bara säsonger som har kommit ut. Anime börjar med sina engelska undertexter om du aldrig valt språk, precis som på webben, och de förblir av när du har stängt av dem. Repliker på ett annat språk, och skyltar, visas nu även med undertexterna av."
       }
     }
   },

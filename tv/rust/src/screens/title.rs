@@ -76,7 +76,10 @@ pub struct TitleScreen {
     logo: String,
     cast: Vec<Person>,
     similar: Vec<browse::Card>,
-    facts: Vec<String>,
+    /// From the title's own page: minutes, seasons, age rating (facts()).
+    runtime: i64,
+    n_seasons: i64,
+    cert: String,
     tagline: String,
     /// A film's scene during or after the credits (crate::stinger): one quiet line under the facts.
     stinger: u8,
@@ -257,7 +260,9 @@ impl TitleScreen {
             logo: String::new(),
             cast: Vec::new(),
             similar: Vec::new(),
-            facts: Vec::new(),
+            runtime: 0,
+            n_seasons: 0,
+            cert: String::new(),
             tagline: String::new(),
             stinger: crate::stinger::NONE,
             zone: Zone::Hero,
@@ -351,6 +356,39 @@ impl TitleScreen {
     }
     fn season_no(&self) -> Option<i64> {
         self.seasons.get(self.si).map(|se| f(se, "number").unwrap_or(1.0) as i64)
+    }
+    /// How long it is, how many seasons, the age rating. A show's own page counts seasons that aren't out and gives the
+    /// length of its latest episode (Severance: "80 min · 3 seasons", from a long finale and an announced season), so
+    /// those two come from the seasons and episodes listed below; its page only when they can't be had.
+    fn facts(&self) -> Vec<String> {
+        let (mut mins, mut seasons) = (self.runtime, self.n_seasons);
+        if self.tv && !self.seasons_err {
+            seasons = self.seasons.len() as i64;
+            let list = self.episodes().or_else(|| self.eps.first().map(|(_, l)| l));
+            let day = today();
+            let mut all: Vec<i64> = list.map(|l| l.iter().filter(|e| !not_out(e, &day)).filter_map(|e| f(e, "runtime")).map(|m| m as i64).filter(|m| *m > 0).collect()).unwrap_or_default();
+            all.sort();
+            match all.get(all.len() / 2) {
+                Some(m) => mins = *m, // the one in the middle: a double-length finale doesn't count
+                None if list.is_none() => mins = 0, // on its way
+                None => {}
+            }
+        }
+        let mut out = Vec::new();
+        if mins > 0 {
+            out.push(if mins >= 60 && !self.tv {
+                t!("{0} h {1} min", alloc::format!("{}", mins / 60), alloc::format!("{}", mins % 60))
+            } else {
+                t!("{0} min", alloc::format!("{}", mins))
+            });
+        }
+        if seasons > 0 {
+            out.push(if seasons == 1 { String::from(t!("1 season")) } else { t!("{0} seasons", alloc::format!("{}", seasons)) });
+        }
+        if !self.cert.is_empty() {
+            out.push(self.cert.clone());
+        }
+        out
     }
     /// The chosen season's episodes, once fetched.
     fn episodes(&self) -> Option<&Vec<Value>> {
@@ -675,7 +713,7 @@ impl Screen for TitleScreen {
             parts.push(yr);
         }
         parts.push(String::from(browse::type_word(self.tv)));
-        parts.extend(self.facts.iter().cloned());
+        parts.extend(self.facts());
         if let Some(r) = f(&self.t, "rating") {
             if r > 0.0 {
                 parts.push(alloc::format!("★ {}", browse::fmt_rating(r)));
@@ -1055,23 +1093,9 @@ impl Screen for TitleScreen {
                     }
                 }
                 self.stinger = if self.tv { crate::stinger::NONE } else { crate::stinger::kind(s(p, "stinger")) };
-                self.facts.clear();
-                if let Some(m) = f(p, "runtime").filter(|m| *m > 0.0) {
-                    let m = m as i64;
-                    self.facts.push(if m >= 60 && !self.tv {
-                        t!("{0} h {1} min", alloc::format!("{}", m / 60), alloc::format!("{}", m % 60))
-                    } else {
-                        t!("{0} min", alloc::format!("{}", m))
-                    });
-                }
-                if let Some(n) = f(p, "seasons").filter(|n| *n > 0.0) {
-                    let n = n as i64;
-                    self.facts.push(if n == 1 { String::from(t!("1 season")) } else { t!("{0} seasons", alloc::format!("{}", n)) });
-                }
-                let cert = s(p, "certification");
-                if !cert.is_empty() {
-                    self.facts.push(String::from(cert));
-                }
+                self.runtime = f(p, "runtime").unwrap_or(0.0) as i64;
+                self.n_seasons = f(p, "seasons").unwrap_or(0.0) as i64;
+                self.cert = String::from(s(p, "certification"));
                 self.cast = arr(p, "cast")
                     .iter()
                     .filter(|c| !s(c, "name").is_empty())

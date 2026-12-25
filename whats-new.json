@@ -18,6 +18,11 @@
         "kind": "fix",
         "title": "Starting Lilin on the TV looks smoother",
         "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then it sinks and stretches out as the profiles fade in."
+      },
+      {
+        "kind": "fix",
+        "title": "Smaller fixes in the TV app",
+        "text": "Choosing a mood now shows a title from that mood at the top. A show’s page gives its usual episode length and only counts seasons that are out. Anime starts with its English subtitles if you’ve never picked a language, as on the website, and they stay off once you turn them off. Lines in another language, and signs, now show even with subtitles off."
       }
     ],
     "push": false
