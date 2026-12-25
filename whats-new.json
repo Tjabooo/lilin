@@ -18,6 +18,11 @@
         "kind": "fix",
         "title": "Starting Lilin on the TV looks smoother",
         "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then it sinks and stretches out as the profiles fade in."
+      },
+      {
+        "kind": "improved",
+        "title": "The TV app is easier to read",
+        "text": "Tabs and the text on title pages stand out better over faces and bright pictures. Continue watching always shows how much is left, descriptions end on a whole word, and the hints at the bottom of the player match the buttons while its menu is open."
       }
     ],
     "push": false

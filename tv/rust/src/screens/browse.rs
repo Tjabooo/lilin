@@ -75,6 +75,8 @@ pub struct Card {
     pub kind: Kind,
     pub title: String,
     pub sub: String,
+    /// The end of the line under the name, always shown in full (the time left): `sub` is shortened to make room.
+    pub tail: String,
     pub img: String,
     /// Drawn over img once it has loaded (Continue watching's sharp frame where you stopped); img stays if it fails.
     pub frame: String,
@@ -96,7 +98,7 @@ pub struct Card {
 }
 impl Card {
     pub fn new(key: String, kind: Kind, title: String, act: Act) -> Card {
-        Card { key, kind, title, sub: String::new(), img: String::new(), frame: String::new(), back: String::new(), badge: false, svt: false, see_all: false, bar: None, pct: String::new(), act, hero: None, tint: None, watched: false }
+        Card { key, kind, title, sub: String::new(), tail: String::new(), img: String::new(), frame: String::new(), back: String::new(), badge: false, svt: false, see_all: false, bar: None, pct: String::new(), act, hero: None, tint: None, watched: false }
     }
     pub fn hash(&self) -> u64 {
         ui::hash(&self.key)
@@ -262,7 +264,8 @@ pub fn continue_card(cx: &Cx, f: &Value, up_next: bool) -> Option<Card> {
         Some(p) if !up_next => logic::minutes_left(p),
         _ => String::from(t!("Up next")),
     };
-    c.sub = crate::util::join(&[&logic::episode_label(f), s(f, "episodeName"), &left], " · ");
+    c.sub = crate::util::join(&[&logic::episode_label(f), s(f, "episodeName")], " · ");
+    c.tail = left;
     // On Discover (the first screen) the hero shows what this card is.
     let over = if !s(f, "overview").is_empty() { s(f, "overview") } else { show.map(|x| s(x, "overview")).unwrap_or("") };
     let ty = if crate::util::has(f, "season") { "tv" } else { "movie" };
@@ -283,7 +286,8 @@ pub fn play_now_card(r: &crate::logic::PlayNowResume) -> Card {
     c.img = if !p.backdrop.is_empty() { p.backdrop.clone() } else { p.poster.clone() };
     c.back = c.img.clone();
     let ep = if p.tv && r.season > 0 { t!("S{0} E{1}", logic::pad2(r.season), logic::pad2(r.episode)) } else { String::new() };
-    c.sub = crate::util::join(&[&ep, &logic::minutes_left(&r.progress)], " · ");
+    c.sub = ep;
+    c.tail = logic::minutes_left(&r.progress);
     let time = crate::util::f(&r.progress, "time").unwrap_or(0.0);
     let dur = crate::util::f(&r.progress, "duration").unwrap_or(1.0).max(1.0);
     c.bar = Some(Some((time / dur).min(1.0) as f32));
@@ -433,8 +437,14 @@ pub fn draw_card(cx: &mut Cx, c: &Card, x: f32, y: f32, lit: f32) {
     let ty = r.b() + gap;
     let nf = Font { weight: if lit > 0.5 { 700 } else { nf.weight }, ..nf };
     cx.tx.draw_fit(&mut cx.g, nf, &c.title, x, ty, w, ui::dust().mix(ui::paper(), 0.35 + 0.65 * lit));
-    if !c.sub.is_empty() {
-        cx.tx.draw_fit(&mut cx.g, sf, &c.sub, x, ty + nf.line(), w, ui::dust());
+    let sy = ty + nf.line();
+    if c.tail.is_empty() {
+        cx.tx.draw_fit(&mut cx.g, sf, &c.sub, x, sy, w, ui::dust());
+    } else {
+        let tail = if c.sub.is_empty() { c.tail.clone() } else { alloc::format!(" · {}", c.tail) };
+        let room = w - cx.tx.width(sf, &tail);
+        let sw = if c.sub.is_empty() { 0.0 } else { cx.tx.draw_fit(&mut cx.g, sf, &c.sub, x, sy, room, ui::dust()) };
+        cx.tx.draw(&mut cx.g, sf, &tail, x + sw, sy, ui::dust());
     }
 }
 

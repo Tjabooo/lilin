@@ -38,6 +38,20 @@ pub const fn plain(size: f32, weight: u16) -> Font {
 pub const fn display(size: f32, weight: u16) -> Font {
     Font { face: Face::Display, weight, size, shade: Shade::None }
 }
+/// A paragraph's last line, `cut` from `full` by fit(), ending on a whole word ("in the…", not "in the shado…"). Text
+/// without spaces (Japanese), or one word longer than half the line, stays cut where it was.
+fn whole_words(full: &str, cut: String) -> String {
+    let Some(kept) = cut.strip_suffix('…').filter(|k| full.starts_with(k)) else { return cut };
+    let mid_word = full[kept.len()..].chars().next().map(|c| !c.is_whitespace()).unwrap_or(false);
+    let words = match kept.rfind(' ') {
+        Some(at) if mid_word && at * 2 >= kept.len() => &kept[..at],
+        _ => kept,
+    };
+    let mut t = String::from(words.trim_end_matches([' ', ',', ';', ':', '.', '-', '–', '—']));
+    t.push('…');
+    t
+}
+
 impl Font {
     pub const fn glow(mut self) -> Font {
         self.shade = Shade::Glow;
@@ -193,7 +207,8 @@ impl Text {
         if out.len() > lines {
             let rest = out[lines - 1..].join(" ");
             out.truncate(lines - 1);
-            out.push(self.fit(f, &rest, max));
+            let cut = self.fit(f, &rest, max);
+            out.push(whole_words(&rest, cut));
         } else if let Some(last) = out.last_mut() {
             if self.width(f, last) > max {
                 *last = self.fit(f, last, max);

@@ -13,6 +13,10 @@
       "Starting Lilin on the TV looks smoother": {
         "title": "Lilin startar mjukare på tv:n",
         "text": "Logotypen blinkar inte längre till i fel typsnitt medan appen laddar. Nu löper ett ljus längs linjen under den, och sedan sjunker den och sträcker ut sig medan profilerna tonas in."
+      },
+      "The TV app is easier to read": {
+        "title": "Tv-appen är lättare att läsa",
+        "text": "Flikarna och texten på titelsidorna syns bättre över ansikten och ljusa bilder. Fortsätt titta visar alltid hur mycket som är kvar, beskrivningar slutar på ett helt ord, och tipsen längst ner i spelaren stämmer med knapparna när menyn är öppen."
       }
     }
   },

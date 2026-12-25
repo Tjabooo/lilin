@@ -111,7 +111,8 @@ enum Tab {
 }
 
 fn tabs_bar(cx: &mut Cx, name: &str, tabs: &[&str], active: Option<usize>, lit: &mut Lit, focus: Option<usize>) {
-    cx.g.vgrad(rect(0.0, 0.0, 1920.0, 184.0), &[(0.0, ui::velvet().alpha(0.84)), (0.6, ui::velvet().alpha(0.56)), (1.0, ui::velvet().alpha(0.0))]);
+    // Dark enough behind the tabs to read them over a face or a bright sky.
+    cx.g.vgrad(rect(0.0, 0.0, 1920.0, 200.0), &[(0.0, ui::velvet().alpha(0.9)), (0.62, ui::velvet().alpha(0.74)), (1.0, ui::velvet().alpha(0.0))]);
     ui::brand(cx, name, 64.0);
     let pf = body(26.0, 700);
     let ws: Vec<f32> = tabs.iter().map(|l| ui::pill_w(cx, l, pf, 24.0, 0.0)).collect();

@@ -55,7 +55,7 @@ const REVIEW_W: f32 = 600.0;
 const REVIEW_H: f32 = 296.0;
 const REVIEW_STEP: f32 = REVIEW_W + browse::CARD_GAP;
 const READ_LINES: usize = 13;
-const PAGE_X: f32 = 128.0;
+const PAGE_X: f32 = ui::EDGE;
 const FACE: f32 = 196.0;
 const FACE_H: f32 = 236.0;
 const FACE_STEP: f32 = FACE + browse::CARD_GAP;
@@ -415,7 +415,7 @@ pub fn page_backdrop(cx: &mut Cx, url: &str, alpha: f32) {
     let full = rect(0.0, 0.0, 1920.0, 1080.0);
     let big = ui::tmdb_size(url, "w1280");
     let shaded = |cx: &mut Cx, url: &str| {
-        ui::backdrop_shaded(cx, url, full, alpha, full, &[(0.0, 1.0), (0.32, 0.9), (0.66, 0.25), (1.0, 0.1)], &[(0.0, 0.0), (0.45, 0.0), (0.94, 1.0), (1.0, 1.0)])
+        ui::backdrop_shaded(cx, url, full, alpha, full, &[(0.0, 1.0), (0.32, 0.93), (0.66, 0.48), (1.0, 0.12)], &[(0.0, 0.0), (0.45, 0.0), (0.94, 1.0), (1.0, 1.0)])
     };
     if !shaded(cx, &big) && big != url {
         shaded(cx, url);

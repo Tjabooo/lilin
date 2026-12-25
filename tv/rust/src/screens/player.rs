@@ -179,9 +179,16 @@ impl Screen for Resume {
 // ---------- the player ----------
 struct MenuItem {
     head: bool,
+    /// Plain words, not a choice: the focus passes it by.
+    note: bool,
     label: String,
     on: bool,
     act: MenuAct,
+}
+impl MenuItem {
+    fn height(&self) -> f32 {
+        if self.head { 52.0 } else { 62.0 }
+    }
 }
 enum MenuAct {
     None,
@@ -1044,8 +1051,8 @@ impl Player {
     }
     fn build_menu(&mut self, cx: &Cx, langs: &[Value]) {
         let mut items = alloc::vec![
-            MenuItem { head: true, label: String::from(t!("Subtitles")), on: false, act: MenuAct::None },
-            MenuItem { head: false, label: String::from(t!("Off")), on: self.sub_lang.is_empty(), act: MenuAct::Subs(String::new(), String::new()) },
+            MenuItem { head: true, note: false, label: String::from(t!("Subtitles")), on: false, act: MenuAct::None },
+            MenuItem { head: false, note: false, label: String::from(t!("Off")), on: self.sub_lang.is_empty(), act: MenuAct::Subs(String::new(), String::new()) },
         ];
         for l in langs {
             let code = String::from(s(l, "code"));
@@ -1053,10 +1060,10 @@ impl Player {
                 continue;
             }
             let name = String::from(if s(l, "name").is_empty() { s(l, "code") } else { s(l, "name") });
-            items.push(MenuItem { head: false, label: name.clone(), on: self.sub_lang == code, act: MenuAct::Subs(code, name) });
+            items.push(MenuItem { head: false, note: false, label: name.clone(), on: self.sub_lang == code, act: MenuAct::Subs(code, name) });
         }
         if items.len() == 2 {
-            items.push(MenuItem { head: false, label: String::from(t!("None found for this one yet")), on: false, act: MenuAct::None });
+            items.push(MenuItem { head: false, note: true, label: String::from(t!("None found for this one yet")), on: false, act: MenuAct::None });
         }
         let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
         let tracks = arr(&audio, "tracks");
@@ -1064,32 +1071,32 @@ impl Player {
         let part_tracks = if crate::util::b(&self.f, "part") { arr(&self.f, "tracks").to_vec() } else { Vec::new() };
         if part_tracks.len() > 1 {
             let current = i(&self.f, "audio").unwrap_or(-1);
-            items.push(MenuItem { head: true, label: String::from(t!("Audio")), on: false, act: MenuAct::None });
+            items.push(MenuItem { head: true, note: false, label: String::from(t!("Audio")), on: false, act: MenuAct::None });
             for (n, tr) in part_tracks.iter().enumerate() {
                 let idx = i(tr, "index").unwrap_or(-1);
                 let lang = s(tr, "language");
                 let name_lang = if lang.is_empty() { t!("Track {0}", (n + 1).to_string()) } else { language_name(lang) };
                 let ch = channels_name(i(tr, "channels").unwrap_or(0));
                 let label = crate::util::join(&[&name_lang, s(tr, "title"), &ch], " · ");
-                items.push(MenuItem { head: false, label, on: idx == current, act: MenuAct::PartAudio(idx) });
+                items.push(MenuItem { head: false, note: false, label, on: idx == current, act: MenuAct::PartAudio(idx) });
             }
         } else if tracks.len() > 1 {
             let current = i(&audio, "current").unwrap_or(-1);
-            items.push(MenuItem { head: true, label: String::from(t!("Audio")), on: false, act: MenuAct::None });
+            items.push(MenuItem { head: true, note: false, label: String::from(t!("Audio")), on: false, act: MenuAct::None });
             for tr in tracks {
                 let idx = i(tr, "index").unwrap_or(0);
                 let lang = s(tr, "language");
                 let name_lang = if lang.is_empty() { t!("Track {0}", (idx + 1).to_string()) } else { language_name(lang) };
                 let ch = channels_name(i(tr, "channels").unwrap_or(0));
                 let label = crate::util::join(&[&name_lang, &ch, s(tr, "codec")], " · ");
-                items.push(MenuItem { head: false, label, on: idx == current, act: MenuAct::Audio(idx as i32) });
+                items.push(MenuItem { head: false, note: false, label, on: idx == current, act: MenuAct::Audio(idx as i32) });
             }
         }
         if self.f.get("season").is_some_and(|v| !v.is_null()) {
             let auto = autoplay_on();
-            items.push(MenuItem { head: true, label: String::from(t!("Autoplay next episode")), on: false, act: MenuAct::None });
-            items.push(MenuItem { head: false, label: String::from(t!("On")), on: auto, act: MenuAct::Autoplay(true) });
-            items.push(MenuItem { head: false, label: String::from(t!("Off")), on: !auto, act: MenuAct::Autoplay(false) });
+            items.push(MenuItem { head: true, note: false, label: String::from(t!("Autoplay next episode")), on: false, act: MenuAct::None });
+            items.push(MenuItem { head: false, note: false, label: String::from(t!("On")), on: auto, act: MenuAct::Autoplay(true) });
+            items.push(MenuItem { head: false, note: false, label: String::from(t!("Off")), on: !auto, act: MenuAct::Autoplay(false) });
         }
         self.quality_items(cx, &mut items);
         self.menu_i = items.iter().position(|m| m.on && !m.head).unwrap_or(1);
@@ -1114,21 +1121,21 @@ impl Player {
         if self.versions.len() < 2 && (best >= 4 || dubbed) {
             return;
         }
-        items.push(MenuItem { head: true, label: String::from(t!("Quality")), on: false, act: MenuAct::None });
+        items.push(MenuItem { head: true, note: false, label: String::from(t!("Quality")), on: false, act: MenuAct::None });
         if self.versions.len() > 1 {
             let here = String::from(s(&self.f, "mediaKey"));
             let id = String::from(s(&self.f, "id"));
             for (n, v) in self.versions.iter().enumerate() {
                 let label = if s(v, "versionLabel").is_empty() { t!("Version {0}", (n + 1).to_string()) } else { String::from(s(v, "versionLabel")) };
                 let on = (!here.is_empty() && s(v, "mediaKey") == here) || s(v, "id") == id;
-                items.push(MenuItem { head: false, label, on, act: MenuAct::Version(n) });
+                items.push(MenuItem { head: false, note: false, label, on, act: MenuAct::Version(n) });
             }
         }
         if best < 4 && !dubbed {
             if self.sharper_note.is_empty() {
-                items.push(MenuItem { head: false, label: String::from(t!("Get a sharper copy")), on: false, act: MenuAct::Sharper });
+                items.push(MenuItem { head: false, note: false, label: String::from(t!("Get a sharper copy")), on: false, act: MenuAct::Sharper });
             } else {
-                items.push(MenuItem { head: false, label: self.sharper_note.clone(), on: false, act: MenuAct::None });
+                items.push(MenuItem { head: false, note: false, label: self.sharper_note.clone(), on: false, act: MenuAct::None });
             }
         }
     }
@@ -1151,7 +1158,7 @@ impl Player {
             if i < 0 || i as usize >= items.len() {
                 return;
             }
-            if !items[i as usize].head {
+            if !items[i as usize].head && !items[i as usize].note {
                 break;
             }
         }
@@ -1326,7 +1333,9 @@ impl Screen for Player {
             let mut hx = ui::EDGE;
             let down = if self.upgrade_key().is_empty() { t!("Down: subtitles and audio") } else { t!("Down: subtitles, audio and quality") };
             let ok = if self.playing || self.ended { t!("OK: pause") } else { t!("OK: play") };
-            for h in [t!("Left / Right: 10 s"), ok, down] {
+            // The buttons do other things while the menu is open.
+            let hints = if self.menu.is_some() { [t!("Up / Down: choose"), t!("OK: select"), t!("Back: close")] } else { [t!("Left / Right: 10 s"), ok, down] };
+            for h in hints {
                 hx += cx.tx.draw(&mut cx.g, hf, h, hx, hy, ui::dust().alpha(0.8)) + 40.0;
             }
             if !self.sub_name.is_empty() {
@@ -1496,38 +1505,31 @@ impl Screen for Player {
         }
         // Menu
         if let Some(items) = &self.menu {
-            let n = items.len();
-            let total = 48.0 + items.iter().map(|m| if m.head { 52.0 } else { 62.0 }).sum::<f32>();
+            let total = 48.0 + items.iter().map(|m| m.height()).sum::<f32>();
             let h = total.min(760.0);
             let r = rect(1920.0 - ui::EDGE - 580.0, 120.0, 580.0, h);
-            let labels: Vec<(bool, String, bool)> = items.iter().map(|m| (m.head, m.label.clone(), m.on)).collect();
+            let before = items.iter().take(self.menu_i).map(|m| m.height()).sum::<f32>();
             let sel = self.menu_i;
             ui::panel(cx, r);
             cx.g.push_clip(r);
             let mut y = r.y + 24.0;
             // Keep the focused item in view in long lists.
-            let mut before = 0.0;
-            for (k, it) in labels.iter().enumerate() {
-                if k == sel {
-                    break;
-                }
-                before += if it.0 { 52.0 } else { 62.0 };
-            }
             // Only a list taller than the panel scrolls (a short one scrolled its heading out of view).
             if total > h && before > h - 160.0 {
                 y -= (before - (h - 160.0)).min(total - h);
             }
-            for (k, (head, label, on)) in labels.iter().enumerate() {
-                if *head {
-                    cx.tx.draw(&mut cx.g, body(24.0, 500), label, r.x + 32.0, y + 12.0, ui::dust());
-                    y += 52.0;
+            for (k, m) in items.iter().enumerate() {
+                if m.head || m.note {
+                    // A note is smaller and dimmer than the choices it stands among, so it doesn't look like one.
+                    let (f, tx, c) = if m.note { (body(22.0, 400), r.x + 50.0, ui::dust().alpha(0.75)) } else { (body(24.0, 500), r.x + 32.0, ui::dust()) };
+                    cx.tx.draw_fit(&mut cx.g, f, &m.label, tx, y + 12.0, r.r() - 32.0 - tx, c);
+                    y += m.height();
                     continue;
                 }
                 let ir = rect(r.x + 24.0, y, r.w - 48.0, 58.0);
-                ui::line_item(cx, ir, label, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, *on);
-                y += 62.0;
+                ui::line_item(cx, ir, &m.label, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, m.on);
+                y += m.height();
             }
-            let _ = n;
             cx.g.pop_clip();
         }
         // Loading / errors
