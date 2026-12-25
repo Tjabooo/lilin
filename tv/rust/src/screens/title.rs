@@ -35,8 +35,9 @@ enum Zone {
     Cast,
     Similar,
 }
-/// Someone in the cast: name, part, photo.
+/// Someone in the cast: TMDB id, name, part, photo. OK opens their page (person.rs).
 struct Person {
+    id: String,
     name: String,
     part: String,
     photo: String,
@@ -1198,7 +1199,14 @@ impl Screen for TitleScreen {
                     key::RIGHT => self.ci = (self.ci + 1).min(self.cast.len().saturating_sub(1)),
                     key::UP => self.zone = self.above(Zone::Cast),
                     key::DOWN if !self.similar.is_empty() => self.zone = Zone::Similar,
-                    key::DOWN | key::ENTER => {}
+                    key::DOWN => {}
+                    key::ENTER => {
+                        if let Some(p) = self.cast.get(self.ci).filter(|p| !p.id.is_empty()) {
+                            let from = super::person::From { ty: String::from(if self.tv { "tv" } else { "movie" }), id: self.tid.clone(), title: String::from(s(&self.t, "title")), part: p.part.clone() };
+                            let page = super::person::PersonScreen::new(cx, &p.id, &p.name, &p.photo, from);
+                            cx.push(Box::new(page));
+                        }
+                    }
                     key::BACK | key::ESC | key::BACKSPACE => self.zone = Zone::Hero,
                     _ => return false,
                 }
@@ -1315,7 +1323,7 @@ impl Screen for TitleScreen {
                     .iter()
                     .filter(|c| !s(c, "name").is_empty())
                     .take(50)
-                    .map(|c| Person { name: String::from(s(c, "name")), part: String::from(s(c, "character")), photo: String::from(s(c, "photo")) })
+                    .map(|c| Person { id: id(c, "id"), name: String::from(s(c, "name")), part: String::from(s(c, "character")), photo: String::from(s(c, "photo")) })
                     .collect();
                 let list: Vec<Value> = arr(p, "similar").to_vec();
                 self.similar = list

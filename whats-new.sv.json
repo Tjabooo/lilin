@@ -53,6 +53,10 @@
   "2026-12-25-tv-more": {
     "title": "Mer att göra i Lilin på tv:n",
     "items": {
+      "See who that actor is": {
+        "title": "Se vem skådespelaren är",
+        "text": "Gå ner till Medverkande på en films eller series sida i tv-appen och tryck OK på någon. Du får en kort beskrivning och andra filmer och serier personen varit med i, med dem du har i biblioteket först. Tryck OK på en för att öppna den. Tv:n får det här nästa gång du startar appen."
+      },
       "Send a title from your phone to the TV": {
         "title": "Skicka en titel från telefonen till tv:n",
         "text": "Hittat något på telefonen eller datorn? Tryck på ⋯ på dess sida och sedan ”Öppna på TV:n”, så öppnas samma sida i Lilin-appen på tv:n, redo att spelas. Tv:n måste vara på och visa en meny i Lilin. Det avbryter aldrig något som spelas. Tv-appen behöver sin nästa uppdatering innan det fungerar, och den kommer av sig själv."

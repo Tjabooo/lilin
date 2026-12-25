@@ -73,6 +73,11 @@
     "items": [
       {
         "kind": "new",
+        "title": "See who that actor is",
+        "text": "On a film’s or show’s page in the TV app, go down to Cast and press OK on someone. You get a short description and the other films and shows they’ve been in, with the ones in your library first. Press OK on one to open it. The TV gets this the next time you start the app."
+      },
+      {
+        "kind": "new",
         "title": "Send a title from your phone to the TV",
         "text": "Found something on your phone or computer? Press ⋯ on its page, then “Open on TV”, and the same page opens in the Lilin app on your TV, ready to play. The TV has to be on, with a menu in Lilin showing. It never interrupts something that’s playing. The TV app needs its next update before this works, and it gets that by itself."
       },

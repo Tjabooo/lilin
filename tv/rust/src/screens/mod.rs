@@ -7,6 +7,7 @@ pub mod home;
 pub mod live;
 pub mod options;
 pub mod pair;
+pub mod person;
 pub mod player;
 pub mod previews;
 pub mod profiles;
