@@ -759,7 +759,7 @@ main {
 /* Soft edges (app.js carousel): a row fades out on a side with more to scroll, instead of a hard cut. */
 .shelf-items { --fade-w: calc(var(--gutter) + 28px); --fade-l: 0px; --fade-r: 0px; }
 @media (max-width: 599px) { .shelf-items { --fade-w: 30px; } }
-@media (max-width: 599px) { .shelf-items .title-card .popular-why > span:last-child { white-space: normal; } } /* "7 people watched" stays whole on a narrow poster */
+@media (max-width: 599px) { .shelf-items .title-card .popular-why:not(.is-seen) > span:last-child { white-space: normal; } } /* a liker's name stays whole on a narrow poster */
 .shelf-items.fade-start { --fade-l: var(--fade-w); }
 .shelf-items.fade-end { --fade-r: var(--fade-w); }
 .shelf-items:is(.fade-start, .fade-end) {
@@ -4076,6 +4076,8 @@ html.wrapped-on { overflow: hidden; }
 .popular-why { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .popular-why .faces { flex: none; }
 .popular-why > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popular-why.is-seen { gap: 5px; color: var(--text-2); font-weight: 500; } /* "7 watched": plain like the year under other posters */
+.popular-why.is-seen svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Settings → You, People: the picture is the button that changes it */
 .profile-face { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; }

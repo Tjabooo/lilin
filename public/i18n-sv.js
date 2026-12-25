@@ -2664,6 +2664,7 @@ export default {
   "Only you see this": "Bara du ser det här",
   "Not for me (only you see this)": "Inte för mig (bara du ser det här)",
   "{0} people watched": "{0} personer har sett",
+  "{0} watched": "{0} har sett",
   "♥ You liked this": "♥ Du gillade den här",
   "Watched here": "Sedd här",
   "Popular on Lilin": "Populärt på Lilin",
