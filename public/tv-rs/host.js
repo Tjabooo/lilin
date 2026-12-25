@@ -721,7 +721,7 @@
           av.getTotalTrackInfo().forEach(function (t) {
             if (t.type !== 'AUDIO') return;
             var info = {}; try { info = JSON.parse(t.extra_info); } catch (e) { /* none */ }
-            out.push({ index: t.index, language: info.language || '', channels: info.channels || 0, codec: info.fourCC || '' });
+            out.push({ index: t.index, language: info.language || '', channels: Number(info.channels) || 0, codec: info.fourCC || '' });
           });
           var c = av.getCurrentStreamInfo().filter(function (t) { return t.type === 'AUDIO'; })[0];
           cur = c ? c.index : -1;

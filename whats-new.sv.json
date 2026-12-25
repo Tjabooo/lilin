@@ -55,7 +55,7 @@
     "items": {
       "Buttons under the video, on TV": {
         "title": "Knappar under videon på TV:n",
-        "text": "Tryck nedåt i TV:ns spelare så finns nu en rad knappar: Undertexter, Ljud, Avsnitt, Nästa avsnitt, Sovtimer och Från början. Var och en öppnar en egen liten meny. Du ser också hur mycket som är kvar och när det är slut, och håller du in vänster eller höger går det fortare ju längre du håller."
+        "text": "Tryck nedåt i TV:ns spelare så finns nu en rad knappar: Undertexter, Ljud, Avsnitt, Nästa avsnitt, Sovtimer och Från början. Var och en öppnar en egen liten meny. Du ser också hur mycket som är kvar och när det är slut, och håller du in vänster eller höger går det fortare ju längre du håller. När en video har samma språk två gånger står det i ljudmenyn vad som skiljer dem åt, till exempel Stereo och 5.1 surround."
       },
       "A sleep timer on the TV": {
         "title": "Sovtimer på TV:n",
