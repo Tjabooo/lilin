@@ -86,6 +86,11 @@
         "kind": "improved",
         "title": "Less empty space on Discover",
         "text": "On phones and tablets the rows on All, Films, Shows, Anime and Asian drama now sit closer together, with the same space between them all the way down. You see more titles without scrolling as far."
+      },
+      {
+        "kind": "improved",
+        "title": "Posters match the season being watched",
+        "text": "Friends and profiles now show the poster of the season someone is watching, not the show’s newest one. Season 1 of True Detective no longer shows up as Night Country. A season without its own poster still gets the show’s."
       }
     ]
   },

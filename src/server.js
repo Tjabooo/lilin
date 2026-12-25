@@ -2845,10 +2845,18 @@ async function profileCard(key) {
   const [kind, id] = key.split(':');
   try { return mapTitle(await cachedTmdb(`/${kind}/${id}`, {}, 24 * 3600 * 1000), kind); } catch { return null; }
 }
-// Adds card (or null when TMDB doesn't answer: the app shows the saved title) to each { key }.
+// The poster of the season someone is on (feed.js seasonOf), when the entry has one. Same cached TMDB answer as its card.
+async function seasonPoster(x) {
+  if (feed.seasonOf(x) == null || !String(x.key).startsWith('tv:') || !social.validTitleKey(x.key) || !tmdbOn()) return null;
+  try {
+    const file = feed.seasonPosterPath(x, await cachedTmdb(`/tv/${x.key.slice(3)}`, {}, 24 * 3600 * 1000));
+    return file ? `${TMDB_IMG}w342${file}` : null;
+  } catch { return null; }
+}
+// Adds card (or null when TMDB doesn't answer: the app shows the saved title) to each { key }, and seasonPoster.
 async function withCards(list) {
-  const cards = await Promise.all(list.map((x) => profileCard(x.key)));
-  return list.map((x, i) => ({ ...x, card: cards[i] }));
+  const [cards, posters] = await Promise.all([Promise.all(list.map((x) => profileCard(x.key))), Promise.all(list.map(seasonPoster))]);
+  return list.map((x, i) => ({ ...x, card: cards[i], ...(posters[i] ? { seasonPoster: posters[i] } : {}) }));
 }
 async function feedCards(list) {
   const comicIds = [...new Set(list.filter((x) => x.kind === 'comic').map((x) => x.mangaId))];
