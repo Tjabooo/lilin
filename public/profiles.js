@@ -12,7 +12,6 @@
 //
 // app.js passes in its helpers; this file has no globals beyond the DOM.
 import { T, locale as appLocale } from './i18n.js';
-import { spineShelf } from './spines.js';
 import { scrollMode } from './motion.js';
 import { tintOf } from './people.js';
 import { readMore } from './reviews.js';
@@ -40,7 +39,7 @@ const FRAME_HINTS = { panel: T('Lilin’s own look: square panels, numbered sect
 const PATTERNS = [['none', T('None')], ['dots', T('Dots')], ['grid', T('Grid')], ['stripes', T('Stripes')], ['grain', T('Grain')], ['stars', T('Stars')], ['hearts', T('Hearts')]];
 const frameOf = (look) => (FRAMES.some(([k]) => k === look?.frame) ? look.frame : 'panel');
 const patternOf = (look) => (PATTERNS.some(([k]) => k === look?.pattern) && look.pattern !== 'none' ? look.pattern : null);
-const SECTION_NAMES = { favorites: T('Favourites'), recent: T('Recent activity'), finished: T('Finished shows'), books: T('Finished books'), stats: T('Numbers'), ratings: T('Ratings'), match: T('Taste match'), anime: T('Anime'), reviews: T('Reviews'), quotes: T('Quotes'), lists: T('Lists'), liked: T('Liked'), friends: T('Friends'), comments: T('Comments') };
+const SECTION_NAMES = { favorites: T('Favourites'), recent: T('Recent activity'), finished: T('Finished shows'), stats: T('Numbers'), ratings: T('Ratings'), match: T('Taste match'), anime: T('Anime'), reviews: T('Reviews'), quotes: T('Quotes'), lists: T('Lists'), liked: T('Liked'), friends: T('Friends'), comments: T('Comments') };
 const VISIBILITY = [['public', T('Everyone')], ['friends', T('Friends')], ['private', T('Only me')]];
 const VISIBILITY_HINTS = {
   public: T('Everyone on this Lilin can see your profile.'),
@@ -116,7 +115,7 @@ export function dragSort(ol, list, done) {
   return ol;
 }
 
-export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, people, me, openTitle, openComic = null, openBook = null, allFinished = null, overlay, picker, copyText, friendsChanged = () => {}, findTitle = null, actionToast = null,
+export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, people, me, openTitle, openComic = null, overlay, picker, copyText, friendsChanged = () => {}, findTitle = null, actionToast = null,
   changePicture, removePicture, savePicture = null, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null,
   notice = null }) { // notice: app.js's "couldn't load" card with Try again
   const locale = () => appLocale;
@@ -360,10 +359,10 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
   const on = (d, id) => (d.sections || []).some((s) => s.id === id && s.on);
 
   // A profile nobody has filled in yet: nothing watched, rated, reviewed or finished.
-  const isNew = (d) => !d.recent?.length && !d.ratings?.total && !d.reviews?.reviews?.length && !d.finished?.items?.length && !d.finishedBooks?.length;
+  const isNew = (d) => !d.recent?.length && !d.ratings?.total && !d.reviews?.reviews?.length && !d.finished?.items?.length;
   const showStats = (d) => on(d, 'stats') && d.stats && ((d.me && !isNew(d)) || (d.statKeys?.length ? d.statKeys : STATS_DEFAULT).some((k) => d.stats[k] > 0)); // no row of zeros
   // Your own new profile: the sections that fill in by themselves as one list, not a wall of empty boxes.
-  const FILLS_IN = ['recent', 'finished', 'books', 'ratings', 'anime', 'reviews', 'quotes'];
+  const FILLS_IN = ['recent', 'finished', 'ratings', 'anime', 'reviews', 'quotes'];
   // What makes a profile yours; without any of these a visitor reads that it's new, above the comments.
   const NOT_CONTENT = ['match', 'friends', 'comments'];
 
@@ -478,14 +477,6 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
           : h('p', { class: 'pf-empty' }, T('Stars you give films and shows show up here.')));
     },
     finished: (ctx, d) => finish()?.section(ctx, d, { sectionBox, paint }) || null, // finish: a stamp per finished show (finish-card.js)
-    // books: the latest 15 books they finished, as spines on a shelf (spines.js). See all is your own Library, so
-    // only you get it.
-    books(ctx, d) {
-      const list = d.finishedBooks || [];
-      if (!list.length) return d.me ? sectionBox('books', T('Finished books'), null, h('p', { class: 'pf-empty' }, T('Books you finish show up here.'))) : null;
-      return sectionBox('books', T('Finished'), d.me && allFinished ? h('button', { type: 'button', class: 'pf-sec-note', onclick: () => allFinished() }, T('See all')) : null,
-        spineShelf(h, list, { label: T('Finished books'), open: (b) => openBook?.(b.id) }));
-    },
     // quotes: lines from books, highlighted and shared with friends (reading.js); only friends see them
     quotes(ctx, d) {
       const list = d.quotes || [];

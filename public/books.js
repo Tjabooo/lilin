@@ -1548,8 +1548,6 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
   return {
     savedList, savedCount, onSaved: (fn) => shelf.onChange(fn),
     // Activity's book links: the book sheet for a library id (anyone's copy), over whatever page is showing.
-    // "See all" on your profile's Finished bookshelf: the library with its Finished shelf open.
-    showFinished() { topSearch = null; query = ''; filter = ''; openSeriesKey = null; list = null; shelfPick = 'done'; tab = 'library'; try { localStorage.setItem(TAB_KEY, 'library'); } catch { /* private mode */ } draw(); },
     async openBookById(id) { openBook(await api(`/api/books/${Number(id)}`)); },
     // The app's search box while this tab shows: the catalogue, whichever half was open. '' goes back to that half.
     search(q) {

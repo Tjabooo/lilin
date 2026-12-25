@@ -2931,9 +2931,7 @@ async function profileView(viewer, target) {
   const [pinned] = v.pinned ? await withCards([v.pinned]) : [null];
   // quotes: book highlights with a note shared with friends (reading.js): friends and the person themself see them
   const quotes = books.enabled() && (v.me || v.sections.some((s) => s.id === 'quotes' && s.on)) ? reading.sharedQuotes(viewer, target.id, (kind, id) => (kind === 'book' ? books.titleOf(id) : null)) : [];
-  // finishedBooks: the bookshelf of spines, the latest 15 they finished
-  const finishedBooks = books.enabled() && (v.me || v.sections.some((s) => s.id === 'books' && s.on)) ? books.finishedBy(target.id) : [];
-  return { ...v, finishedBooks, banner, recent, reviews: { ...v.reviews, reviews: reviewList }, liked: liked.filter((l) => l.card), match, finished, hidden, hiddenKeys: (v.hidden || []).map((x) => x.key), pinned, quotes,
+  return { ...v, banner, recent, reviews: { ...v.reviews, reviews: reviewList }, liked: liked.filter((l) => l.card), match, finished, hidden, hiddenKeys: (v.hidden || []).map((x) => x.key), pinned, quotes,
     // the editor shows your uploaded banner even while the banner is set to something else
     uploadUrl: v.me ? profileBanner.bannerUrl(target.id, look.upload) : undefined,
     // Comments (profile-comments.js): the first page while the section is on; an owner peeking can read, not post

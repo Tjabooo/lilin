@@ -1,4 +1,21 @@
 {
+  "2026-12-26-books-covers": {
+    "title": "Nytt utseende för Böcker",
+    "items": {
+      "Books without all the boxes": {
+        "title": "Böcker utan alla rutor",
+        "text": "Upptäck i Böcker börjar nu med en stor bok, de mest lästa böckerna genom tiderna och rader med omslag. Sök med rutan högst upp i Lilin; den letar bland böcker när du är på den här fliken."
+      },
+      "Every genre in one row": {
+        "title": "Alla genrer på en rad",
+        "text": "Tryck på en genre så byts raden under. Mer visar resten, tillsammans med listor som Snabbläst och Serier att börja på."
+      },
+      "What you’re reading comes first": {
+        "title": "Det du läser kommer först",
+        "text": "Ditt bibliotek börjar med de två böcker du läste senast, med din svit bredvid. Visa alla tar fram de andra."
+      }
+    }
+  },
   "2026-12-25-spoilers-off": {
     "title": "Spoilers visas om du inte döljer dem",
     "items": {

@@ -1,5 +1,27 @@
 [
   {
+    "id": "2026-12-26-books-covers",
+    "date": "2026-12-26",
+    "title": "A new look for Books",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Books without all the boxes",
+        "text": "Discover in Books now opens with one big book, the most read books of all time and rows of covers. Search with the box at the top of Lilin; it looks through books while you’re on this tab."
+      },
+      {
+        "kind": "improved",
+        "title": "Every genre in one row",
+        "text": "Tap a genre and the row under it changes. More shows the rest, along with lists like Quick reads and Series to start."
+      },
+      {
+        "kind": "improved",
+        "title": "What you’re reading comes first",
+        "text": "Your Library starts with the last two books you read, with your streak beside them. Show all brings up the others."
+      }
+    ]
+  },
+  {
     "id": "2026-12-25-spoilers-off",
     "date": "2026-12-25",
     "title": "Spoilers are shown unless you hide them",

@@ -6,7 +6,6 @@ const PROFILE_SECTIONS = [
   ['reviews', 'Reviews', 'Written and pinned reviews on your profile and reviews in the Friends feed.'],
   ['liked', 'Liked', 'Likes on your profile and in Friends. Likes and highly rated reviews can appear in Friends’ picks.'],
   ['finished', 'Finished shows', 'The shows you’ve finished on your profile.'],
-  ['books', 'Finished books', 'The books you’ve finished, as a shelf on your profile.'],
   ['favorites', 'Favourites', 'The titles you picked to feature on your profile.'],
   ['match', 'Taste match', 'Friends can compare their ratings with yours.'],
   ['anime', 'Anime & manga', 'Activity and stats from linked lists. Profile links show separately.'],
