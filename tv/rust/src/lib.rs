@@ -319,6 +319,8 @@ pub struct Cx {
     pub moving: bool,
     /// Something slow and endless is moving (an unknown-progress stripe): redraw at a calm rate.
     pub ambient: bool,
+    /// Something is being waited for: since when, and when that was last drawn (ui::waiting).
+    pub wait: (f64, f64),
     toast: Option<(String, f64)>,
     pub auto_chain: u32,
     /// Where the last button was pressed in the video that's being swapped for another copy of itself (player.rs).
@@ -810,6 +812,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         dirty: false,
         moving: false,
         ambient: false,
+        wait: (0.0, f64::MIN),
         toast: None,
         auto_chain: 0,
         touch: None,

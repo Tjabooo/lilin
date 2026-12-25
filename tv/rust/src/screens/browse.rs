@@ -821,7 +821,7 @@ impl Rows {
             let art_y = ry + self.h2.line() + 14.0 + 18.0;
             if row.cards.is_empty() {
                 if row.busy || row.lazy {
-                    ui::loading(cx, ui::EDGE + 140.0, art_y + 80.0, t!("Loading…"));
+                    ghost_row(cx, row.kind, ui::EDGE, art_y);
                 }
                 continue;
             }
@@ -865,6 +865,44 @@ impl Rows {
 }
 
 // ---------- grids ----------
+/// A card that isn't here yet, where it will be.
+fn ghost_card(cx: &mut Cx, kind: Kind, x: f32, y: f32) {
+    let (w, h) = kind.size();
+    ui::ghost_box(cx, rect(x, y, w, h), CUT);
+    if !matches!(kind, Kind::Genre(_)) {
+        let (nf, sf, gap) = kind.fonts();
+        let ty = y + h + gap;
+        ui::ghost_line(cx, x, ty + (nf.line() - 16.0) / 2.0, w * 0.68, 16.0);
+        ui::ghost_line(cx, x, ty + nf.line() + (sf.line() - 12.0) / 2.0, w * 0.4, 12.0);
+    }
+}
+/// A row's cards on their way, from `x` with their tops at `y`, and the wave under them.
+pub fn ghost_row(cx: &mut Cx, kind: Kind, x: f32, y: f32) {
+    let (a, _) = ui::waiting(cx);
+    cx.g.push_alpha(a);
+    let mut px = x;
+    while px < 1920.0 {
+        ghost_card(cx, kind, px, y);
+        px += kind.size().0 + CARD_GAP;
+    }
+    ui::ghost_wave(cx, 0.0, 1920.0, y + kind.height() + WAVE_Y, 8.0);
+    cx.g.pop_alpha();
+}
+/// Whole rows on their way, headings and all, laid out as `Rows` does it.
+pub fn ghost_rows(cx: &mut Cx, view: Rect, h2: Font, gap: f32, kinds: &[Kind]) {
+    let (a, _) = ui::waiting(cx);
+    cx.g.push_clip(view);
+    let mut y = view.y;
+    for k in kinds {
+        cx.g.push_alpha(a);
+        ui::ghost_line(cx, ui::EDGE, y + (h2.line() - 22.0) / 2.0, 260.0, 22.0);
+        cx.g.pop_alpha();
+        ghost_row(cx, *k, ui::EDGE, y + h2.line() + 14.0 + 18.0);
+        y += h2.line() + 14.0 + 36.0 + k.height() + gap;
+    }
+    cx.g.pop_clip();
+}
+
 pub struct Grid {
     pub cols: usize,
     pub cards: Vec<Card>,
@@ -896,6 +934,21 @@ impl Grid {
     }
     pub fn current(&self) -> Option<&Card> {
         self.cards.get(self.i)
+    }
+    /// Its cards on their way, where they will be.
+    pub fn ghosts(&self, cx: &mut Cx, view: Rect, kind: Kind) {
+        let (a, _) = ui::waiting(cx);
+        cx.g.push_alpha(a);
+        let mut y = view.y + 18.0;
+        while y < view.b() {
+            for c in 0..self.cols {
+                ghost_card(cx, kind, view.x + c as f32 * self.step_x, y);
+            }
+            let last = view.x + (self.cols - 1) as f32 * self.step_x + kind.size().0;
+            ui::ghost_wave(cx, view.x, last, y + kind.height() + WAVE_Y, 8.0);
+            y += self.step_y;
+        }
+        cx.g.pop_alpha();
     }
     /// False at an edge, so the screen can move focus elsewhere.
     pub fn go(&mut self, code: i32) -> bool {

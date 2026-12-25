@@ -228,6 +228,11 @@
         "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then it sinks and stretches out as the profiles fade in."
       },
       {
+        "kind": "improved",
+        "title": "Loading looks better on TV",
+        "text": "Instead of the word “Loading…”, you now see the outline of what’s coming, with a light running along the line under it. When you start a video, its picture, logo and episode are on screen while it loads, along with the time it picks up from. If a video stops to load, there’s a small line in the middle instead of a box."
+      },
+      {
         "kind": "new",
         "title": "Continue button on shows",
         "text": "A show’s page on the TV now opens on a button that picks up where you left off, like “Continue S02 E02 · 15 min left”. If you haven’t started the show, it plays the first episode. Seasons and episodes are still right below."

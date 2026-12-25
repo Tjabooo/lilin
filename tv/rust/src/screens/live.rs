@@ -277,7 +277,11 @@ impl Screen for Guide {
         }
         cx.g.vgrad(rect(0.0, 1000.0, 1920.0, 80.0), &[(0.0, ui::deep().alpha(0.0)), (0.4, ui::deep())]);
         let note = if !self.digits.is_empty() { t!("Channel {0}…", self.digits.clone()) } else { self.note.clone() };
-        cx.tx.draw(&mut cx.g, body(24.0, 400), &note, ui::EDGE, 1022.0, ui::dust());
+        if !self.loaded && note == t!("Loading…") {
+            ui::hold_on(cx, 500.0, &note, false);
+        } else {
+            cx.tx.draw(&mut cx.g, body(24.0, 400), &note, ui::EDGE, 1022.0, ui::dust());
+        }
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();
@@ -808,19 +812,18 @@ impl Screen for LivePlayer {
             cx.g.pop_clip();
         }
         // Tuning in / errors
-        if let Some(sp) = self.spinner.clone() {
+        if let Some(sp) = self.spinner.clone().filter(|_| !self.failed) {
+            ui::hold_on(cx, 500.0, &sp, true);
+        } else if let Some(sp) = self.spinner.clone() {
             let fnt = body(32.0, 400);
             let lines = cx.tx.wrap(fnt, &sp, 1100.0, 3);
             let w = lines.iter().map(|l| cx.tx.width(fnt, l)).fold(0.0f32, f32::max) + 72.0;
-            let h = lines.len() as f32 * 42.0 + 40.0 + if self.failed { 0.0 } else { 40.0 };
+            let h = lines.len() as f32 * 42.0 + 40.0;
             let r = rect(960.0 - w / 2.0, 540.0 - h / 2.0, w, h);
             cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
             cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
             for (n, l) in lines.iter().enumerate() {
-                cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, if self.failed { ui::alert() } else { ui::paper() });
-            }
-            if !self.failed {
-                ui::ripple(cx, 960.0, r.b() - 30.0, 150.0);
+                cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
             }
         }
     }

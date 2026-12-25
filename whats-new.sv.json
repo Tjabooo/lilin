@@ -179,6 +179,10 @@
         "title": "Lilin startar mjukare på tv:n",
         "text": "Logotypen blinkar inte längre till i fel typsnitt medan appen laddar. Nu löper ett ljus längs linjen under den, och sedan sjunker den och sträcker ut sig medan profilerna tonas in."
       },
+      "Loading looks better on TV": {
+        "title": "Snyggare laddning på tv:n",
+        "text": "I stället för ordet ”Läser in…” ser du nu konturerna av det som är på väg, med ett ljus som löper längs linjen under. När du startar en video visas dess bild, logotyp och avsnitt medan den laddas, och tiden den fortsätter från. Om en video stannar för att ladda syns en liten linje i mitten i stället för en ruta."
+      },
       "Continue button on shows": {
         "title": "Fortsätt-knapp för serier",
         "text": "En series sida på tv:n öppnas nu på en knapp som fortsätter där du var, till exempel ”Fortsätt S02 A02 · 15 min kvar”. Har du inte börjat på serien spelar den första avsnittet. Säsonger och avsnitt finns kvar precis under."

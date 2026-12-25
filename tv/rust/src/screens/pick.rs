@@ -130,7 +130,7 @@ impl Screen for Pick {
         }
         if self.items.is_empty() {
             if self.note.is_empty() {
-                ui::loading(cx, 960.0, 580.0, t!("Looking for something that fits…"));
+                ui::hold_on(cx, 580.0, t!("Looking for something that fits…"), false);
             } else {
                 let n = self.note.clone();
                 cx.tx.para(&mut cx.g, body(32.0, 400), &n, ui::EDGE, 440.0, 1200.0, 3, 44.0, ui::dust());

@@ -12,6 +12,8 @@
   }
   // eval:__avFail('ERROR_CODE_IO_BAD_HTTP_STATUS 404') in drive.mjs: the stream fails the way the TV's player says it.
   window.__avFail = function (msg) { playing = false; clearInterval(timer); if (listener.onerror) listener.onerror(msg || 'PLAYER_ERROR_CONNECTION_FAILED'); };
+  // eval:__avWait(true) stops the video to load, eval:__avWait(false) lets it go on.
+  window.__avWait = function (on) { playing = !on; var f = on ? listener.onbufferingstart : listener.onbufferingcomplete; if (f) f(); };
   window.webapis = window.webapis || {};
   window.webapis.avplay = {
     open: function (url) { console.log('avplay open ' + url); t = 0; },
