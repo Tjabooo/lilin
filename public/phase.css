@@ -2025,6 +2025,41 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   #discover-body .billboard { margin-bottom: 16px; }
   #discover-body .discover-controls { margin-bottom: 16px; }
 }
+/* Discover on phones, round 2j (ebi 12-25, from her screen recording). Desktop keeps the grey panels and captions. */
+@media (max-width: 899px) {
+  /* one smooth background: no bands behind the rows */
+  #discover-body .shelf:not(.vibes-shelf) { background: none; }
+  /* "Plays instantly": a small dark mark, so it doesn't cover the film's own title */
+  #discover-body .title-card :is(.poster, .wide-art) > .instant-mark { width: 22px; height: 22px; color: #fff; background: rgb(12 9 20 / .7); }
+  #discover-body .title-card :is(.poster, .wide-art) > .instant-mark svg { width: 12px; height: 12px; }
+  /* Continue watching and Got some time?: the words stand on the picture, over the progress line */
+  #discover-body .continue-card .title-card { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto; }
+  #discover-body .continue-card .title-card > * { grid-column: 1; }
+  #discover-body .continue-card .wide-art { grid-row: 1 / -1; }
+  #discover-body .continue-card .wide-art::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(to top, rgb(8 6 14 / .92) 0, rgb(8 6 14 / .66) 30%, transparent 64%); }
+  #discover-body .continue-card .name { grid-row: 2; z-index: 2; margin: 0; padding: 0 14px; font-size: 16px; font-weight: 700; color: #fff; -webkit-line-clamp: 1; overflow-wrap: anywhere; }
+  #discover-body .continue-card .title-card > .sub:last-child { grid-row: 3; z-index: 2; margin: 0; padding: 2px 14px 15px; font: 500 12.5px/1.35 var(--body); letter-spacing: 0; text-transform: none; color: rgb(255 255 255 / .8); }
+  #discover-body .continue-card .continue-episode { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* still read out */
+  #discover-body .continue-card .title-card:active > :is(.name, .sub) { opacity: .85; }
+}
+.ph-cell .lead { display: none; }
+@media (max-width: 599px) {
+  /* one row per tab with big posters (app.js bigRow): two and a peek */
+  #discover-body .shelf.is-big .shelf-items { grid-auto-columns: calc((100vw - var(--gutter) - 2 * var(--s3) - 34px) / 2); }
+  /* her pick, heading 1: one line. "Because you watched" moves up to the small line; the heading still says it to screen readers */
+  .ph-cell:has(.lead) .n { display: none; }
+  .ph-cell .lead { display: inline; }
+  #discover-body .shelf-head:has(> .ph-cell) h3 { font-size: 25px; line-height: 1.12; letter-spacing: -.02em; margin-top: 6px; padding-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #discover-body .vibes-shelf .shelf-head h3 { font-size: 25px; letter-spacing: -.02em; }
+  #discover-body .shelf-head .ph-cell ~ h3 .shelf-lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* SEE ALL is an arrow in a cut-corner cell; the words stay for screen readers, the tap area is 44 px */
+  #discover-body .shelf-head .see-all:not(.pq-edit) { position: relative; width: 44px; height: 44px; margin: -5px -5px -5px 0; padding: 0; font-size: 0; letter-spacing: 0; color: var(--text); }
+  #discover-body .shelf-head .see-all:not(.pq-edit)::before { content: ""; position: absolute; inset: 5px; background: color-mix(in srgb, var(--paper) 9%, transparent);
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  #discover-body .shelf-head .see-all:not(.pq-edit)::after { position: absolute; left: 16px; top: 18px; width: 8px; height: 8px; margin: 0; }
+  #discover-body .shelf-head .see-all:not(.pq-edit):active::before { background: var(--ph-you); }
+}
 /* Phones: shelf titles get the whole width (ebi 12-08). The hairline after the title gives its room back, so most fit on
    one line; a long one ("Because you watched …") wraps into two even lines instead of being cut or leaving one word alone. */
 @media (max-width: 599px) {

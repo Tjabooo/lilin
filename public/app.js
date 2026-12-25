@@ -1783,6 +1783,14 @@ function row(r) {
   return carousel(r.title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': r.title }, r.items.map(titleCard)), seeAllFor(r));
 }
 
+// One row per tab has big posters on phones (phase.css .is-big), so a long page isn't the same row twelve times (ebi 12-25).
+// Drawn at that size, TMDB's 342 px poster is soft on a sharp screen: the 500 px one.
+function bigRow(section) {
+  if (!section) return;
+  section.classList.add('is-big');
+  if (innerWidth < 600) for (const img of section.querySelectorAll('.poster img')) img.src = img.src.replace('/t/p/w342/', '/t/p/w500/');
+}
+
 // ---------- shared by the billboard, peek and title pages ----------
 // TMDB backdrops come 780 px wide; screens with the pixels for it get the 1280 px version.
 // Banner-sized art: TMDB's w1280 on mid screens, the original file (usually 1080p-4K) once the screen is
@@ -2289,6 +2297,13 @@ async function forYouRows(seeds, signal) {
   const row = items.length >= 4 ? carousel(T('For you'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('For you') }, items.map(titleCard)), forYouSeeAll(), 'home-shelf') : null;
   return { row, because: becauseRows(groups, row ? items : []) };
 }
+// "Because you watched Gilmore Girls": on phones the reason sits in the small line over the title (phase.js) and the
+// title is one line, "Gilmore Girls". The heading keeps all its words for screen readers.
+function splitLead(heading, pattern) {
+  const [before, after] = pattern.split('\u0000'), text = heading.textContent;
+  if (!before || after || !text.startsWith(before)) return; // a language that puts the name first keeps one whole line
+  heading.replaceChildren(h('span', { class: 'shelf-lead' }, before), text.slice(before.length));
+}
 function becauseRows(groups, shown) {
   const key = (t) => `${t.type}:${t.id}`;
   const seen = new Set(shown.map(key));
@@ -2300,7 +2315,9 @@ function becauseRows(groups, shown) {
     if (items.length < 5) continue;
     items.forEach((t) => seen.add(key(t)));
     const name = g.seed.title, title = T('Because you watched {0}', name.length > 38 ? `${name.slice(0, 36).replace(/\s+\S*$/, '')}…` : name); // two lines on a phone, not four
-    rows.push(carousel(title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': title }, items.map(titleCard)), forYouSeeAll(), 'home-shelf because-shelf'));
+    const row = carousel(title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': title }, items.map(titleCard)), forYouSeeAll(), 'home-shelf because-shelf');
+    splitLead(row.querySelector('h3'), T('Because you watched {0}', '\u0000'));
+    rows.push(row);
   }
   if (!rows.length) return null;
   const out = document.createDocumentFragment();
@@ -2583,6 +2600,7 @@ async function renderDiscover() {
       ? [...ani.main.slice(0, 2).map(aniBlock), lilinBlock, ...ani.liked.map(aniBlock), ...ani.main.slice(2).map(aniBlock)]
       : [{ id: tmdbIds[0], title: rawRows[0]?.title, el: trending }, lilinBlock,
         ...rest.map((el, i) => ({ id: tmdbIds[i + 1], title: rawRows[i + 1].title, el }))];
+    bigRow(listBlocks.find((b) => b.id !== ANIME_TOP && b.el?.matches?.('.shelf') && !b.el.querySelector('.cs-items'))?.el);
     const moodsBlock = ani
       ? { id: 'moods', title: T('Genres'), el: rowSlot(Promise.resolve(tabMoods).then((m) => animeHome.genreBlock(animeSections(data.rows, m?.moods).genres)), signal, 'moods') }
       : { id: 'moods', title: T('Moods'), el: rowSlot(moods, signal, 'moods') };
