@@ -14,6 +14,7 @@
   {
     "id": "2026-12-25-tv-more",
     "date": "2026-12-25",
+    "push": false,
     "title": "More to do in Lilin on TV",
     "items": [
       {
@@ -45,6 +46,11 @@
         "kind": "new",
         "title": "Subtitle size and style, and hidden spoilers",
         "text": "Press Down in the TV’s player to choose how big subtitles are and whether they have a shadow, an outline or a box. If you’d rather not see pictures and descriptions of episodes you haven’t got to, turn on Hide spoilers in the TV’s Settings, under Who’s watching?. It’s off unless you turn it on."
+      },
+      {
+        "kind": "improved",
+        "title": "Lighter on slow TVs",
+        "text": "The TV app loads fewer and smaller pictures while you browse, and lets go of most of them when a video starts, so the TV has more memory left for the video. The big picture at the top now waits until you stop on a title."
       }
     ]
   },

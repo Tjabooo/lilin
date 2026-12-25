@@ -665,6 +665,11 @@
       // The page under the canvas: velvet normally, see-through while a video plays (AVPlay draws below the page).
       video_mode: function (on) {
         pageBack(on ? 'transparent' : FLAT);
+        // The menus' painted background (8 MB on the GPU) goes too; the next menu that wants one makes it again.
+        if (on && layer.fb) {
+          gl.deleteFramebuffer(layer.fb); gl.deleteTexture(layer.tex);
+          layer.fb = layer.tex = null; layer.n = 0; layer.screens = 0;
+        }
       },
       exit_app: function () { try { tizen.application.getCurrentApplication().exit(); } catch (e) { /* a desktop browser */ } },
       reload_js: function () { giveUp('asked for the JavaScript app'); },

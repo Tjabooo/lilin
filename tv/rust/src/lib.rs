@@ -547,6 +547,7 @@ impl App {
         if video != self.video {
             self.video = video;
             host::see_through(video);
+            self.cx.im.video(video);
         }
         self.cx.redraw();
     }
@@ -932,6 +933,7 @@ pub extern "C" fn gl_restored() {
     a.cx.now = host::time();
     a.cx.tx.forget();
     a.cx.im = img::Images::new();
+    a.cx.im.video(a.video);
     a.settle();
 }
 

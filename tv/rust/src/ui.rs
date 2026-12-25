@@ -555,6 +555,10 @@ fn wave_line(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f
     cx.g.stroke(&pts, 2.0, edge(0.26));
 }
 
+/// How long the focus rests on a card before its big backdrop is loaded, in ms: going along a row card by card, each one
+/// used to be fetched, decoded and crossfaded over most of the screen while the row was sliding.
+pub const ART_REST: f64 = 550.0;
+
 /// A backdrop that follows the focus: it switches once the focus has rested a moment (pictures are slow
 /// on the TV) and crossfades from the last one.
 #[derive(Default)]
@@ -573,6 +577,10 @@ impl Ambient {
             self.want = alloc::string::String::from(url);
             self.since = cx.now;
         }
+    }
+    /// The focus has moved on, to something not known here yet: what was wanted waits (its rest starts over).
+    pub fn hold(&mut self, cx: &Cx) {
+        self.since = cx.now;
     }
     /// Switches straight away (first draw of a screen).
     pub fn now(&mut self, url: &str) {
