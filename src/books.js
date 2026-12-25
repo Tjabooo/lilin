@@ -921,6 +921,17 @@ export function titleOf(id) {
   const row = rowById(id);
   return row ? { title: row.title, cover: coverUrl(row), authors: authorsOf(row) } : null;
 }
+// The Finished bookshelf on a profile: the latest books they finished, newest first. Books no longer on Lilin have
+// nothing to open, so they're left out.
+export const PROFILE_FINISHED = 15;
+export function finishedBy(userId, limit = PROFILE_FINISHED) {
+  let rows = [];
+  try {
+    rows = db().prepare(`SELECT b.*, d.at AS done_at FROM read_done d JOIN books b ON b.id = CAST(d.item_id AS INTEGER)
+      WHERE d.user_id = ? AND d.kind = 'book' ORDER BY d.at DESC, b.id DESC LIMIT ?`).all(userId, limit);
+  } catch { return []; } // nobody has read here yet: no table
+  return rows.map((r) => ({ id: r.id, title: r.title, author: authorsOf(r)[0] || null, series: r.series || null, cover: coverUrl(r), parts: r.parts || 0, at: r.done_at }));
+}
 // Is this book on this person's shelf?
 export const onShelf = (user, id) => shelfIds(user).has(Number(id));
 // Puts a book on someone else's shelf (Read with…). Returns the book's title.

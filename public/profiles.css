@@ -867,3 +867,18 @@ span.pf-comment-like { pointer-events: none; }
 /* Light themes: a person's pastel colour can't be read as words on a light page, so words take a deeper shade of it.
    Pages with their own page colour (pf-painted) already pick a readable pair. */
 :root[data-scheme="light"] :is(.pf, .pf-ed-card, .you-own):not(.pf-painted) { --pf-accent-ink: color-mix(in oklab, var(--pf-accent) 42%, var(--paper)); }
+
+/* the Finished bookshelf (spines.js): spines in their covers' colours, standing on one line. Each is at least 44 px
+   wide on every screen; a shelf wider than the page slides sideways. */
+.sp-row { display: flex; align-items: flex-end; gap: 3px; height: 232px; margin: 0; padding: 4px 4px 0; list-style: none; border-bottom: 2px solid color-mix(in srgb, var(--pf-text, var(--text)) 32%, transparent);
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.sp-row::-webkit-scrollbar { display: none; }
+.sp-row > li { flex: none; height: 100%; display: flex; align-items: flex-end; }
+.sp { display: flex; align-items: stretch; width: var(--sp-w, 44px); min-width: 44px; height: var(--sp-h, 92%); margin: 0; padding: 14px 0 12px; border: 0; border-radius: 0; cursor: pointer;
+  color: var(--sp-ink); background: var(--sp-bg); box-shadow: inset 1px 0 rgb(255 255 255 / .16), inset -3px 0 4px rgb(0 0 0 / .16); transition: height var(--d-1); -webkit-tap-highlight-color: transparent; }
+.sp b { flex: 1; min-width: 0; min-height: 0; writing-mode: vertical-rl; display: flex; flex-direction: column; justify-content: center; font: 650 17px/1.12 var(--display); font-stretch: 82%; text-align: start; }
+.sp:focus-visible { outline: 2px solid var(--pf-text, var(--text)); outline-offset: -4px; }
+@media (hover: hover) { .sp:hover { height: 100%; } }
+.sp[aria-busy="true"] { height: 100%; }
+@media (prefers-reduced-motion: reduce) { .sp { transition: none; } }
+a.pf-sec-note, button.pf-sec-note { min-height: 44px; margin: -14px 0; padding: 0; border: 0; background: none; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }

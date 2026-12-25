@@ -10,8 +10,8 @@ import { T, locale } from './i18n.js';
 import { scrollMode } from './motion.js';
 import { contentsItems, contentsKinds, firstSection } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
-import { localDay, openingAt, readingAgain } from './reading-time.js';
-import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
+import { duration, localDay, openingAt, readingAgain } from './reading-time.js';
+import { yearTop, biggestDay } from './reading-card.js';
 import { viewingAs } from './view-as.js';
 import { isAway, offline } from './books-offline.js';
 
@@ -107,7 +107,7 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
   let filter = '';
   let openSeriesKey = null;  // a series opened from the library grid
   let shelfPick = 'all';     // the library's shelf: all | reading | unread | done
-  const CONT_MAX = 6;         // Continue reading shows this many until Show all
+  const CONT_MAX = 2;         // Continue reading shows this many until Show all
   let contAll = false;
   const uploads = [];        // { name, pct, error } (files dropped on the tab)
   const getting = new Map(); // books on their way in from Discover: catalogue id → { title, since, read }
@@ -115,7 +115,6 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
   const cat = { home: null, err: null, busy: false, at: 0, since: 0 };
   let query = '', results = null, searching = false, searchErr = null, searchTimer = null, searchSince = 0;
   let topSearch = null;      // searched from the app's own box: { back: the tab to return to when that's emptied }
-  let typed = '';            // the search box as typed (query is what was last searched for): a redraw keeps every letter
   let searchNo = 0;          // counts searches: an answer to an older one (another word, another language) is dropped
   let list = null;           // a genre's See all: { genre, title, sort, items, page, more, busy, error }
   let listIO = null;
@@ -225,9 +224,9 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
   // Only the reading card changes with it: the covers under it stay as they are.
   function drawStats() {
     if (!active) { undrawn = true; return; }
-    if (tab !== 'library' || openSeriesKey) return;
-    const top = root.querySelector('.bk-lib-top'), was = top?.querySelector(':scope > .rc'), now = filter ? null : readingCard();
-    if (!top || !now) render(); else if (was) was.replaceWith(now); else top.append(now);
+    if (tab !== 'library' || openSeriesKey || filter) return;
+    const top = root.querySelector('.bc-now'), was = top?.querySelector(':scope > .bc-week'), now = streakCard();
+    if (was && now) was.replaceWith(now); else render();
   }
   let loadAgain = false;
   async function load(force = false) {
@@ -347,8 +346,10 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
     const seg = h('div', { class: 'segmented bk-tabs', role: 'group', 'aria-label': T('Books') },
       ...[['library', T('Library')], ['discover', T('Discover')]].map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(tab === id), onclick: () => setTab(id) }, label)));
     // No big "Books" title (ebi 12-15: not needed, the tab already says it).
-    const head = h('div', { class: 'bk-head' }, seg);
+    const head = h('div', { class: 'bk-head' }, seg, tab === 'discover' ? langPicker() : null);
+    const slid = [...root.querySelectorAll('[data-keep-x]')].map((el) => [el.dataset.keepX, el.scrollLeft]);
     root.replaceChildren(h('div', { class: 'bk' }, head, tab === 'library' ? libraryView() : discoverView()));
+    for (const [k, x] of slid) { const el = root.querySelector(`[data-keep-x="${k}"]`); if (el && x) el.scrollLeft = x; }
     if (keep) { const el = root.querySelector(`[data-keep="${keep.key}"]`); el?.focus(); try { el?.setSelectionRange(keep.pos, keep.pos); } catch { /* not a text box */ } }
   }
 
@@ -494,30 +495,22 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
       return kids;
     }
     if (lib.saved) kids.push(h('p', { class: 'bk-note bk-away', role: 'status' }, svg('device'), T('No connection. These books are saved on this device and open as usual.')));
-    // What you're reading and your reading card side by side (stacked on a phone).
-    const top = [];
-    // One or two books: bigger cards that fill the space beside the reading card (ebi 12-15: a half-empty row looked off).
-    // More than CONT_MAX: the first ones and a Show all.
-    if (lib.reading.length && !filter) {
-      const n = lib.reading.length;
+    // What you're reading, big, beside your week (one under the other on a phone): the last two, then Show all.
+    if (!filter) {
+      const n = lib.reading.length, streak = streakCard();
       const shown = contAll ? lib.reading : lib.reading.slice(0, CONT_MAX);
-      top.push(h('section', { class: 'bk-section' },
-        h('h3', { class: 'bk-h3' }, T('Continue reading')),
-        h('div', { class: `bk-cont${n <= 2 ? ` few n${n}` : ''}` }, shown.map((b) => h('button', { type: 'button', class: 'bk-cont-card', onclick: () => openReader(b),
-          style: n <= 2 ? `--bk-hue:${hueOf(b.title)}${b.cover ? `;--bk-cont-bg:url(${JSON.stringify(b.cover)})` : ''}` : null },
-          cover(b, 'bk-cover bk-cover-sm'),
-          h('span', { class: 'bk-cont-text' },
-            h('b', { class: 'bk-card-title' }, b.title),
-            h('span', { class: 'bk-card-by' }, authorLine(b)),
-            h('span', { class: 'bk-cont-pct' }, bar(b.progress.percent),
-              h('span', { class: 'bk-cont-number' }, T('{0} %', Math.round(b.progress.percent)))),
-            n <= 2 ? h('span', { class: 'chip primary bk-cont-go', 'aria-hidden': 'true' }, T('Continue')) : null)))),
-        n > CONT_MAX ? h('div', { class: 'bk-more-row bk-cont-more' }, h('button', {
-          type: 'button', class: 'chip', 'aria-expanded': String(contAll), onclick: () => { contAll = !contAll; render(); },
-        }, contAll ? T('Show less') : T('Show all ({0})', n))) : null));
+      if (n || streak) kids.push(h('div', { class: `bc-now${n ? '' : ' is-quiet'}` },
+        n ? h('section', { class: 'bc-reading', 'aria-label': T('Continue reading') }, shown.map((b, i) => h('article', { class: 'bc-book' },
+          h('button', { type: 'button', class: 'bc-book-art', 'aria-label': b.title, onclick: () => openBook(b) }, cover(b, 'bk-cover')),
+          h('div', { class: 'bc-book-text' },
+            h('h3', { class: `bc-book-name${b.title.length > 24 ? ' is-long' : ''}` }, b.title),
+            h('p', { class: 'bc-book-by' }, authorLine(b)),
+            bar(b.progress.percent),
+            h('p', { class: 'bc-book-by' }, T('{0} % read', Math.round(b.progress.percent))),
+            h('button', { type: 'button', class: i ? 'chip' : 'btn-primary', 'aria-label': T('Continue {0}', b.title), onclick: () => openReader(b) }, T('Continue'))))),
+          n > CONT_MAX ? h('button', { type: 'button', class: 'bc-all bc-more', 'aria-expanded': String(contAll), onclick: () => { contAll = !contAll; render(); } }, contAll ? T('Show less') : T('Show all ({0})', n)) : null) : null,
+        streak));
     }
-    if (!filter) { const rc = readingCard(); if (rc) top.push(rc); }
-    if (top.length) kids.push(h('div', { class: 'bk-lib-top' }, top));
     let list = lib.books.filter((b) => matchesFilter(b, filter));
     // Shelves: reading, not started, finished (only the ones with books on them, and only when there's a choice).
     const stateOf = (b) => (b.progress?.done ? 'done' : b.progress?.percent >= 1 ? 'reading' : 'unread');
@@ -525,9 +518,9 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
     for (const b of list) { counts[stateOf(b)]++; if (shelf.isSaved(b.id)) counts.here++; }
     const pick = shelfPick !== 'all' && counts[shelfPick] ? shelfPick : 'all';
     const shelfKinds = [['all', T('All')], ['reading', T('Reading')], ['unread', T('Not started')], ['done', T('Finished')], ['here', T('On this device')]].filter(([k]) => k === 'all' || counts[k]);
-    const shelves = shelfKinds.length > 2 ? h('div', { class: 'bk-shelves', role: 'group', 'aria-label': T('Shelves') }, shelfKinds.map(([k, label]) => h('button', {
-      type: 'button', class: 'bk-gchip', 'aria-pressed': String(pick === k), onclick: () => { shelfPick = k; render(); },
-    }, label, h('span', { class: 'bk-count' }, String(counts[k]))))) : null;
+    const shelves = h('div', { class: 'bc-tabs', role: 'group', 'aria-label': T('Shelves'), 'data-keep-x': 'shelves' }, (shelfKinds.length > 2 ? shelfKinds : shelfKinds.slice(0, 1)).map(([k, label]) => h('button', {
+      type: 'button', class: 'bc-tab', 'aria-pressed': String(pick === k), onclick: () => { shelfPick = k; render(); },
+    }, label, h('span', { class: 'bc-n' }, String(counts[k])))));
     if (pick !== 'all') list = list.filter((b) => (pick === 'here' ? shelf.isSaved(b.id) : stateOf(b) === pick));
     const titleOf = (x) => (x.books ? x.name : x.title);
     const authorOf = (x) => x.authors?.[0] || '￿';
@@ -543,13 +536,11 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
         const dy = (root.querySelector('[data-keep="filter"]')?.getBoundingClientRect().top ?? y0) - y0;
         if (Math.abs(dy) > 1) window.scrollBy(0, dy);
       } });
-    kids.push(h('section', { class: 'bk-section bk-lib' },
-      h('div', { class: 'bk-tools' },
-        h('h3', { class: 'bk-h3' }, T('Library'), h('span', { class: 'bk-count' }, String(lib.books.length))),
+    kids.push(h('section', { class: 'bk-section bk-lib', 'aria-label': T('Library') },
+      h('div', { class: 'bc-tabbar bc-lib-bar' }, shelves,
         h('label', { class: 'bk-filter-wrap' }, svg('search'), input),
         h('select', { class: 'bk-sort', 'aria-label': T('Sort'), onchange: (e) => { sort = e.target.value; try { localStorage.setItem(SORT_KEY, sort); } catch {} render(); } },
           ...[['recent', T('Recently added')], ['title', T('Title')], ['author', T('Author')]].map(([v, l]) => h('option', { value: v, selected: sort === v }, l)))),
-      shelves,
       items.length ? h('div', { class: 'bk-tiles' }, items.map((x) => (x.books ? seriesCard(x) : bookCard(x))))
         : h('p', { class: 'bk-note' }, T('Nothing in your library matches “{0}”.', filter))));
     return kids;
@@ -557,15 +548,19 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
 
   // ---------- your reading: streak, the week, the year, highlights ----------
 
-  // Book time only: comics have their own card on the Comics tab.
-  function readingCard() {
+  // The streak and the week, small beside what you're reading. Book time only: comics have their own card.
+  function streakCard() {
     if (!stats) return null;
-    return card(h, stats, {
-      sub: [stats.books.length ? (stats.books.length === 1 ? T('1 book finished in {0}', stats.year) : T('{0} books finished in {1}', stats.books.length, stats.year)) : null],
-      buttons: [
-        h('button', { type: 'button', class: 'chip', onclick: () => openYear() }, T('Your year in reading')),
-        h('button', { type: 'button', class: 'chip', onclick: () => openQuotes() }, T('Your highlights'))],
-    });
+    const week = stats.week || [], secs = week.reduce((a, x) => a + (x.secs || 0), 0), top = Math.max(1800, ...week.map((x) => x.secs || 0));
+    const mins = (x) => duration(Math.floor((x || 0) / 60));
+    return h('section', { class: 'bc-week', 'aria-label': T('Reading streak') },
+      h('h3', { class: 'bc-h' }, stats.streak ? `${stats.streak} ${stats.streak === 1 ? T('day in a row') : T('days in a row')}` : T('Start a reading streak today')),
+      h('p', { class: 'bc-book-by' }, secs >= 60 ? T('{0} today, {1} this week', mins(stats.today), mins(secs)) : T('Time spent reading shows up here.')),
+      week.length ? h('ol', { class: 'bc-bars' }, week.map((x, i) => h('li', { class: i === week.length - 1 ? 'is-today' : null, title: `${x.day}: ${mins(x.secs)}` },
+        h('i', { style: `--v:${Math.round(((x.secs || 0) / top) * 100)}%` }), h('span', {}, new Date(`${x.day}T12:00:00`).toLocaleDateString(locale, { weekday: 'narrow' }))))) : null,
+      h('div', { class: 'bc-links' },
+        h('button', { type: 'button', class: 'bc-all', onclick: () => openYear() }, T('Your year in reading')),
+        h('button', { type: 'button', class: 'bc-all', onclick: () => openQuotes() }, T('Your highlights'))));
   }
   // The year in reading: time, books finished (with covers), the longest streak and the biggest day.
   function openYear() {
@@ -734,31 +729,18 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
 
   // ---------- Discover ----------
 
+  // The reading language: Discover only shows books that exist in it, under their title in it.
+  const langPicker = () => h('label', { class: 'bk-lang', title: T('Reading language') }, svg('globe'),
+    h('select', { 'aria-label': T('Reading language'), onchange: (e) => setReadLang(e.target.value) },
+      h('option', { value: 'any', selected: readLang === 'any' }, T('Any language')),
+      ...READ_LANGS.map(([c, name]) => h('option', { value: c, selected: readLang === c }, name))));
+  // No search box of its own (ebi 12-25: two for the same thing): the one at the top of the app searches books here.
   function discoverView() {
-    const input = h('input', { class: 'bk-filter', type: 'search', enterkeyhint: 'search', name: 'q', value: typed, autocomplete: 'off', 'data-keep': 'search',
-      // phones: the long hint was cut off mid-word beside the language picker (ebi 12-16), so the short one there
-      placeholder: matchMedia('(max-width: 599px)').matches ? T('Search books') : T('Search books, authors, series'), 'aria-label': T('Search books') });
-    input.addEventListener('input', () => {
-      clearTimeout(searchTimer);
-      typed = input.value;
-      const v = typed.trim();
-      if (!v) { runSearch(''); return; }
-      if (v.length >= 2) searchTimer = setTimeout(() => runSearch(v), 600);
-    });
-    const form = h('form', { class: 'bk-disc-form', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(searchTimer); typed = input.value; input.blur(); runSearch(typed); } },
-      h('label', { class: 'bk-filter-wrap' }, svg('search'), input));
-    // The reading language: Discover only shows books that exist in it, under their title in it.
-    const langPick = h('label', { class: 'bk-lang', title: T('Reading language') }, svg('globe'),
-      h('select', { 'aria-label': T('Reading language'), onchange: (e) => setReadLang(e.target.value) },
-        h('option', { value: 'any', selected: readLang === 'any' }, T('Any language')),
-        ...READ_LANGS.map(([c, name]) => h('option', { value: c, selected: readLang === c }, name))));
-    // Searched from the box at the top of the app: one box is enough, and the way on to films and shows sits here.
-    const all = topSearch && query && searchEverything && h('button', { type: 'button', class: 'chip bk-search-all', onclick: () => searchEverything(query) }, T('Search all of Lilin'));
-    const kids = [h('div', { class: 'bk-disc-bar' }, all || form, langPick)];
-    if (query) kids.push(...searchBody());
-    else if (list) kids.push(...listBody());
-    else kids.push(...homeBody());
-    return kids;
+    if (query) {
+      const all = topSearch && searchEverything && h('div', { class: 'bk-disc-bar' }, h('button', { type: 'button', class: 'chip bk-search-all', onclick: () => searchEverything(query) }, T('Search all of Lilin')));
+      return [all, ...searchBody()];
+    }
+    return list ? listBody() : homeBody();
   }
 
   function setReadLang(v) {
@@ -771,9 +753,9 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
     loadHome(true);
   }
 
-  // ---------- the Discover front page (ebi 12-15: oku.club's calm Explore page, in the house frame) ----------
-  // Framed tiles in sliding shelves, a pick of the week next to the all-time chart, collections as fanned covers
-  // and every genre as chips. Everything comes from the one /api/books/catalogue answer.
+  // ---------- the Discover front page (ebi 12-25, draft "Covers") ----------
+  // One big book beside the all-time list, a row of the week's covers, and one row of covers that the genre tabs
+  // change. No boxes round the books. Everything but the other genres comes from the one /api/books/catalogue answer.
 
   // A book tile: the cover, title and author, with optional library badges and reading progress.
   function tile(c, { onClick = () => openWork(c), meta, metaCls = '', badge = null, progress = null, here = false, saved = false } = {}) {
@@ -789,31 +771,10 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
         line ? h('span', { class: `bk-tile-meta${metaCls ? ` ${metaCls}` : ''}` }, line) : null));
   }
 
-  // A shelf that slides sideways: heading on the left, arrows on the right (they grey out at either end).
-  function shelfOf(kicker, title, kids, { cls = '', all = null } = {}) {
-    const track = h('ul', { class: `bk-track ${cls}`.trim(), tabindex: '0', 'aria-label': title }, kids.map((x) => h('li', {}, x)));
-    // A page at a time: as many whole tiles as fit.
-    const step = (d) => {
-      const li = track.firstElementChild;
-      const cs = getComputedStyle(track);
-      const gap = parseFloat(cs.columnGap) || 0;
-      const per = (li?.getBoundingClientRect().width || 200) + gap;
-      const room = track.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) + gap;
-      track.scrollBy({ left: d * Math.max(1, Math.floor(room / per + 0.01)) * per, behavior: scrollMode() });
-    };
-    const prev = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Previous in {0}', title), onclick: () => step(-1) }, svg('prev'));
-    const next = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Next in {0}', title), onclick: () => step(1) }, svg('next'));
-    const sync = () => {
-      if (!track.isConnected) return;
-      prev.disabled = track.scrollLeft < 4;
-      next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
-    };
-    track.addEventListener('scroll', sync, { passive: true });
-    requestAnimationFrame(sync);
-    if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(track);
-    return h('section', { class: 'bk-shelf2', 'aria-label': title },
-      blockHead(kicker, title, h('div', { class: 'bk-arrows' }, all, prev, next)), track);
-  }
+  // A row of covers standing on one line. It slides sideways when there are more than fit.
+  const coverRow = (label, items) => h('ul', { class: 'bc-row', 'aria-label': label }, items.map((c) => h('li', {}, tile(c, { meta: null }))));
+  const rowHead = (title, all = null) => h('div', { class: 'bc-head' }, h('h3', { class: 'bc-h' }, title),
+    all ? h('button', { type: 'button', class: 'bc-all', 'aria-label': `${T('See all')}: ${title}`, onclick: all }, T('See all')) : null);
 
   // A collection: its name over three covers fanned out of the card's bottom edge, a numbered mark on the edge
   // and what it is under the card.
@@ -838,88 +799,81 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
       return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'bk-skel' }, Array.from({ length: 6 }, () => h('i')))];
     }
     const out = [];
-    // This week: the cover books first, then the rest of the week's chart, each book once.
     const seen = new Set();
     const week = [...d.hero, ...d.trending].filter((c) => !seen.has(c.id) && seen.add(c.id));
-    if (week.length) out.push(shelfOf(T('This week'), T('Most read this week'), week.slice(0, 20).map((c) => tile(c))));
-    // The pick of the week beside the all-time chart.
     const lead = pickOf(week);
-    if (lead || d.top.length) out.push(h('div', { class: 'bk-duo' }, lead ? leadOf(lead, week) : null, d.top.length ? chartOf(d.top) : null));
-    // Collections: the genre shelves and a few lists picked out of the page.
-    const colls = [
-      ...d.rows.filter((r) => r.items.length >= 3).map((r) => ({ title: T(r.title), caption: T('Genre · most read'), items: r.items, onClick: () => openList({ genre: r.id, title: r.title }) })),
-      ...quickLists(d).map(([title, caption, items]) => ({ title, caption, items, onClick: () => openList({ title, items, note: caption }) })),
-    ];
-    const usedCovers = new Set();
-    if (colls.length) out.push(shelfOf(T('Collections'), T('Shelves to browse'), colls.map((x, i) => collection({ ...x, n: i + 1, used: usedCovers })), { cls: 'bk-track-coll' }));
-    if (d.genres.length) out.push(genreCloud(d.genres));
+    if (lead || d.top.length) out.push(h('div', { class: 'bc-top' }, lead ? leadOf(lead) : null, d.top.length ? topOf(d.top) : null));
+    const rest = week.filter((c) => c.id !== lead?.id);
+    if (rest.length) out.push(h('section', { class: 'bc-sec' }, rowHead(T('Most read this week'), () => openList({ title: 'Most read this week', items: week })), coverRow(T('Most read this week'), rest.slice(0, 16))));
+    out.push(genreRow(d));
     out.push(h('p', { class: 'bk-note bk-credit' }, T('Covers, ratings and charts from Open Library.')));
     return out;
   }
 
-  const blockHead = (kicker, title, extra = null) => h('div', { class: 'bk-block-head' },
-    h('div', {}, kicker ? h('p', { class: 'bk-kicker' }, kicker) : null, h('h3', { class: 'bk-block-title' }, title)), extra);
-  const ratingLine = (c) => (c.rating ? [`★ ${c.rating.toFixed(1)}`, c.ratings >= 5 ? T('{0} ratings', count(c.ratings)) : null].filter(Boolean).join(' · ') : null);
-
-  // Top 10 of all time as a ranked list (the first three with their covers).
-  function chartOf(items) {
-    return h('aside', { class: 'bk-chart', 'aria-label': T('Most read of all time') },
-      blockHead(T('Top 10'), T('Most read of all time')),
-      h('ol', { class: 'bk-chart-list' }, items.slice(0, 10).map((c, i) => h('li', {},
-        h('button', { type: 'button', class: `bk-chart-row${i < 3 ? ' is-top' : ''}`, onclick: () => openWork(c) },
-          h('b', { class: 'bk-rank' }, String(i + 1).padStart(2, '0')),
-          cover(c, 'bk-cover bk-cover-xs'),
-          h('span', { class: 'bk-chart-text' },
-            h('span', { class: 'bk-chart-title' }, c.title),
-            h('span', { class: 'bk-chart-by' }, [c.authors?.[0], c.readers ? T('{0} readers', count(c.readers)) : null].filter(Boolean).join(' · ') || ' ')),
-          c.inLibrary ? h('span', { class: 'bk-have', title: T('In library'), 'aria-label': T('In library') }, svg('check')) : null)))));
+  const ratingLine = (c) => (c.rating ? `★ ${c.rating.toFixed(1)}` : null);
+  // Most read of all time, as words only: the covers are what the rows are for.
+  function topOf(items) {
+    return h('section', { class: 'bc-list' }, rowHead(T('Most read of all time'), items.length > 6 ? () => openList({ title: 'Most read of all time', items }) : null),
+      h('ol', {}, items.slice(0, 6).map((c, i) => h('li', {}, h('button', { type: 'button', class: 'bc-line', onclick: () => openWork(c) },
+        h('i', { 'aria-hidden': 'true' }, String(i + 1)), h('span', {}, h('b', {}, c.title), h('span', {}, c.authors?.[0] || ' ')))))));
   }
 
-  // The pick of the week: the best rated of the week's books (with enough ratings to mean something).
+  // The big book: the best rated of the week's (with enough ratings to mean something).
   const pickOf = (items) => items.filter((c) => c.rating && c.ratings >= 10).sort((a, b) => b.rating - a.rating)[0] || items[0] || null;
   const blurbs = new Map();
-  function leadOf(lead, week = []) {
-    const desc = h('p', { class: 'bk-lead-desc' }, blurbs.get(lead.id) || '');
+  function leadOf(lead) {
+    const desc = h('p', { class: 'bc-desc' }, blurbs.get(lead.id) || '');
     if (!blurbs.has(lead.id)) {
       blurbs.set(lead.id, '');
       api(`/api/books/catalogue/book?id=${encodeURIComponent(lead.id)}&${lq()}`).then((x) => {
         const t = String(x.book?.description || '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').replace(/[*_]{1,2}([^*_\n]+)[*_]{1,2}/g, '$1').trim();
         blurbs.set(lead.id, t);
-        document.querySelectorAll(`.bk-lead[data-id="${CSS.escape(lead.id)}"] .bk-lead-desc`).forEach((p) => { p.textContent = t; });
+        document.querySelectorAll(`.bc-lead[data-id="${CSS.escape(lead.id)}"] .bc-desc`).forEach((p) => { p.textContent = t; });
       }).catch(() => {});
     }
-    const facts = [lead.year, lead.pages ? T('{0} pages', lead.pages) : null, lead.series].filter(Boolean);
-    const more = week.filter((c) => c.id !== lead.id).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 4);
-    return h('article', { class: 'bk-lead', 'data-id': lead.id, style: `--bk-hue:${hueOf(lead.title)}` },
-      blockHead(T('Pick of the week'), T('Best rated this week')),
-      h('div', { class: 'bk-lead-main' },
-        h('button', { type: 'button', class: 'bk-lead-art', onclick: () => openWork(lead), 'aria-label': lead.title }, cover(lead, 'bk-cover bk-cover-lg')),
-        h('div', { class: 'bk-lead-body' },
-          h('h3', { class: 'bk-lead-title' }, lead.title),
-          lead.authors?.length ? h('p', { class: 'bk-lead-by' }, T('by {0}', authorLine(lead))) : null,
-          ratingLine(lead) ? h('p', { class: 'bk-lead-rating' }, ratingLine(lead)) : null,
-          desc,
-          facts.length ? h('p', { class: 'bk-lead-facts' }, facts.map((x) => h('span', {}, String(x)))) : null,
-          h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(lead) }, lead.inLibrary ? T('Read') : T('View'))))),
-      // the next best rated of the week along the bottom, so the card has no empty floor beside the taller chart
-      more.length ? h('div', { class: 'bk-lead-more' },
-        h('p', { class: 'bk-kicker' }, T('Also rated well this week')),
-        h('div', { class: 'bk-lead-more-row' }, more.map((c) => h('button', { type: 'button', class: 'bk-lead-mini', onclick: () => openWork(c) },
-          cover(c, 'bk-cover bk-cover-xs'),
-          h('span', { class: 'bk-chart-text' },
-            h('span', { class: 'bk-chart-title' }, c.title),
-            h('span', { class: 'bk-chart-by' }, ratingLine(c) ? `★ ${c.rating.toFixed(1)}` + (c.authors?.[0] ? ` · ${c.authors[0]}` : '') : (c.authors?.[0] || ' '))))))) : null);
+    const facts = [ratingLine(lead), lead.pages ? T('{0} pages', lead.pages) : null, lead.year].filter(Boolean).join(' · ');
+    const long = lead.title.length > 34 ? ' is-long' : lead.title.length > 14 ? ' is-mid' : '';
+    return h('article', { class: 'bc-lead', 'data-id': lead.id },
+      h('button', { type: 'button', class: 'bc-lead-art', onclick: () => openWork(lead), 'aria-label': lead.title }, cover(lead, 'bk-cover')),
+      h('div', { class: 'bc-lead-text' },
+        h('p', { class: 'bc-kick' }, T('Best rated this week')),
+        h('h3', { class: `bc-name${long}` }, lead.title),
+        lead.authors?.length ? h('p', { class: 'bc-by' }, authorLine(lead)) : null,
+        facts ? h('p', { class: 'bc-facts' }, facts) : null),
+      desc,
+      h('div', { class: 'bc-go' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(lead) }, lead.inLibrary ? T('Read') : T('View'))));
   }
 
-  // Every genre as chips, the first ten until More.
-  function genreCloud(genres) {
-    const shown = genresOpen ? genres : genres.slice(0, 14);
-    return h('section', { class: 'bk-genres', 'aria-label': T('Genres') },
-      blockHead(T('Browse'), T('Every genre')),
-      h('div', { class: 'bk-genre-cloud' },
-        shown.map((g) => h('button', { type: 'button', class: 'bk-gchip', onclick: () => openList({ genre: g.id, title: g.name }) }, T(g.name))),
-        genres.length > 14 ? h('button', { type: 'button', class: 'bk-gchip more', 'aria-expanded': String(genresOpen), onclick: () => { genresOpen = !genresOpen; render(); } },
-          genresOpen ? T('Fewer') : T('More genres')) : null));
+  // One row for every genre: a tab changes it in place. The front page brings the first five genres and the lists
+  // picked out of it (series to start, quick reads…); another genre is fetched when it's picked.
+  let genreTab = null;
+  const genreItems = new Map(); // `${language}|${genre}` → its books, 'busy', or { error }
+  function genreRow(d) {
+    const have = new Map(d.rows.filter((r) => r.items.length >= 3).map((r) => [r.id, r]));
+    const tabs = [...[...have.values()].map((r) => ({ id: r.id, name: r.title })), ...d.genres.filter((g) => !have.has(g.id)),
+      ...quickLists(d).map(([name, note, items]) => ({ id: `list:${name}`, name, note, items, fixed: true }))];
+    if (!tabs.length) return null;
+    const cur = tabs.find((t) => t.id === genreTab) || tabs[0];
+    const key = `${readLang}|${cur.id}`;
+    const items = cur.items || have.get(cur.id)?.items || genreItems.get(key);
+    const fetchIt = () => {
+      genreItems.set(key, 'busy');
+      api(`/api/books/catalogue/genre?id=${encodeURIComponent(cur.id)}&sort=popular&page=1&${lq()}`)
+        .then((r) => genreItems.set(key, r.items), (e) => genreItems.set(key, { error: e.message })).finally(draw);
+    };
+    if (!items) fetchIt();
+    // A wide page shows a line of tabs and More; a phone slides them.
+    const FIRST = 10, at = tabs.indexOf(cur);
+    const body = Array.isArray(items) ? (items.length ? coverRow(T(cur.name), items.slice(0, 16)) : h('p', { class: 'bk-note' }, T('Nothing here yet.')))
+      : items?.error ? h('div', { class: 'bk-empty' }, h('p', {}, items.error), h('button', { type: 'button', class: 'chip', onclick: () => { fetchIt(); draw(); } }, T('Try again')))
+        : h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Loading…'));
+    return h('section', { class: 'bc-sec', 'aria-label': T('Genres') },
+      h('div', { class: 'bc-tabbar' },
+        h('div', { class: `bc-tabs${genresOpen ? ' is-open' : ''}`, 'data-keep-x': 'genres' }, tabs.map((t, i) => h('button', { type: 'button', class: `bc-tab${i >= FIRST && i !== at ? ' is-more' : ''}`, 'aria-pressed': String(t === cur), onclick: () => { genreTab = t.id; render(); } }, T(t.name))),
+          tabs.length > FIRST ? h('button', { type: 'button', class: 'bc-tab bc-tab-more', 'aria-expanded': String(genresOpen), onclick: () => { genresOpen = !genresOpen; render(); } }, genresOpen ? T('Fewer') : T('More')) : null),
+        Array.isArray(items) && items.length ? h('button', { type: 'button', class: 'bc-all', 'aria-label': `${T('See all')}: ${T(cur.name)}`,
+          onclick: () => openList(cur.fixed ? { title: cur.name, items: cur.items, note: cur.note } : { genre: cur.id, title: cur.name }) }, T('See all')) : null),
+      body);
   }
 
   // Lists picked out of everything on the page: [title, caption, items].
@@ -928,10 +882,10 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
     for (const c of [...d.hero, ...d.trending, ...d.top, ...d.rows.flatMap((r) => r.items)]) if (!seen.has(c.id)) { seen.add(c.id); pool.push(c); }
     const best = (a, b) => (b.rating || 0) - (a.rating || 0);
     return [
-      [T('Series to start'), T('Book one, more waiting'), pool.filter((c) => c.series && c.seriesPos === 1).sort(best)],
-      [T('Quick reads'), T('Under 250 pages'), pool.filter((c) => c.pages && c.pages < 250).sort(best)],
-      [T('Stood the test of time'), T('Written before 1960'), pool.filter((c) => c.year && c.year < 1960).sort(best)],
-      [T('Loved by readers'), T('Rated 4 or more'), pool.filter((c) => c.rating >= 4 && c.ratings >= 25).sort(best)],
+      ['Series to start', T('Book one, more waiting'), pool.filter((c) => c.series && c.seriesPos === 1).sort(best)],
+      ['Quick reads', T('Under 250 pages'), pool.filter((c) => c.pages && c.pages < 250).sort(best)],
+      ['Stood the test of time', T('Written before 1960'), pool.filter((c) => c.year && c.year < 1960).sort(best)],
+      ['Loved by readers', T('Rated 4 or more'), pool.filter((c) => c.rating >= 4 && c.ratings >= 25).sort(best)],
     ].filter(([, , items]) => items.length >= 3);
   }
 
@@ -942,7 +896,7 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
       // "Brott och straff" while reading in English: it's there, in the other languages.
       readLang === 'any' ? null : h('button', { type: 'button', class: 'chip', onclick: () => setReadLang('any') }, T('Search in all languages')))];
     return [h('section', { class: 'bk-section' },
-      h('h3', { class: 'bk-h3' }, results.corrected ? T('Showing results for “{0}”', results.corrected.query) : T('Results for “{0}”', query)),
+      h('h3', { class: 'bc-h' }, results.corrected ? T('Showing results for “{0}”', results.corrected.query) : T('Results for “{0}”', query)),
       results.corrected ? h('button', { type: 'button', class: 'bk-link bk-instead', onclick: () => runSearch(query, true) }, T('Search for “{0}” instead', query)) : null,
       h('div', { class: 'bk-tiles' }, results.items.map((c) => tile(c))),
       results.more ? h('div', { class: 'bk-more-row' }, h('button', { type: 'button', class: 'chip', disabled: searching, onclick: moreResults }, searching ? T('Loading…') : T('Show more'))) : null)];
@@ -1594,6 +1548,8 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
   return {
     savedList, savedCount, onSaved: (fn) => shelf.onChange(fn),
     // Activity's book links: the book sheet for a library id (anyone's copy), over whatever page is showing.
+    // "See all" on your profile's Finished bookshelf: the library with its Finished shelf open.
+    showFinished() { topSearch = null; query = ''; filter = ''; openSeriesKey = null; list = null; shelfPick = 'done'; tab = 'library'; try { localStorage.setItem(TAB_KEY, 'library'); } catch { /* private mode */ } draw(); },
     async openBookById(id) { openBook(await api(`/api/books/${Number(id)}`)); },
     // The app's search box while this tab shows: the catalogue, whichever half was open. '' goes back to that half.
     search(q) {
@@ -1601,13 +1557,12 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
       if (!q) {
         if (!topSearch) return;
         const { back } = topSearch;
-        topSearch = null; typed = ''; tab = back;
+        topSearch = null; tab = back;
         runSearch('');
         return;
       }
       if (q.length < 2) return;
       topSearch ||= { back: tab };
-      typed = q;
       if (tab !== 'discover') { tab = 'discover'; loadHome(); if (q === query) render(); }
       runSearch(q);
     },

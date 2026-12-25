@@ -5475,6 +5475,8 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
 const profiles = createProfiles({ h, emptyPage, findTitle: () => setView('discover'), actionToast: (...a) => actionToast(...a), api, jsonPost, toast, icon, people, notice, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
   openTitle: openTitleFromProfile,
   openComic: (id) => mangaUI.openSeries(id), // Liked: a comic opens its series sheet over the profile
+  openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))), // the Finished bookshelf
+  allFinished: async () => { while (overlayStack.length) await dismissTopOverlay(); await booksUI.showFinished(); setView('books'); },
   overlay: { push: pushOverlay, close: closeTopOverlay },
   picker: profilePicker,
   friendsChanged: () => { friendsUI.invalidate(); if (settingsOpen()) renderSettingsWhenStill(); else if (state.view === 'friends') friendsUI.load().then(() => friendsFeed.friendsChanged(friendsUI.friendList().length)); },
@@ -9461,6 +9463,7 @@ const booksPart = part(async () => (await import('./books.js')).createBooks({ h,
   searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches books on this tab
 const booksUI = { setActive: (on) => booksPart.setActive(on, $('#books-body')), openBookById: async (id) => (await booksPart.get()).openBookById(id),
   search: (q) => booksPart.search(q),
+  showFinished: async () => (await booksPart.get()).showFinished(),
   savedCount: () => offlineBooks().list().filter((b) => b.done).length,
   savedList: () => { if (!offlineBooks().list().length) return null; if (booksPart.ui) return booksPart.ui.savedList(); booksPart.get().then(() => redrawOffline()).catch(() => {}); return null; } };
 offlineBooks().onChange(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
