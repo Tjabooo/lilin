@@ -18,6 +18,11 @@
         "kind": "improved",
         "title": "Slimmer buttons",
         "text": "Rows of choices like All, Films and Shows are thinner on every page, and just as easy to tap. On phones, Edit for “Got some time?” is now a pencil beside the title."
+      },
+      {
+        "kind": "fix",
+        "title": "Whole dates in Coming soon",
+        "text": "On phones, the date on a poster in Coming soon could be cut short, like “25 D…”. Now the day and month always fit."
       }
     ]
   },

@@ -13,6 +13,10 @@
       "Slimmer buttons": {
         "title": "Smalare knappar",
         "text": "Rader med val som Alla, Filmer och Serier är tunnare på alla sidor, och lika lätta att trycka på. På mobilen är Redigera för ”Har du en stund?” nu en penna bredvid rubriken."
+      },
+      "Whole dates in Coming soon": {
+        "title": "Hela datum i Kommer snart",
+        "text": "På telefonen kunde datumet på en poster i Kommer snart kapas, som ”25 D…”. Nu får dag och månad alltid plats."
       }
     }
   },
