@@ -1279,7 +1279,10 @@ function titlePageData(type, id) {
 const BILLBOARD_SKIP_KEYWORDS = new Set([195669, 285672]); // ecchi, etchi
 const BILLBOARD_SKIP = new Set(['tv:334504']); // The Lonely Snow Widow and the Cursed Ring (untagged)
 // A picture chosen by hand, for a title whose best liked one says little or puts everyone at the edge.
-const BILLBOARD_PICTURE = new Map([['tv:224377', '/6jQfoieBZOZxGpxfdzjgskDD9l9.jpg']]); // Harry Potter: the three of them at Hogwarts
+const BILLBOARD_PICTURE = new Map([
+  ['tv:224377', '/6jQfoieBZOZxGpxfdzjgskDD9l9.jpg'], // Harry Potter: the three of them at Hogwarts
+  ['movie:1170608', '/1cxzpqTYfHFgsheowsxbijkPnq8.jpg'], // Dune: Part Three: Paul and Chani back to back
+]);
 async function bannerArt(t) {
   if (!['movie', 'tv'].includes(t.type) || !Number.isSafeInteger(t.id)) return heroCutouts.dress(t, [t.backdrop]); // SVT Play
   if (BILLBOARD_SKIP.has(`${t.type}:${t.id}`)) return null;
