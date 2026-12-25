@@ -144,6 +144,10 @@ test('old addresses and notification links land on their new homes, or the start
   assert.equal(linkRoute(q('travel=1'), home.me, home.status), 'discover', 'phone copies open over Discover');
   assert.equal(linkRoute(q('travel=1'), owner.me, owner.status), 'house/downloads');
   assert.equal(linkRoute(q('watch=x'), member.me, member.status), null);
+  const reads = { ...member.status, manga: true, books: true };
+  assert.equal(linkRoute(q('comic=12'), member.me, reads), 'read', 'a new chapter opens its comic');
+  assert.equal(linkRoute(q('book=12'), member.me, reads), 'books', 'a shared book opens its sheet');
+  assert.equal(linkRoute(q('comment=5'), member.me, member.status), null, 'the profile in the hash opens, not a tab');
   for (const key of Object.keys(LINK_PARAMS)) each((name, me, status) => { const r = linkRoute(q(`${key}=1`), me, status); if (r) assert.ok(allowedRoute(r, me, status)); });
   // start views: the saved choice, or Discover when it isn't allowed any more
   assert.equal(startRoute('live', member.me, member.status), 'live');

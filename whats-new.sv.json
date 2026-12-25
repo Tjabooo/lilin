@@ -90,6 +90,10 @@
   "2026-12-25-hold-speed": {
     "title": "Skönare på telefonen",
     "items": {
+      "Notifications open what they’re about": {
+        "title": "Notiser öppnar det de handlar om",
+        "text": "Tryck på en om en kommentar så hamnar du vid just den kommentaren på profilen, även när Lilin redan är öppet. Nya avsnitt, klara nedladdningar, nya kapitel och delade böcker öppnar sin egen sida i stället för bara Lilin."
+      },
       "Up next no longer comes too late": {
         "title": "Nästa avsnitt visas inte längre för sent",
         "text": "Vissa avsnitt, som det andra av Harry Potter, hade tider för eftertexterna från en längre version, så Nästa avsnitt visades först allra sist. Nu märker Lilin det och visar det när eftertexterna börjar."

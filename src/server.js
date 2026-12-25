@@ -573,7 +573,7 @@ if (manga.enabled()) {
   const chapterAlerts = async () => {
     try {
       for (const s of reading.newChapters(await manga.followedSeries())) {
-        notify(s.followers, 'chapter', { title: s.added === 1 ? `New chapter of ${s.title}` : `${s.added} new chapters of ${s.title}`, body: s.latest.name, url: '/#read', tag: `chapter-${s.mangaId}` });
+        notify(s.followers, 'chapter', { title: s.added === 1 ? `New chapter of ${s.title}` : `${s.added} new chapters of ${s.title}`, body: s.latest.name, url: `/?comic=${s.mangaId}#read`, tag: `chapter-${s.mangaId}` });
       }
     } catch (e) { if (!/isn.t answering|ECONNREFUSED/.test(e.message)) console.warn(`[reading] chapter alerts: ${e.message}`); }
   };
@@ -2838,7 +2838,7 @@ function announceUpgrade(u, episodes, t, hash) {
   notify([u.by], 'download', {
     title: episodes.length === 1 ? `${show} ${code(episodes[0])} is sharper now` : `${episodes.length} episodes of ${show} are sharper now`,
     body: quality ? `Now in ${quality}. Your place is kept.` : 'Your place is kept.',
-    url: '/', tag: `upgrade-${hash}`,
+    url: titleLink('tv', shows.showDownload(hash)?.id || shows.knownShow(u.title, null)?.id), tag: `upgrade-${hash}`,
   });
 }
 setInterval(() => upgradeRound(), 30_000).unref();
@@ -3174,7 +3174,7 @@ async function checkWatchlist() {
         season: (id, n) => cachedTmdb(`/tv/${id}/season/${n}`, {}, 3600 * 1000),
         download: finishedSmartJob,
         finished: (userId, tmdbId) => social.lastFinished(userId)[`tv:${tmdbId}`] || null,
-        notify: (userId, msg) => notify([userId], 'mylist', { ...msg, url: '/', tag: `mylist-${msg.title}`.slice(0, 64) }),
+        notify: (userId, msg) => notify([userId], 'mylist', { url: '/', ...msg, tag: `mylist-${msg.title}`.slice(0, 64) }),
         changed: (userId) => live.publish('watchlist', { audience: 'user', userId }),
         log: (msg) => console.log(msg),
       });
@@ -6084,6 +6084,21 @@ function arrivalFits(w, info) {
   if (info.season !== w.season) return false;
   return w.episode == null || (info.episode != null && w.episode >= info.episode && w.episode <= (info.episodeEnd ?? info.episode));
 }
+// Where a notification about a title goes: its page (app.js openTitleLink), or what plays instantly when TMDB doesn't know it.
+const titleLink = (type, id) => (/^\d{1,9}$/.test(String(id ?? '')) ? `/?title=${type}:${id}` : '/#discover/instant');
+async function filmLink(full, info, hash = null) {
+  const picked = hash && shows.filmDownload(hash)?.id;
+  if (picked) return titleLink('movie', picked);
+  const item = { id: 'push', title: info.title, year: info.year, season: null, full, mediaKey: accounts.mediaKey(full) };
+  const found = await shows.filmInfo([item], tmdbOn() ? tmdb : null).catch(() => null);
+  return titleLink('movie', found?.get('push')?.tmdbId);
+}
+// The page for files that landed together: one show's, one film's, else Discover's Instant filter.
+async function arrivalLink(hash, files, infos, shown) {
+  if (shown.size !== 1) return '/#discover/instant';
+  if (infos[0].season == null) return filmLink(files[0], infos[0], hash);
+  return titleLink('tv', shows.showDownload(hash)?.id || shows.knownShow(infos[0].title, infos[0].year)?.id);
+}
 async function announceArrivals(hash, arrived, claimants) {
   for (const files of arrived.values()) for (const file of files) {
     if (pressureHistory.returned(accounts.mediaKey(file))) console.log('[disk-pressure] one download fetched again');
@@ -6112,6 +6127,7 @@ async function announceArrivals(hash, arrived, claimants) {
       live.publish('waits', { audience: 'admin' });
       continue;
     }
+    const url = await arrivalLink(hash, files, infos, shown);
     // From My list: the film it was waiting for, or the season a show on it starts with.
     const filmName = files.length === 1 && infos[0].season == null ? listName(userId, `film:${shows.showKey(infos[0].title)}`) : null;
     const showName = shown.size === 1 && infos[0].season != null && files.length > 1 ? listName(userId, `tv:${[...shown][0]}`) : null;
@@ -6119,7 +6135,7 @@ async function announceArrivals(hash, arrived, claimants) {
       if (filmName) announcedListFilms.add(`film:${shows.showKey(infos[0].title)}`);
       notify([userId], 'mylist', { title: filmName ? `From My list: ${filmName} is ready` : `From My list: ${files.length} episodes of ${showName} are ready`,
         body: filmName ? 'A good copy just downloaded. It plays instantly now. Tap to watch.' : 'They play instantly now. Tap to watch.',
-        url: '/', tag: `download-${hash.toLowerCase()}` });
+        url, tag: `download-${hash.toLowerCase()}` });
       continue;
     }
     // A followed show's episodes that downloaded by themselves count as new episodes.
@@ -6127,16 +6143,16 @@ async function announceArrivals(hash, arrived, claimants) {
       && (await Promise.all(infos.map(justAired))).every(Boolean)) {
       const name = pushTitle(infos[0].title);
       notify([userId], 'episode', { title: files.length === 1 ? `New episode of ${name}` : `${files.length} new episodes of ${name}`,
-        body: files.length === 1 ? `${titleOf(files[0])} plays instantly now. Tap to watch.` : 'They play instantly now. Tap to watch.', url: '/', tag: `download-${hash.toLowerCase()}` });
+        body: files.length === 1 ? `${titleOf(files[0])} plays instantly now. Tap to watch.` : 'They play instantly now. Tap to watch.', url, tag: `download-${hash.toLowerCase()}` });
       continue;
     }
     let title;
     if (files.length === 1) title = `${titleOf(files[0])} is ready`;
     else if (shown.size === 1 && infos[0].season != null) title = `${files.length} episodes of ${pushTitle(infos[0].title)} are ready`;
     else title = `${files.length} videos are ready`;
-    // Play first: no Library to open; Discover's Instant filter has it (and Continue watching, when it was a Play).
+    // Its own page; several titles at once: Discover's Instant filter has them.
     notify([userId], 'download', { title, body: files.length === 1 ? 'It plays instantly now. Tap to watch.' : 'They play instantly now. Tap to watch.',
-      url: '/#discover/instant', tag: `download-${hash.toLowerCase()}` });
+      url, tag: `download-${hash.toLowerCase()}` });
   }
   // A film on someone else's list landed (someone got it): they hear once that it plays now.
   const skipList = new Set(claimants);
@@ -6148,8 +6164,9 @@ async function announceArrivals(hash, arrived, claimants) {
     const people = [...listed.keys()].filter((id) => !skipList.has(id) && listName(id, key));
     if (!people.length || announcedListFilms.has(key)) continue;
     announcedListFilms.add(key);
+    const url = await filmLink(full, info);
     for (const id of people) notify([id], 'mylist', { title: `From My list: ${listName(id, key)} is on Lilin`,
-      body: 'A good copy just arrived. It plays instantly now. Tap to watch.', url: '/', tag: `mylist-${key}`.slice(0, 64) });
+      body: 'A good copy just arrived. It plays instantly now. Tap to watch.', url, tag: `mylist-${key}`.slice(0, 64) });
   }
   // New episodes: everyone else who actually watches the show (has finished at least one episode of it) hears
   // once per episode, and only for episodes that just aired, not old ones someone just downloaded.
@@ -6175,7 +6192,7 @@ async function announceArrivals(hash, arrived, claimants) {
       title: eps.length === 1 ? `New episode of ${name}` : `${eps.length} new episodes of ${name}`,
       body: eps.length === 1 ? `${label(eps[0].info)} just came out and is on Lilin. Find it on the show’s page to add it to your library.`
         : `${label(eps[0].info)} to ${label(eps.at(-1).info)} just came out and are on Lilin. Find them on the show’s page to add them to your library.`,
-      url: '/', tag: `episode-${id}`.slice(0, 64),
+      url: titleLink('tv', id), tag: `episode-${id}`.slice(0, 64),
     });
   }
 }
@@ -7611,7 +7628,7 @@ async function handleApi(req, res, url) {
           const other = Number((await readJson(req)).userId);
           if (!friends.areFriends(user.id, other)) throw new HttpError(403, 'You can only read with friends.');
           const r = books.shareTo(user, Number(m[1]), other);
-          notify([other], 'share', { title: `${user.name || 'A friend'} wants to read ${r.title} with you`, body: r.had ? 'It’s in your Books library. You’ll see each other’s place as you read.' : 'It’s in your Books library now. You’ll see each other’s place as you read.', url: '/#books', tag: `read-${m[1]}` });
+          notify([other], 'share', { title: `${user.name || 'A friend'} wants to read ${r.title} with you`, body: r.had ? 'It’s in your Books library. You’ll see each other’s place as you read.' : 'It’s in your Books library now. You’ll see each other’s place as you read.', url: `/?book=${m[1]}#books`, tag: `read-${m[1]}` });
           return sendJson(res, 200, { ok: true });
         }
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/delete$/))) {
@@ -7761,7 +7778,7 @@ async function handleApi(req, res, url) {
           const idea = ideas.add(user, { kind: 'fix', text: `Reported comment by ${c.author} on @${handle}'s profile (comment ${c.id}): “${c.text}”` });
           activity.record(req, 'idea', `comment report @${handle}`.slice(0, 80));
           const owner = accounts.ownerUser();
-          if (owner && owner.id !== user.id) notify([owner.id], 'idea', { title: `${user.name || 'Someone'} reported a comment`, body: `On @${handle}: ${c.text}`.slice(0, 160), url: `/#@${handle}`, tag: `idea-${idea.id}` });
+          if (owner && owner.id !== user.id) notify([owner.id], 'idea', { title: `${user.name || 'Someone'} reported a comment`, body: `On @${handle}: ${c.text}`.slice(0, 160), url: `/?comment=${c.id}#@${handle}`, tag: `idea-${idea.id}` });
           return sendJson(res, 200, { ok: true });
         }
         if (req.method === 'POST') {
@@ -7776,7 +7793,7 @@ async function handleApi(req, res, url) {
           }
           const comment = profileComments.add(user, target.id, body.text, Date.now(), body.replyTo == null ? null : Number(body.replyTo), picture);
           const said = (comment.text || '📷 Picture').slice(0, 140);
-          const link = `/#@${profiles.profileOf(target).handle}`;
+          const link = `/?comment=${comment.id}#@${profiles.profileOf(target).handle}`;
           const told = new Set([user.id]);
           const answered = comment.replyingTo?.authorId;
           if (answered && !told.has(answered)) {
@@ -7886,7 +7903,7 @@ async function handleApi(req, res, url) {
       if (r.notify && r.state === 'sent') {
         notify([id], 'friend', { title: `${user.name || 'Someone'} wants to be friends`, body: 'Tap to answer.', url: '/?friends=1#settings', tag: `friend-${user.id}` });
       } else if (r.notify && r.state === 'friend') {
-        notify([id], 'friend', { title: `${user.name || 'Someone'} is your friend now`, body: 'You can share moments with each other.', url: '/?friends=1#settings', tag: `friend-${user.id}` });
+        notify([id], 'friend', { title: `${user.name || 'Someone'} is your friend now`, body: 'You can share moments with each other.', url: `/#@${profiles.profileOf(user).handle}`, tag: `friend-${user.id}` });
       }
       live.publish('friends', { audience: 'user', userId: id });
       return sendJson(res, 200, { ...r, ...friends.view(user) });

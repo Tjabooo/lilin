@@ -295,7 +295,7 @@ test('My list: someone who can’t download hears once that a film is out; old s
   assert.deepEqual(store.list(2).map((i) => [i.id, i.saved, i.follow, i.auto]), [[42, true, true, true], [41, true, true, true], [40, true, false, true]]);
   const told = [];
   const deps = {
-    now: () => at('2026-11-05'), user: () => ({ id: 2, canDownload: false }), canAuto: () => false, notify: (id, msg) => told.push([id, msg.title]),
+    now: () => at('2026-11-05'), user: () => ({ id: 2, canDownload: false }), canAuto: () => false, notify: (id, msg) => { told.push([id, msg.title]); assert.match(msg.url, /^\/\?title=movie:\d+$/, 'the tap opens the film'); },
     film: async () => ({ release_date: '2024-01-01' }), show: async () => ({ last_episode_to_air: { season_number: 1, episode_number: 2 } }),
     download: async () => { throw Error('no downloads for this person'); },
   };

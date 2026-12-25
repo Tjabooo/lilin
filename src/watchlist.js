@@ -251,7 +251,7 @@ export class WatchlistStore {
 //   season(tmdbId, n) -> TMDB /tv/{id}/season/{n},
 //   download(user, { type, tmdbId, season?, episodes? }) -> the finished smart-download job,
 //   finished(userId, tmdbId) -> the last episode they finished { season, episode } or null,
-//   notify(userId, { title, body }) -> a "From My list" notification, changed(userId), log(msg), now()
+//   notify(userId, { title, body, url }) -> a "From My list" notification, changed(userId), log(msg), now()
 export async function runRound(store, deps) {
   const now = deps.now?.() ?? Date.now();
   let checked = 0;
@@ -278,7 +278,7 @@ async function checkFilm(store, row, user, deps, now) {
   if (!deps.canAuto(user)) {
     // Someone who can't download hears once that it's out (the list can't fetch it for them).
     const tell = rel.out && !row.out_told;
-    if (tell) deps.notify?.(row.user_id, { title: `${row.title} is out`, body: 'It’s on your list, and a proper copy can be had now.' });
+    if (tell) deps.notify?.(row.user_id, { title: `${row.title} is out`, body: 'It’s on your list, and a proper copy can be had now.', url: `/?title=movie:${row.tmdb_id}` });
     return store.patch(row, { ...base, state: 'waiting', note: null, check_at: now + FILM_EVERY, ...(tell ? { out_told: 1 } : {}) });
   }
   if (!rel.out) return store.patch(row, { ...base, state: 'waiting', note: null, tries: 0, check_at: now + FILM_EVERY });

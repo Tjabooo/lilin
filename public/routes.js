@@ -113,6 +113,8 @@ export const LINK_PARAMS = {
   ideas: (me) => (me?.isOwner ? 'house/ideas' : 'you/ideas'), // the inbox is the owner's; everyone else sends ideas
   travel: (me, s) => (s?.admin ? 'house/downloads' : 'discover'), // app.js opens the phone copies over it
   note: () => 'house/notes',
+  comic: () => 'read', // a new chapter: its series sheet over Comics
+  book: () => 'books', // a book a friend wants to read with you: its sheet over Books
 };
 
 // May this person open the route? A page inside a tab also needs the tab.

@@ -5343,4 +5343,6 @@ export default {
   "No signal": "Ingen signal",
   "Coming": "På väg",
   "Here": "Här",
+  // a tapped notification while something is playing or being edited (app.js)
+  "Leave this and open the notification?": "Lämna det här och öppna notisen?",
 };

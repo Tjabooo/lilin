@@ -56,7 +56,7 @@ import { createComingSoon as createComingSoonView } from './coming-soon.js'; // 
 import { createScout, scoutWaiting } from './scout.js'; // scout: the idea scout's cards in the owner's inbox
 import { createTitleDetails } from './details.js'; // details: More details at the bottom of title pages
 import { createThemeMusic, themeUrl } from './theme-music.js'; // theme: theme music on show pages
-import { ROUTES, allowedRoute, tabsFor, pagesOf, resolve, linkRoute, startRoute } from './routes.js'; // the shell: tabs, addresses, Back
+import { ROUTES, allowedRoute, tabsFor, pagesOf, resolve, linkRoute, startRoute, LINK_PARAMS } from './routes.js'; // the shell: tabs, addresses, Back
 import { createMedialog, targetOf as medialogTarget, logo as medialogLogo } from './medialog.js'; // medialog: a connected Medialog account
 import { createFinishCard } from './finish-card.js'; // finish: a show's own Wrapped when you finish it
 import { createSearch, titleHas } from './search.js'; // search: titles + Go to (places.js)
@@ -16737,6 +16737,9 @@ async function openLink(url) {
   if (params.get('feedItem')) await friendsFeed.openReaction(params.get('feedItem'));
   const note = params.get('note');
   if (note && /^\d+$/.test(note)) await notesView.focus(Number(note));
+  const comic = params.get('comic'), book = params.get('book');
+  if (/^\d{1,9}$/.test(comic || '')) await mangaUI.openSeries(Number(comic));
+  if (/^\d{1,9}$/.test(book || '')) await booksUI.openBookById(Number(book)).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.')));
   return true;
 }
 
@@ -16750,14 +16753,28 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   const token = url.searchParams.get('watch');
   if (token) { await offerWatchRoom(token); return; }
   if (url.searchParams.get('pick')) { pickUi.openPick(url.searchParams.get('pick')); return; } // pick: an invite or a match
-  if (url.searchParams.get('pact')) { pactsUI.openPact(url.searchParams.get('pact')); return; } // together: an ask, or "is waiting for you"
-  if (url.searchParams.get('title')) { await openTitleLink(url); return; } // Get it when it's out: "it's here"
   if (url.searchParams.get('update')) { await openUpdateNote(url.searchParams.get('update')); return; }
   if (url.searchParams.get('signin')) { await offerDeviceSignIn(url.searchParams.get('signin'), url.searchParams.get('on')); return; }
+  // The rest are pages. A film that's playing, a room or a profile you're editing isn't closed under you: a button asks first.
+  if ((!playerEl.hidden && (party || !video.paused)) || profiles.editing()) actionToast(T('Leave this and open the notification?'), T('Open'), () => openPageLink(url), 10000);
+  else await openPageLink(url);
+});
+// A notification's page while Lilin is open. What covers it (the player, a sheet, another profile) closes first, or it
+// would open underneath and the tap would seem to do nothing.
+async function openPageLink(url) {
+  const profile = url.hash.startsWith('#@') && { comment: url.searchParams.get('comment') };
+  if (profile && playerEl.hidden && profiles.onTop(url.hash)) { profiles.fromHash(url.hash, profile); return; } // that profile is what you're looking at
+  try {
+    for (let i = 0; i < 20 && overlayStack.length; i++) await dismissTopOverlay();
+  } catch { /* it opens under what wouldn't close */ }
+  if (profile) { profiles.fromHash(url.hash, profile); return; }
+  if (url.searchParams.get('pact')) { pactsUI.openPact(url.searchParams.get('pact')); return; } // together: an ask, or "is waiting for you"
+  if (url.searchParams.get('title')) { await openTitleLink(url); return; } // "it's here", a new episode, a finished download
+  if (Number(url.searchParams.get('wrapped'))) { await openWrapped(Number(url.searchParams.get('wrapped'))); return; }
   if (await openLink(url)) return;
   const id = resolve(url.hash, state.me, state.status);
   if (id && id !== state.route) await setView(id);
-});
+}
 
 function showWaiting(id) {
   const r = ROUTES[id];
@@ -16821,14 +16838,18 @@ const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), 
   state.route = null;
   if (start !== 'discover') await setView(start);
   else { state.route = 'discover'; rememberView('discover'); $('.tab[data-view="discover"]').setAttribute('aria-current', 'page'); renderDiscover(); }
-  profiles.fromHash(linkHash);
+  {
+    const url = new URL(location.href), comment = url.searchParams.get('comment'); // a comment notification: ?comment=<id>#@handle
+    if (comment) { url.searchParams.delete('comment'); history.replaceState(history.state, '', url.pathname + url.search + url.hash); }
+    profiles.fromHash(linkHash, { comment });
+  }
   listsUI.fromHash(linkHash); // lists
   medialogUI.fromUrl(); // medialog: back from Medialog's consent page (?medialog=linked)
   setTimeout(() => finishCard.resume(), 3500); // finish: a show finished on the TV (or closed at the credits) gets its card now
   const watchToken = new URL(location.href).searchParams.get('watch');
   if (watchToken) await offerWatchRoom(watchToken);
   // Reloaded while watching: back into that video. A link that opens something else wins.
-  if (['watch', 'pick', 'play', 'friends', 'feedItem', 'ideas', 'moment', 'travel', 'note', 'wrapped', 'signin', 'update', 'title'].some((k) => new URL(location.href).searchParams.has(k))) forgetOpenPlayer();
+  if (['watch', 'pick', 'play', 'friends', 'feedItem', 'ideas', 'moment', 'travel', 'note', 'comic', 'book', 'wrapped', 'signin', 'update', 'title'].some((k) => new URL(location.href).searchParams.has(k))) forgetOpenPlayer();
   else reopenPlayerAfterReload().catch(() => forgetOpenPlayer()); // not awaited: live updates start meanwhile
   // pick: a Pick together invite (or its link) opens Lilin as ?pick=<id>
   if (new URL(location.href).searchParams.get('pick')) {
@@ -16839,9 +16860,9 @@ const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), 
   // ?note=<id>): open where they point, then tidy the address.
   {
     const url = new URL(location.href);
-    if (['friends', 'feedItem', 'ideas', 'moment', 'travel', 'note'].some((k) => url.searchParams.has(k))) {
+    if (Object.keys(LINK_PARAMS).some((k) => url.searchParams.has(k))) {
       const clean = new URL(location.href);
-      for (const k of ['friends', 'feedItem', 'ideas', 'moment', 'travel', 'note']) clean.searchParams.delete(k);
+      for (const k of Object.keys(LINK_PARAMS)) clean.searchParams.delete(k);
       history.replaceState(history.state, '', clean.pathname + clean.search + clean.hash);
       await openLink(url);
     }

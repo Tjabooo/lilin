@@ -120,6 +120,11 @@
     "title": "Nicer on phones",
     "items": [
       {
+        "kind": "improved",
+        "title": "Notifications open what they’re about",
+        "text": "Tap one about a comment and you land on that comment on the profile, also when Lilin is already open. New episodes, finished downloads, new chapters and shared books open their own page instead of just Lilin."
+      },
+      {
         "kind": "fix",
         "title": "Up next no longer comes too late",
         "text": "Some episodes, like the second one of Harry Potter, had credits times made for a longer version, so Up next only showed at the very end. Lilin now notices that and shows it when the credits start."

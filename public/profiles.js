@@ -164,9 +164,40 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
     if (edit && ctx) ctx.editOnLoad = { opener, focus };
   };
   // A link to a profile (/#@ebicat) opens it once Lilin has started.
-  function fromHash(hash = location.hash) {
+  // comment: the comment a tapped notification is about; the page scrolls to it. Returns true when the hash is a profile.
+  function fromHash(hash = location.hash, { comment = null } = {}) {
     const m = /^#@([A-Za-z0-9._]{1,24})$/.exec(hash);
-    if (m) open({ handle: m[1] });
+    if (!m) return false;
+    const showing = onTop(hash); // read it again (the new comment isn't on it yet) instead of opening it twice
+    const ctx = showing || open({ handle: m[1] });
+    if (comment) ctx.jumpTo = Number(comment);
+    if (showing) load(ctx);
+    return true;
+  }
+  // The page of this /#@handle when it's the last thing opened (nothing over it), else null.
+  function onTop(hash) {
+    const top = [...document.querySelectorAll('.pf.open')].pop();
+    if (!top || `#@${top.dataset.handle}` !== hash || document.querySelector('.sheet.open, .mg-sheet, .bk-sheet, .mg-reader, .bk-reader')) return null;
+    return [...openPages].find((c) => c.page === top && !c.draft && !c.repaint) || null;
+  }
+  const editing = () => [...openPages].some((c) => c.draft);
+  // Scrolls to the comment in ctx.jumpTo and lights it up for a moment; one that's gone: the comments themselves.
+  async function jumpToComment(ctx) {
+    const id = ctx.jumpTo;
+    delete ctx.jumpTo;
+    const find = () => ctx.page.querySelector(`[data-comment="${id}"]`);
+    for (let i = 0; i < 5 && !find() && ctx.data?.comments?.more && !ctx.closed; i++) if (!await moreComments(ctx)) break;
+    if (ctx.closed) return;
+    const row = find();
+    const spot = row || ctx.page.querySelector('.pf-comments');
+    if (!spot) return;
+    const go = () => { if (spot.isConnected) spot.scrollIntoView({ block: row ? 'center' : 'start' }); };
+    requestAnimationFrame(go);
+    // Pictures above it still coming in push it down: once more, unless you've scrolled yourself.
+    let moved = false;
+    for (const type of ['touchstart', 'wheel', 'keydown', 'pointerdown']) ctx.page.addEventListener(type, () => { moved = true; }, { once: true, passive: true });
+    setTimeout(() => { if (!moved && !ctx.closed) go(); }, 700);
+    row?.classList.add('is-linked');
   }
 
   async function load(ctx) {
@@ -185,6 +216,7 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
     if (top === ctx.page) history.replaceState(history.state, '', `${location.pathname}${location.search}#@${ctx.data.person.handle}`);
     paint(ctx);
     if (ctx.data.me) { own.data = ctx.data; own.at = Date.now(); }
+    if (ctx.jumpTo) jumpToComment(ctx);
     if (ctx.editOnLoad !== undefined) { const { opener, focus } = ctx.editOnLoad; delete ctx.editOnLoad; openEditor(ctx, opener, focus); }
   }
 
@@ -699,7 +731,7 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
     ].filter(Boolean);
     const replies = top ? c.replies || [] : [];
     const replyTo = top && ctx.replyTo?.thread === c.id ? [c, ...replies].find((x) => x.id === ctx.replyTo.id) : null;
-    return h('li', { class: `pf-comment${top ? '' : ' is-reply'}` },
+    return h('li', { class: `pf-comment${top ? '' : ' is-reply'}`, 'data-comment': String(c.id) },
       h('button', { type: 'button', class: 'pf-comment-face', 'aria-label': T('{0}’s profile', c.author.name), onclick: toAuthor }, people.face(c.author, { size: top ? 36 : 28 })),
       h('div', { class: 'pf-comment-body' },
         h('div', { class: 'pf-comment-meta' },
@@ -775,13 +807,17 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
 
   async function loadComments(ctx, btn) {
     btn.disabled = true;
+    if (!await moreComments(ctx)) btn.disabled = false;
+  }
+  async function moreComments(ctx) {
     const had = ctx.data.comments;
     try {
       const r = await api(`/api/profiles/${ctx.data.person.id}/comments?offset=${had.comments.length}`);
       const seen = new Set(had.comments.map((x) => x.id));
       ctx.data.comments = { ...had, comments: [...had.comments, ...r.comments.filter((x) => !seen.has(x.id))], more: r.more, total: r.total };
       paint(ctx);
-    } catch (err) { toast(err.message); btn.disabled = false; }
+      return true;
+    } catch (err) { toast(err.message); return false; }
   }
 
   // One linked list: its anime, then its manga (anime-lists.js reads both; the same parts switch off for both).
@@ -1931,5 +1967,5 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
     } catch (err) { if (btn) { toast(err.message); btn.disabled = false; } else ctx.failed?.(err); }
   }
 
-  return { open, openMine, fromHash, mine, mineNow, savePrivacy, forgetMine, refreshMine, numbers, recentLines, privateList, titleSearch };
+  return { open, openMine, fromHash, onTop, editing, mine, mineNow, savePrivacy, forgetMine, refreshMine, numbers, recentLines, privateList, titleSearch };
 }
