@@ -154,6 +154,11 @@
         "kind": "fix",
         "title": "Scan to sign in, when the app is signed in but the browser isn’t",
         "text": "On iPhone, the camera opens the QR code in your browser, which has its own sign-in. That page now shows the code to enter in the Lilin app instead, and codes on a computer last five minutes."
+      },
+      {
+        "kind": "fix",
+        "title": "Chapter names no longer say the number twice",
+        "text": "Some comics showed names like “Vol.2 Ch.13 - Ch. 13” in the reader and the chapter list. Now they just say “Vol.2 Ch.13”."
       }
     ]
   },

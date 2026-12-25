@@ -121,6 +121,10 @@
       "Scan to sign in, when the app is signed in but the browser isn’t": {
         "title": "Skanna för att logga in, när appen är inloggad men inte webbläsaren",
         "text": "På iPhone öppnar kameran QR-koden i webbläsaren, som har en egen inloggning. Sidan visar nu koden som du anger i Lilin-appen i stället, och koder på en dator gäller i fem minuter."
+      },
+      "Chapter names no longer say the number twice": {
+        "title": "Kapitelnamn säger inte numret två gånger",
+        "text": "I vissa serier stod det till exempel ”Vol.2 Ch.13 - Ch. 13” i läsaren och kapitellistan. Nu står det bara ”Vol.2 Ch.13”."
       }
     }
   },

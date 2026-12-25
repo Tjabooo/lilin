@@ -160,6 +160,13 @@ export const shortName = (name) => {
   return n ? T('Chapter {0}', n[1]) : short;
 };
 
+// "Ch. 33 - Letter 33" and "Vol.2 Ch.13 - Ch. 13" say the number twice: "Ch. 33", "Vol.2 Ch.13". Real titles stay
+// ("Ch. 12 - The Festival"). "Cn." is a typo some uploads have.
+export const chapterLabel = (name) => {
+  const m = String(name || '').match(/^((?:vol(?:ume)?\.?\s*[\d.]+,?\s+)?(?:ch(?:apter)?\.?|episode|ep\.?)\s*([\d.]+))\s*[-–:|]\s*(?:letter|chapter|c[hn]\.?|episode|ep\.?|part)?\s*#?([\d.]+)\s*$/i);
+  return m && Number(m[2]) === Number(m[3]) ? m[1] : String(name || '');
+};
+
 // Reading style, one setting for everything (on the Read tab and in the reader's cog): 'pages' flips through a
 // chapter like a book, 'strip' scrolls it as one long strip, 'auto' does what each type is made for (manga flips,
 // manhwa and manhua scroll). Flipping goes right to left for manga and left to right otherwise; that direction can
@@ -2343,11 +2350,6 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
   // Sources fill the group field with placeholders ("Unknown", "N/A"…); only show real scanlation groups.
   const realGroup = (g) => Boolean(g) && !/^\s*(unknown|n\/?a|none|null|undefined|-+|\?+)\s*$/i.test(g);
 
-  // "Ch. 33 - Letter 33" says the number twice: "Ch. 33". Real titles stay ("Ch. 12 - The Festival").
-  const chapterLabel = (name) => {
-    const m = String(name || '').match(/^((?:ch(?:apter)?\.?|episode|ep\.?)\s*([\d.]+))\s*[-–:|]\s*(?:letter|chapter|ch\.?|episode|ep\.?|part)?\s*#?([\d.]+)\s*$/i);
-    return m && Number(m[2]) === Number(m[3]) ? m[1] : String(name || '');
-  };
   // The group nearly every chapter has ("official" on all 40) is noise on each row: only the odd ones say theirs.
   function usualGroup(list) {
     const n = new Map();
@@ -2586,7 +2588,7 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       if ((back || end) && view.mode === 'pages' && twoUp() && !panelMode() && at >= 2 && at % 2 === 0) at -= 1;
       pin = back && !end && (at > 0 || c.read.pos > 0) ? { page: at, pos: c.read.pos || 0 } : null;
       onOpen(c.chapter.id, { id: c.series.id, title: c.series.title, kind: c.series.kind || hint?.kind });
-      el.setAttribute('aria-label', `${c.series.title} · ${c.chapter.name}`);
+      el.setAttribute('aria-label', `${c.series.title} · ${chapterLabel(c.chapter.name)}`);
       draw();
       setBars(true);
       loadPicker(c);
@@ -2664,7 +2666,7 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       const imgs = c.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), 'data-ch': String(c.chapter.id), 'data-trim': trim ? '1' : null, alt: T('Page {0}', i + 1), decoding: 'async',
         style: c.sizes?.[i] ? `aspect-ratio:${c.sizes[i][0]} / ${c.sizes[i][1]};min-height:0` : null }));
       const end = c.next
-        ? h('div', { class: 'mg-r-join', 'data-ch': String(c.chapter.id) }, h('span', {}, T('End of {0}', c.chapter.name)), h('b', {}, T('Next: {0}', c.next.name)), h('small', { class: 'mg-r-join-note' }))
+        ? h('div', { class: 'mg-r-join', 'data-ch': String(c.chapter.id) }, h('span', {}, T('End of {0}', chapterLabel(c.chapter.name))), h('b', {}, T('Next: {0}', chapterLabel(c.next.name))), h('small', { class: 'mg-r-join-note' }))
         : endCard(c);
       end.dataset.ch = String(c.chapter.id);
       const segEl = h('div', { class: 'mg-seg', 'data-ch': String(c.chapter.id) }, imgs, end);
@@ -2731,14 +2733,14 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       const mine = token;
       let c;
       // Slow sources take a while to hand over a chapter's pages: say so instead of a strip that just stops.
-      const slow = setTimeout(() => say(T('Loading {0}…', s.c.next.name)), 1200);
+      const slow = setTimeout(() => say(T('Loading {0}…', chapterLabel(s.c.next.name))), 1200);
       try { c = await fetchChapter(s.c.next.id); }
       catch {
         clearTimeout(slow);
         s.joining = false;
         s.tries++;
         if (mine !== token) return;
-        say(s.tries >= 2 ? T('Couldn’t load it. Tap to open {0}.', s.c.next.name) : T('Couldn’t load it. Tap to try again.'), true);
+        say(s.tries >= 2 ? T('Couldn’t load it. Tap to open {0}.', chapterLabel(s.c.next.name)) : T('Couldn’t load it. Tap to try again.'), true);
         // The card stays on screen, so the observer won't ask again by itself: try once more after a pause.
         if (s.tries < 4) s.retry = setTimeout(() => join(s), 2500 * s.tries);
         return;
@@ -2775,7 +2777,7 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       saved = { page: ch.read?.page ?? -1, pos: ch.read?.pos || 0, at: 0 };
       at = 0;
       onOpen(ch.chapter.id, { id: ch.series.id, title: ch.series.title, kind: ch.series.kind || hint?.kind });
-      el.setAttribute('aria-label', `${ch.series.title} · ${ch.chapter.name}`);
+      el.setAttribute('aria-label', `${ch.series.title} · ${chapterLabel(ch.chapter.name)}`);
       drawBar(); drawFoot();
     }
     // Where on the strip a spot sits: pos 0 = the page's top at the top of the screen.
@@ -3041,8 +3043,8 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
 
     function endCard(c = ch) {
       return h('div', { class: 'mg-r-end' },
-        h('p', { class: 'mg-kicker' }, T('End of {0}', c.chapter.name)),
-        c.next ? h('button', { type: 'button', class: 'btn-primary stroke-icon mg-big', onclick: () => go(c.next.id) }, T('Next: {0}', c.next.name), svg('next'))
+        h('p', { class: 'mg-kicker' }, T('End of {0}', chapterLabel(c.chapter.name))),
+        c.next ? h('button', { type: 'button', class: 'btn-primary stroke-icon mg-big', onclick: () => go(c.next.id) }, T('Next: {0}', chapterLabel(c.next.name)), svg('next'))
           : h('p', { class: 'mg-r-caught' }, T('No newer chapters yet.')),
         h('button', { type: 'button', class: 'chip', onclick: () => closeTopOverlay() }, T('Back to {0}', c.series.title)));
     }
@@ -3051,8 +3053,8 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       const title = ch ? ch.series.title : hint?.title || '';
       const pick = ch && h('select', { class: 'mg-r-pick', 'aria-label': T('Chapter') },
         picker?.series.id === ch.series.id
-          ? picker.chapters.map((c) => h('option', { value: String(c.id), selected: c.id === ch.chapter.id }, c.name))
-          : h('option', { value: String(ch.chapter.id) }, ch.chapter.name));
+          ? picker.chapters.map((c) => h('option', { value: String(c.id), selected: c.id === ch.chapter.id }, chapterLabel(c.name)))
+          : h('option', { value: String(ch.chapter.id) }, chapterLabel(ch.chapter.name)));
       pick?.addEventListener('change', () => { if (Number(pick.value) !== ch.chapter.id) go(Number(pick.value)); });
       // Redrawn after every pick: someone going through it with Tab keeps their place.
       const had = bar.contains(document.activeElement) && document.activeElement.matches(':focus-visible') ? [...bar.querySelectorAll('.mg-r-btn, .mg-opt')].indexOf(document.activeElement) : -1;
@@ -3122,7 +3124,7 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       const here = Math.min(last + 1, n);
       const rtl = view.mode === 'pages' && view.dir === 'rtl';
       const prev = h('button', { type: 'button', class: 'mg-r-btn', disabled: !ch.prev, 'aria-label': ch.prev ? T('Previous: {0}', ch.prev.name) : T('Previous'), onclick: () => ch.prev && go(ch.prev.id) }, svg(rtl ? 'next' : 'prev'));
-      const next = h('button', { type: 'button', class: 'mg-r-btn', disabled: !ch.next, 'aria-label': ch.next ? T('Next: {0}', ch.next.name) : T('Next'), onclick: () => ch.next && go(ch.next.id) }, svg(rtl ? 'prev' : 'next'));
+      const next = h('button', { type: 'button', class: 'mg-r-btn', disabled: !ch.next, 'aria-label': ch.next ? T('Next: {0}', chapterLabel(ch.next.name)) : T('Next'), onclick: () => ch.next && go(ch.next.id) }, svg(rtl ? 'prev' : 'next'));
       const track = h('span', { class: `mg-r-track${rtl ? ' rtl' : ''}` }, h('i', { style: `width:${Math.round((here / n) * 100)}%` }));
       const label = view.mode === 'pages' && shown.length > 1 && at < n ? T('{0}–{1} / {2}', shown[0] + 1, here, n)
         : panels && view.mode === 'pages' ? `${T('{0} / {1}', here, n)} · ${T('panel {0} of {1}', pi + 1, panels.length)}` : T('{0} / {1}', here, n);

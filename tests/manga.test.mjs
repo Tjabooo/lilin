@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceName, kindOf, roundRobin, titleKey, matchKey, cleanChapters, resumeOf, unreadAfter, enabled, allowed, slugBase, importEntries, readChapters } from '../src/manga.js';
-import { shortName, defaultView, when, asuraScript, pageMargins, offlineSaveError } from '../public/manga.js';
+import { shortName, chapterLabel, defaultView, when, asuraScript, pageMargins, offlineSaveError } from '../public/manga.js';
 
 test('offline saves distinguish source failures from storage and unknown errors', () => {
   const d = { series: { source: 'MangaFire' }, alts: [{ source: 'MangaDex' }] };
@@ -293,4 +293,13 @@ test('search keeps titles that answer the query (typos too) and drops loose matc
   const no = [['zzqxv nothing here', 'There Is Nothing, Nothing to Worry About'], ['zzqxv nothing here', 'Nothing'], ['blue lock', 'Blue Box'], ['tower god', 'The God of High School']];
   for (const [q, t] of no) assert.ok(!relevant(q, [t]), `${q} ↛ ${t}`);
   assert.ok(relevant('ore dake level up na ken', ['Solo Leveling', 'Ore dake Level Up na Ken']), 'another name the source lists counts');
+});
+
+test('chapterLabel says a repeated number once and keeps real titles', () => {
+  assert.equal(chapterLabel('Ch. 33 - Letter 33'), 'Ch. 33');
+  assert.equal(chapterLabel('Vol.2 Ch.13 - Ch. 13'), 'Vol.2 Ch.13');
+  assert.equal(chapterLabel('Vol.6 Ch.39 - Cn. 39'), 'Vol.6 Ch.39');
+  assert.equal(chapterLabel('Vol.2 Ch.13 - Ch. 14'), 'Vol.2 Ch.13 - Ch. 14');
+  assert.equal(chapterLabel('Vol.2 Ch.12 - The Festival'), 'Vol.2 Ch.12 - The Festival');
+  assert.equal(chapterLabel('Oneshot'), 'Oneshot');
 });
