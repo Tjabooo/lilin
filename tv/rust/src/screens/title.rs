@@ -128,6 +128,8 @@ pub struct TitleScreen {
     chip_scroll: ui::Ease,
     /// copy-check (src/copy-check.js): "cam" = only cinema recordings so far, "soon" = not out to stream yet.
     copies: String,
+    /// When a film that isn't out yet can be expected ("In cinemas now · streaming expected around 18 Mar 2027").
+    out_when: String,
     /// A show's episodes by season number (TMDB, /api/tv/:id/season/:n), fetched once the remote rests on a season.
     eps: Vec<(i64, Vec<Value>)>,
     /// Seasons whose episodes have been asked for, and those that couldn't be had.
@@ -305,6 +307,7 @@ impl TitleScreen {
             wave: ui::Wave::default(),
             chip_scroll: ui::Ease::at(0.0),
             copies: String::new(),
+            out_when: String::from(t!("Not out to stream or buy yet.")),
             eps: Vec::new(),
             eps_asked: Vec::new(),
             eps_failed: Vec::new(),
@@ -406,7 +409,7 @@ impl TitleScreen {
         {
             let x = super::ready::Target { tv: false, tmdb, season: 0, episode: 0, title, sub: String::new(), art, allow_cam: false };
             match self.copies.as_str() {
-                "soon" => cx.toast(t!("Not out to stream or buy yet.")),
+                "soon" => cx.toast(&self.out_when),
                 "cam" => {
                     let a = super::ready::CamAsk::new(cx, x);
                     cx.push(Box::new(a));
@@ -1069,7 +1072,7 @@ impl Screen for TitleScreen {
         }
         let note = match self.copies.as_str() {
             "cam" => t!("Only cinema recordings so far: filmed in a cinema, poor picture and sound."),
-            "soon" => t!("Not out to stream or buy yet."),
+            "soon" => self.out_when.as_str(),
             _ => "",
         };
         if !note.is_empty() {
@@ -1376,6 +1379,9 @@ impl Screen for TitleScreen {
                     }
                 }
                 self.stinger = if self.tv { crate::stinger::NONE } else { crate::stinger::kind(s(p, "stinger")) };
+                if let Some(rel) = p.get("release").filter(|r| r.is_object()) {
+                    self.out_when = browse::out_when(rel, &today());
+                }
                 self.runtime = f(p, "runtime").unwrap_or(0.0) as i64;
                 self.n_seasons = f(p, "seasons").unwrap_or(0.0) as i64;
                 self.cert = String::from(s(p, "certification"));
