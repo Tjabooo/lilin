@@ -1081,8 +1081,9 @@ function enhanceShelves() {
     let cell = $(':scope > .ph-cell', head);
     if (!cell) { cell = deco('span', 'ph-cell', '<b></b><small></small>'); head.prepend(cell); }
     if (cell.firstChild.textContent !== pad2(i + 1)) cell.firstChild.textContent = pad2(i + 1);
-    const word = sv() ? (n === 1 ? 'titel' : 'titlar') : (n === 1 ? 'title' : 'titles'), v = `${n}|${word}`;
-    if (cell.dataset.v !== v) { cell.dataset.v = v; cell.lastChild.innerHTML = `${n}<span> ${word}</span>`; }
+    const lead = $('.shelf-lead', head)?.textContent.trim() || ''; // "Because you watched" (app.js splitLead)
+    const word = sv() ? (n === 1 ? 'titel' : 'titlar') : (n === 1 ? 'title' : 'titles'), v = `${n}|${word}|${lead}`;
+    if (cell.dataset.v !== v) { cell.dataset.v = v; cell.lastChild.replaceChildren(deco('span', 'n', `${n} ${word}`)); if (lead) { const l = deco('span', 'lead'); l.textContent = lead; cell.lastChild.append(l); } }
   });
 }
 
