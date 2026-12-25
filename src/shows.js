@@ -383,6 +383,8 @@ export function rememberShowDownload(hash, details, release = {}) {
 }
 export const showDownload = (hash) => cache.showDownloads[String(hash).toLowerCase()] || null;
 
+// The language a show was made in ('en'), from the details kept here: no waiting on TMDB. null when unknown.
+export const knownLanguage = (id) => (id ? cache.shows[id]?.language || null : null);
 // A show's cached details by name, without asking TMDB (link previews must answer fast).
 export function knownShow(title, year) {
   const key = showKey(title);

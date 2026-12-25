@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initShows, groupShows } from '../src/shows.js';
+import { initShows, groupShows, knownShow, knownLanguage } from '../src/shows.js';
+import { preferredAudio } from '../src/audio-pref.js';
 
 const RESULTS = {
   'Would I Lie To You US': [{ id: 4775, name: 'Would I Lie to You?', origin_country: ['GB'], first_air_date: '2007-06-16' }],
@@ -45,4 +46,20 @@ test('a country after the name picks that country’s show (Would I Lie To You U
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a show’s language is known without TMDB, so an Italian dub first never starts an English show', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-shows-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.lilin-shows.json'), JSON.stringify({
+      names: { 'harrypotter|': { id: 224377, at: Date.now() } }, shows: { 224377: { id: 224377, title: 'Harry Potter', language: 'en', at: Date.now() } },
+    }));
+    initShows({ dataDir: dir });
+    const original = knownLanguage(knownShow('Harry Potter', null)?.id);
+    assert.equal(original, 'en');
+    const tracks = [{ index: 1, language: 'ita', default: true }, { index: 2, language: 'ita' }, { index: 3, language: 'eng' }];
+    assert.equal(preferredAudio(tracks, { original })?.index, 3);
+    assert.equal(knownLanguage(1), null);
+    assert.equal(knownLanguage(null), null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

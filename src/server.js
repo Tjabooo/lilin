@@ -5562,10 +5562,14 @@ async function aniskipTimes(file, { wait = 4000 } = {}) {
 }
 
 // The language the title of a file was made in (TMDB's original_language, 'en'), or null when unknown.
-// Cached for a day (cachedTmdb); a slow TMDB answers null rather than hold up playback.
+// A show's is kept with its details (shows.js), so a slow TMDB can't leave an English show on its Italian dub (Harry
+// Potter S01, Italian first). Otherwise cached for a day (cachedTmdb), and a slow TMDB answers null rather than hold up
+// playback.
 async function originalLanguageOf(file, { wait = 2500 } = {}) {
-  if (!tmdbOn()) return null;
   const info = infoFor(file);
+  const kept = info.season != null ? shows.knownLanguage(info.parentTmdbId) : null;
+  if (/^[a-z]{2}$/.test(kept || '') && kept !== 'xx') return kept;
+  if (!tmdbOn()) return null;
   const look = async () => {
     const tv = info.season != null;
     let d = null;
