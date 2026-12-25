@@ -21,7 +21,9 @@ const svg = (h, markup, cls) => {
 
 // ---------- 2. Hold for 2× ----------
 export const HOLD_RATE = 2;
-export const HOLD_MS = { touch: 350, mouse: 500, key: 350 }; // how long a press is held before it counts
+export const HOLD_MS = { touch: 250, mouse: 500, key: 350 }; // how long a press is held before it counts
+export const TAP_MS = 500; // a finger down longer than this isn't a tap (iOS, see below)
+export const EDGE = 20; // px at the screen's sides that stay the phone's own (swipe back)
 export const HOLD_SLOP = 12; // px a finger may drift before the press stops counting as a hold
 
 // The speed while a hold comes and goes, as a small machine so nothing is ever left at 2×.
@@ -52,13 +54,14 @@ export function holdStep(state, event, rate) {
   return { state: s, set: null };
 }
 
+const PRESSABLE = 'button, a, input, select, textarea, [role="button"]';
 const HOLD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg>';
 
 // deps: stage (the picture's box), host (the player: gets .is-hold), can() → a hold may start now (playing, not in a
 // room…), onTap() → Space was tapped, not held. The app asks swallowClick() / busy() so a hold never also counts as a
 // tap, a click or a long-press, and hands Space to spaceDown().
 export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap = () => {}, now = () => Date.now(),
-  doc = globalThis.document, win = globalThis.window }) {
+  doc = globalThis.document, win = globalThis.window, ios = Boolean(globalThis.CSS?.supports?.('-webkit-touch-callout', 'none')) }) {
   let state = { held: false, prev: null };
   let pending = null; // { kind: 'pointer' | 'key', timer, id, x, y }
   let how = null; // what is holding it: 'pointer' or 'key'
@@ -95,7 +98,7 @@ export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap
 
   stage.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0 || pending || state.held) return;
-    if (e.target.closest?.('button, a, input, select, textarea, [role="button"]') || !can()) return;
+    if (e.target.closest?.(PRESSABLE) || !can()) return;
     wait('pointer', e.pointerType === 'mouse' ? HOLD_MS.mouse : HOLD_MS.touch, { id: e.pointerId, x: e.clientX, y: e.clientY });
   });
   stage.addEventListener('pointermove', (e) => {
@@ -110,6 +113,31 @@ export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap
   win.addEventListener('pointermove', (e) => { if (how === 'pointer' && e.pointerType === 'mouse' && e.buttons === 0) end(); }, true);
   // While a finger holds, its small drifts must not turn into the browser's own panning (that would end the hold).
   stage.addEventListener('touchmove', (e) => { if (how === 'pointer' && e.cancelable) e.preventDefault(); }, { passive: false });
+
+  // iPhone and iPad: a tap followed by a hold brings up the text magnifier, user-select: none or not. Only refusing the
+  // touch itself stops it, and that takes the tap's click away too, so a real tap gets its click back here.
+  if (ios) {
+    let tap = null; // { id, at, x, y, target }
+    stage.addEventListener('touchstart', (e) => {
+      tap = null;
+      const t = e.touches[0];
+      if (e.touches.length !== 1 || !e.cancelable || e.target.closest?.(PRESSABLE)) return;
+      if (t.clientX < EDGE || t.clientX > win.innerWidth - EDGE) return;
+      if (doc.activeElement?.matches?.('input, textarea')) return; // this touch puts the keyboard away
+      e.preventDefault();
+      tap = { id: t.identifier, at: now(), x: t.clientX, y: t.clientY, target: e.target };
+    }, { passive: false });
+    stage.addEventListener('touchend', (e) => {
+      const p = tap, t = [...e.changedTouches].find((c) => c.identifier === p?.id);
+      if (!p || !t) return;
+      tap = null;
+      const held = now() < swallowUntil || state.held;
+      swallowUntil = 0; // no click of the browser's own follows: the next tap must not be eaten
+      if (held || now() - p.at > TAP_MS || Math.hypot(t.clientX - p.x, t.clientY - p.y) > HOLD_SLOP) return;
+      p.target.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, clientX: t.clientX, clientY: t.clientY }));
+    });
+    stage.addEventListener('touchcancel', () => { tap = null; swallowUntil = 0; });
+  }
 
   // Space: a tap toggles play as always (on release, while playing); held, it's 2× until it's let go.
   // Returns true when Space is taken care of here.

@@ -86,12 +86,14 @@ test('hold for 2×: never left at 2× when something else takes the speed over m
   assert.deepEqual(holdStep({ held: false, prev: 1 }, 'start', 2).state, { held: true, prev: 1 });
 });
 
-function holdRig(t, { can = () => true } = {}) {
+function holdRig(t, { can = () => true, ios = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const video = fakeVideo(), stage = el('div'), host = el('div'), doc = el('document'), win = el('window');
+  win.innerWidth = 400;
+  win.MouseEvent = class { constructor(type, init) { Object.assign(this, init, { type }); } };
   const taps = [];
   let clock = 1000;
-  const hold = createHoldSpeed({ h, video, stage, host, can, onTap: () => taps.push('tap'), now: () => clock, doc, win });
+  const hold = createHoldSpeed({ h, video, stage, host, can, onTap: () => taps.push('tap'), now: () => clock, doc, win, ios });
   return { video, stage, host, doc, win, taps, hold, later: (ms) => { clock += ms; t.mock.timers.tick(ms); } };
 }
 const press = (over = {}) => ({ isPrimary: true, button: 0, pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100, target: { closest: () => null }, ...over });
@@ -113,6 +115,37 @@ test('hold for 2×: a long press speeds up, shows the pill, and its release is n
   assert.equal(hold.swallowClick(), true, 'the click after the release is swallowed');
   assert.equal(hold.swallowClick(), false, 'once');
   assert.equal(hold.busy(), false);
+});
+
+test('hold for 2× on iOS: the touch is refused (no magnifier), a tap still clicks, a hold does not', (t) => {
+  const { video, stage, win, hold, later } = holdRig(t, { ios: true });
+  const clicks = [];
+  const over = (x = 100, pressable = false) => ({ closest: () => (pressable ? {} : null), dispatchEvent: (e) => clicks.push([e.type, e.clientX, e.bubbles, hold.swallowClick()]) });
+  const touch = (ms, { x = 100, to = x, pressable = false } = {}) => {
+    let refused = false;
+    const target = over(x, pressable), at = (clientX) => ({ identifier: 7, clientX, clientY: 100 });
+    stage.emit('pointerdown', press({ clientX: x, target }));
+    stage.emit('touchstart', { target, cancelable: true, touches: [at(x)], preventDefault: () => { refused = true; } });
+    if (to !== x) stage.emit('pointermove', press({ clientX: to }));
+    later(ms);
+    const rate = video.playbackRate;
+    win.emit('pointerup', press({ clientX: to }));
+    stage.emit('touchend', { changedTouches: [at(to)], touches: [] });
+    return { refused, rate };
+  };
+  assert.deepEqual(touch(80), { refused: true, rate: 1 });
+  assert.deepEqual(clicks, [['click', 100, true, false]], 'a tap is a click where the finger was');
+  assert.deepEqual(touch(900), { refused: true, rate: 2 }, 'tap, then hold');
+  assert.equal(video.playbackRate, 1);
+  assert.equal(clicks.length, 1, 'a hold is not');
+  touch(80);
+  assert.equal(clicks.length, 2, 'a tap right after a hold counts');
+  assert.equal(clicks[1][3], false, 'and is not swallowed');
+  touch(80, { to: 160 });
+  assert.equal(clicks.length, 2, 'a swipe is not a tap');
+  assert.equal(touch(80, { pressable: true }).refused, false, 'buttons keep their own taps');
+  assert.equal(touch(80, { x: 5 }).refused, false, 'the edge stays the phone’s swipe back');
+  assert.equal(clicks.length, 2);
 });
 
 test('hold for 2×: a tap, a drift, a button or a paused video never start it', (t) => {

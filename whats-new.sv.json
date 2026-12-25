@@ -28,6 +28,15 @@
       }
     }
   },
+  "2026-12-25-hold-speed": {
+    "title": "Håll för 2×, uppsnyggat",
+    "items": {
+      "No more magnifying glass when you hold for 2×": {
+        "title": "Inget förstoringsglas när du håller för 2×",
+        "text": "På iPhone och iPad kunde textens förstoringsglas dyka upp över videon när du tryckte på bilden och sedan höll in. Nu håller det sig borta, och 2× startar lite snabbare när du trycker."
+      }
+    }
+  },
   "2026-12-25-tv-look": {
     "title": "Nytt utseende för Lilin på tv:n",
     "items": {
