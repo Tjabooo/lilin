@@ -10881,6 +10881,7 @@ async function moveQueueStatus(torrents) {
 }
 
 converter.startConverter({
+  originalLanguage: (file) => originalLanguageOf(file, { wait: 5000 }),
   dataDir: DATA_DIR,
   cacheDir: CACHE_DIR,
   scratchDir: CONVERT_SCRATCH_DIR,

@@ -13,6 +13,7 @@ import { GB, freeBytes, pickEvictions, sameDrive } from './disk-space.js';
 import { diskSlot, diskSlotNow } from './disk-slots.js';
 import { writeStateFile } from './state-file.js';
 import { withoutPaths } from './plain-error.js';
+import { preferredAudio } from './audio-pref.js';
 import { isPaused } from './lifecycle.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
@@ -83,6 +84,7 @@ let fixDir = null;     // cache directory for audio-fixed copies
 // Conversions write their temporary MP4 on a faster scratch drive when it has room (SCRATCH_DIR), then
 // copy the finished file next to the original in one sequential write. scratchRoomFn() = free bytes.
 let scratchDir = null, scratchRoomFn = null;
+let originalLanguageFn = null; // (file) -> 'en' | null: the language the title was made in (server.js originalLanguageOf)
 const scratchJobs = new Map(); // temporary file on the scratch drive -> bytes promised to it
 export function scratchReserved() {
   let n = 0;
@@ -978,14 +980,19 @@ function moovReserve(info, video, audioRates) {
 // faststart: index written with a second pass instead of in reserved room (see moovReserve).
 // aacSurround: surround tracks that can't be copied become AAC instead of E-AC-3.
 function plan(input, output, info, encoder, shift = 0, safeAudio = false, sidecars = [], forceH264 = false,
-  { faststart = false, aacSurround = false, encodeVideo = false } = {}) {
+  { faststart = false, aacSurround = false, encodeVideo = false } = {}, original = null) {
   forceH264 ||= encodeVideo;
   const streams = info.streams || [];
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
   if (!video) throw new Error('No video stream found.');
   const audios = streams.filter((s) => s.codec_type === 'audio');
   const subs = streams.filter((s) => s.codec_type === 'subtitle' && TEXT_SUBS.has(s.codec_name));
-  const main = audios.find((a) => a.disposition?.default) || audios[0];
+  // A dub first in the release (Harry Potter S01: Italian, then English) goes behind the language the title was made in:
+  // players that take a file's first track (AirPlay, smart TVs) start right, and can have the file itself, 4K included,
+  // rather than a live 1080p stream made for its sound.
+  const own = original && preferredAudio(audios, { original });
+  const main = own || audios.find((a) => a.disposition?.default) || audios[0];
+  if (own) audios.sort((a, b) => (b === own) - (a === own)); // its surround track right after the stereo one
 
   // The first audio track is always a stereo AAC version of the default track with its timing baked in:
   // start offsets are padded or trimmed, gaps filled with silence and any manual correction applied.
@@ -1099,9 +1106,11 @@ async function convert(job, slot) {
   const sidecars = plannedSidecars(file, (info.streams || []).filter((st) => st.codec_type === 'subtitle' && TEXT_SUBS.has(st.codec_name)));
   const dropSidecarTemps = () => sidecars.forEach((sc) => fs.rmSync(sc.tmp, { force: true }));
   const fallbacks = { faststart: false, aacSurround: false, encodeVideo: false };
+  // Only for the copy that takes the original's place; browser copies keep the order of the file they are made from.
+  const original = job.fix || job.h264 ? null : await Promise.resolve(originalLanguageFn?.(file)).catch(() => null);
   let lastPlan = null, runDir = null;
   const attempt = async (encoder) => {
-    const p = lastPlan = plan(file, tmp, info, encoder, shift, safeAudio, sidecars, Boolean(job.h264), fallbacks);
+    const p = lastPlan = plan(file, tmp, info, encoder, shift, safeAudio, sidecars, Boolean(job.h264), fallbacks, original);
     const started = Date.now();
     Object.assign(slot, { name, mode: p.reencode ? 'Re-encoding' : job.fix ? 'Making a browser copy' : 'Repackaging', purpose: job.h264 ? 'browser-h264' : job.fix ? 'browser-audio' : 'apple', percent: 0, speed: null, eta: null });
     const meta = {
@@ -1766,13 +1775,14 @@ export function convertSoon() {
 
 // listCandidates(): Promise<[{ file, deleteOriginal }] | null>
 // null means the inventory is temporarily unavailable; skip the whole scan, including destructive cache cleanup.
-export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'cache'), listCandidates, onConverted, onSidecar, replaceable = null, retire = null, scratchDir: scratch = null, scratchRoom = null, inUse = null }) {
+export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'cache'), listCandidates, onConverted, onSidecar, replaceable = null, retire = null, scratchDir: scratch = null, scratchRoom = null, inUse = null, originalLanguage = null }) {
   onSidecarHook = onSidecar || null;
   inUseHook = inUse;
   replaceableHook = replaceable;
   retireHook = retire;
   scratchDir = scratch && scratchRoom ? path.resolve(scratch) : null;
   scratchRoomFn = scratchRoom;
+  originalLanguageFn = originalLanguage;
   const audioRoot = process.env.AUDIO_FIX_DIR ? path.resolve(process.env.AUDIO_FIX_DIR) : path.join(cacheDir, 'audio');
   audioTrackDir = path.join(audioRoot, 'tracks');
   if ((process.env.CONVERT || 'on').toLowerCase() === 'off') {
