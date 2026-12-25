@@ -2,7 +2,7 @@
 // background, made once by tools/hero-cutout.py (HERO_CUTOUT_PYTHON, optional) and kept in CACHE_DIR/hero-cutouts.
 // A title's pictures are tried best liked first: the first with a clean cut-out becomes its banner. With none, the
 // first where the wave can fade out around a missed face, then one with nobody in it; with none of those either the
-// title keeps its best liked picture without a wave. While a title is still being worked on it has no wave: never one across a face.
+// title keeps its best liked picture without a wave. A picture nobody has looked at never gets one: no wave across a face.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const TOOL = fileURLToPath(new URL('../tools/hero-cutout.py', import.meta.url));
 export const RULES = 1;             // raise it when the tool judges differently: every picture is looked at again
-export const PICTURES = 6;          // how many of a title's pictures are tried
-const BATCH = 4;                    // titles per run of the tool (it loads the model once per run)
+export const PICTURES = 12;         // how many of a title's pictures are tried
+const BATCH = 2;                    // titles per run of the tool (it loads the model once per run)
 const NEEDS_MEMORY = 9 * 1024 ** 3; // the model peaks at 7 GB for a few seconds
 const RETRY_MS = 10 * 60_000;
 const KEEP_MS = 60 * 24 * 3600_000;
@@ -24,17 +24,19 @@ export const nameOf = (url) => crypto.createHash('sha1').update(url).digest('hex
 const smaller = (url) => url.replace(/(image\.tmdb\.org\/t\/p\/)(w780|original)\//, '$1w1280/');
 
 // What a title shows, from what is known about its pictures. known: url → { grade, dark } | undefined.
-// → { url, grade, dark } for a picture with a wave, null for none, and `todo` when pictures are still unseen.
+// → `pick`: { url, grade, dark } for a picture with a wave, null for none; `todo` when pictures are still unseen.
+// TMDB's order moves with its votes, so an unseen picture can turn up first any day: a title that has a clean one
+// stays on it, and one with a lesser one keeps that until the new picture has been looked at.
 export function choose(urls, known) {
-  let faded = null, scene = null;
+  let faded = null, scene = null, todo = false;
   for (const [i, url] of urls.entries()) {
     const k = known(url);
-    if (!k) return { pick: null, todo: true };
+    if (!k) { todo = true; continue; }
     if (k.grade === 'clean' || (k.grade === 'scene' && i === 0)) return { pick: { url, ...k }, todo: false };
     if (k.grade === 'faded') faded ||= { url, ...k };
     if (k.grade === 'scene') scene ||= { url, ...k };
   }
-  return { pick: faded || scene, todo: false };
+  return { pick: faded || scene, todo };
 }
 
 export function createHeroCutouts({ dir, python, models, fetchImpl = fetch, run = runTool, freeMemory = () => os.freemem(), log = () => {}, retryMs = RETRY_MS }) {
@@ -122,7 +124,7 @@ export function createHeroCutouts({ dir, python, models, fetchImpl = fetch, run 
 function runTool({ python, tool, ask }) {
   return new Promise((resolve, reject) => {
     const nice = process.platform !== 'win32';
-    const child = execFile(nice ? 'nice' : python, [...(nice ? ['-n', '19', python] : []), '-I', tool], { timeout: 10 * 60_000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+    const child = execFile(nice ? 'nice' : python, [...(nice ? ['-n', '19', python] : []), '-I', tool], { timeout: 20 * 60_000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       const lines = String(stdout).split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
       if (err && !lines.length) reject(new Error(String(stderr || err.message).trim().split('\n').pop()));
       else resolve(lines);

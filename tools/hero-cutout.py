@@ -3,7 +3,7 @@
 Reads one JSON object on stdin: {"models": dir, "out": dir, "threads": 6, "jobs": [[{"name", "path"}, ...], ...]}.
 A job is one title: its pictures, best liked first. They are tried in order until one is "clean". One JSON line per
 picture on stdout: {"name", "grade", "dark", "why"}. Grades: clean; scene (clean, but with nobody for the wave to pass
-behind: only good enough when it is the best liked); faded (a face the cut-out missed: the wave fades out around it);
+behind: only good enough when it is the best liked); faded (a face the cut-out missed: the wave fades out around that person);
 none (no room for a wave, or a smudgy cut-out). All but none get out/<name>.webp, whose alpha is the background.
 
 Needs numpy, pillow, onnxruntime and opencv-python-headless, and in the models folder:
@@ -16,7 +16,7 @@ import sys
 import cv2
 import numpy as np
 import onnxruntime as ort
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 SIDE = 1024
 MEAN, STD = np.array([.485, .456, .406]), np.array([.229, .224, .225])
@@ -26,15 +26,21 @@ FACE_SURE = .6
 FACE_COVERED = .75      # this much of a face inside the cut-out = the wave passes behind it
 MAX_SOFT = .35          # half-seen share of the cut-out: above it the edges are guesswork
 MIN_ROOM = .18          # background left in the band
+MIN_ROOM_FADED = .35    # the same when the wave has to fade out around someone: with less it's only scraps
 MIN_SOMEONE = .03       # cut-out in the band: below it there's nobody to pass behind
 BRIGHT = .72            # white lines disappear on this
 
 
-def cutout(net, im):
+def look(net, im):
     a = np.asarray(im.resize((SIDE, SIDE), Image.LANCZOS), np.float32) / 255
     a = ((a - MEAN) / STD).astype(np.float32).transpose(2, 0, 1)[None]
     m = net.run(None, {net.get_inputs()[0].name: a})[-1][0, 0]
     return 1 / (1 + np.exp(-np.clip(m, -30, 30)))
+
+
+def cutout(net, im):
+    """Two looks, the second in the mirror: in a crowd each misses someone the other finds."""
+    return np.maximum(look(net, im), look(net, ImageOps.mirror(im))[:, ::-1])
 
 
 def faces(finder, im):
@@ -63,8 +69,11 @@ def judge(net, finder, path, out):
     if missed:
         yy, xx = np.mgrid[0:im.height, 0:im.width].astype(np.float32)
         for x, y, w, h in missed:
-            r = np.hypot((xx - x - w / 2) / (w * 1.7), (yy - y - h / 2) / (h * 1.7))
+            dx, dy = np.abs(xx - x - w / 2), yy - y - h / 2
+            r = np.hypot(dx / (w * 1.7), dy / (h * 1.7))
             p = np.maximum(p, np.clip((1.25 - r) / .5, 0, 1))
+            body = w * (1 + np.clip(dy / h, 0, 1))  # shoulders are about four faces wide, and the body goes on below
+            p = np.maximum(p, np.where(dy > 0, np.clip((body + w * .6 - dx) / (w * .6), 0, 1), 0))
 
     lo, hi = (int(v * im.height) for v in BAND)
     someone = float(p[lo:hi].mean())
@@ -72,7 +81,7 @@ def judge(net, finder, path, out):
     why = f'soft {soft:.2f}, room {band.mean():.2f}, missed faces {len(missed)}'
     if soft > MAX_SOFT and solid + half > .02:
         return {'grade': 'none', 'why': why}
-    if band.mean() < MIN_ROOM:
+    if band.mean() < (MIN_ROOM_FADED if missed else MIN_ROOM):
         return {'grade': 'none', 'why': why}
     grey = np.asarray(im.convert('L'), np.float32)[lo:hi, int(.4 * im.width):] / 255
     open_ = band[:, int(.4 * im.width):] > .7

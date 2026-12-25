@@ -1291,10 +1291,11 @@ const heroCutouts = createHeroCutouts({ dir: path.join(CACHE_DIR, 'hero-cutouts'
   models: process.env.HERO_CUTOUT_MODELS || path.join(CACHE_DIR, 'hero-models'), log: (line) => console.log(line) });
 // Looked at before anyone opens Discover, so a title that starts trending has its wave when it's first seen.
 async function warmHero() {
+  if (!tmdbOn()) return;
   for (const type of Object.keys(HOME_ROWS)) await discoverHome(type).catch(() => {});
   await docsHome().catch(() => {});
 }
-if (heroCutouts.on && tmdbOn()) { setTimeout(warmHero, 40_000).unref(); setInterval(warmHero, 3600_000).unref(); }
+if (heroCutouts.on) { setTimeout(warmHero, 40_000).unref(); setInterval(warmHero, 3600_000).unref(); }
 
 async function discoverHome(type) {
   const rows = HOME_ROWS[type] || HOME_ROWS.all;
