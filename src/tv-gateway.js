@@ -60,6 +60,7 @@ const SIGNED_IN = [
   /^\/api\/tv\/for-you$/, // Discover's For you rows (src/tv-for-you.js)
   /^\/api\/tv\/screensaver$/, // the library screensaver's slides (src/screensaver.js)
   /^\/api\/client\/report$/, // public/tv-rs/host.js: why the TV app stopped (only logged)
+  /^\/api\/activity\/exit$/, // the player, on close: where someone left a video (Activity)
   /^\/api\/pulse\/beacon$/, // how a video played on this TV (tv/rust/src/health.rs), when TV_REPORTS is on
   /^\/api\/avatar\/\d{1,9}$/, // profile pictures on Who's watching? (screens/profiles.rs); the initial showed instead
 ];
