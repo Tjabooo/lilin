@@ -1,0 +1,46 @@
+/* View as TV (tv-view.html): the TV app in a frame, with a remote under it on touch screens. Lilin's own colours. */
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 200 800; font-display: swap; src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2"); }
+:root { --room: #0D060D; --seat: #1D121C; --paper: #EFE8E1; --dust: #B8AAB2; --red: #FB2C16; --line: rgb(239 232 225 / .22); color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 14px; overflow: hidden; background: var(--room); color: var(--paper);
+  font: 500 15px/1.4 "Bricolage Grotesque", system-ui, sans-serif; -webkit-tap-highlight-color: transparent;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.bar { display: flex; align-items: center; gap: 16px; }
+.what { flex: 1 1 auto; min-width: 0; margin: 0; }
+.what span { color: var(--dust); }
+.btn, .key { --k: 10px; white-space: nowrap; flex: none; position: relative; margin: 0; padding: 0 18px; min-height: 44px; border: 0; background: var(--line); color: var(--paper); font: inherit; font-weight: 700;
+  cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; isolation: isolate;
+  clip-path: polygon(var(--k) 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, 0 100%, 0 var(--k)); }
+.btn::before, .key::before { content: ""; position: absolute; inset: 1.5px; z-index: -1; background: var(--seat); clip-path: inherit; }
+.btn:focus-visible, .key:focus-visible, .key.is-down { background: var(--paper); outline: 0; }
+.key.is-down::before { background: #33202B; }
+@media (hover: hover) { .btn:hover, .key:hover { background: rgb(239 232 225 / .5); } }
+/* The TV: 16:9, as big as fits; the frame inside is always 1920 × 1080 and scaled down (tv-view.js). */
+.set { position: relative; min-width: 0; min-height: 0; }
+#tv { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; visibility: hidden; background: #0D060D; box-shadow: 0 0 0 3px rgb(239 232 225 / .16); }
+.set:fullscreen { background: #000; }
+.keys { margin: 0; text-align: center; color: var(--dust); }
+.remote { display: none; }
+@media (any-pointer: coarse) {
+  .remote { display: grid; justify-items: center; gap: 14px; }
+  .pad { display: grid; grid-template: repeat(3, 72px) / repeat(3, 72px); gap: 8px; }
+  .pad .key { padding: 0; min-height: 0; display: grid; place-items: center; }
+  .up { grid-area: 1 / 2; } .left { grid-area: 2 / 1; } .ok { grid-area: 2 / 2; font-size: 18px; } .right { grid-area: 2 / 3; } .down { grid-area: 3 / 2; }
+  .pad .ok { background: var(--paper); color: #140A14; }
+  .pad .ok::before { background: var(--paper); }
+  .pad .ok.is-down { background: var(--red); }
+  .key svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+  .extra { display: flex; gap: 10px; }
+  .extra .key { min-width: 132px; min-height: 50px; }
+}
+@media (pointer: coarse) { .keys { display: none; } }
+@media (pointer: fine) { .remote { display: none; } }
+@media (max-width: 599px) { .what span { display: block; font-size: 13px; } .bar { gap: 12px; } .btn { padding: 0 14px; }
+  body { grid-template-rows: auto auto minmax(0, 1fr); align-content: start; } .set { aspect-ratio: 16 / 9; margin-inline: -16px; } .remote { align-self: center; } .keys { align-self: start; } }
+/* A phone on its side: the remote beside the picture. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 8px 16px; }
+  .bar { grid-column: 1 / -1; } .set { aspect-ratio: auto; margin: 0; } .remote { align-self: center; }
+  .pad { grid-template: repeat(3, 58px) / repeat(3, 58px); gap: 6px; } .extra .key { min-width: 90px; min-height: 44px; padding: 0 10px; }
+}

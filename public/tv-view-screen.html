@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lilin on TV</title>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0D060D; color: #EFE8E1; font-family: system-ui, sans-serif; }
+  object { display: none; } /* Samsung's video plane: the video here is a <video> (tv-view-screen.js) */
+  .shell { position: absolute; inset: 0; }
+  .shell img { position: absolute; left: 833px; top: 416px; width: 254px; height: 123px; }
+  .shell i { position: absolute; left: 793px; top: 558px; width: 334px; height: 3px; border-radius: 2px; background: #FB2C16; box-shadow: 0 0 22px rgb(251 44 22 / .45); }
+</style>
+</head>
+<body>
+<div id="app"><div class="shell"><img src="/tv-rs/wordmark.png" alt="Lilin"><i></i></div></div>
+<script type="module" src="/tv-view-screen.js"></script>
+</body>
+</html>
