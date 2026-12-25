@@ -148,7 +148,7 @@ import { WatchRooms } from './watch.js';
 import * as social from './social.js';
 import * as tabTaste from './tab-taste.js'; // Discover → Anime / Asian drama from your own history
 import { handleWatchPage } from './watch-page.js';
-import { creditsFor, creditsGuessFor, introFor, introUnchecked, initCredits, knownTimes, recapFor, storedIntro, storedRecap } from './credits.js';
+import { creditsFor, creditsGuessFor, filmIntroFor, introFor, introUnchecked, initCredits, knownTimes, recapFor, storedIntro, storedRecap } from './credits.js';
 import { createThemeMusic } from './theme-music.js'; // theme: theme music on show pages
 import { createLiveTv } from './live-tv.js';
 import { LiveChat } from './live-chat.js'; // livechat
@@ -175,7 +175,7 @@ import { checkConfig } from './config-check.js';
 import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
 import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone, copyKeyframes, PHONE_QUALITIES } from './phone-stream.js';
-import { preferredAudio, audioCode } from './audio-pref.js';
+import { preferredAudio, audioCode, trackDetails } from './audio-pref.js';
 import { tvPlays, tvQuality } from './tv-safe.js';
 import { creditsSong } from '../public/credits-song.js';
 import * as historyCleanup from './history-cleanup.js'; // owners: You → Clean up history
@@ -5849,7 +5849,7 @@ async function creditPeers(file) {
   const items = await scanLibrary();
   const all = libraryCache.all || items || [];
   const here = all.find((i) => samePath(i.full, file));
-  if (!here || here.season == null || here.episode == null) return { siblings: [] };
+  if (!here || here.season == null || here.episode == null) return { siblings: [], film: !!here && here.season == null && here.episode == null };
   const key = shows.showKey(here.title);
   const rank = (i) => Math.abs(i.episode - here.episode) * 2 + (i.episode < here.episode ? 1 : 0);
   const seen = new Set([here.episode]);
@@ -8878,6 +8878,9 @@ async function handleApi(req, res, url) {
         } else if (!/\.m3u8(?:$|\?)/.test(link.url)) {
           const source = await sourceFile(kind, id);
           link.preferAudio = trackLanguage(await audioPreference(user, source, await converter.probeAudio(source)));
+          // What tells the tracks apart, read from the very file the link plays (a copy can have others than the source).
+          const served = await converter.probeAudio(await streamFile(kind, id, link.url.split('/')[4]));
+          if (served?.length > 1) link.audioTracks = trackDetails(served);
         }
       } catch { /* unreadable: the file's default track */ }
     }
@@ -9091,7 +9094,7 @@ async function handleApi(req, res, url) {
     const listed = await sourceFile(m[1], m[2]);
     const file = converter.originalFor(listed) || listed;
     const peers = m[1] === 'lib' ? await creditPeers(file) : { siblings: [] };
-    const intro = (await introFor(file, peers.siblings, { season: peers.season })) || (await aniskipTimes(file))?.intro || null;
+    const intro = (peers.film ? await filmIntroFor(file, subtitles.findSidecar(file, 'en') || subtitles.findSidecar(listed, 'en')) : await introFor(file, peers.siblings, { season: peers.season })) || (await aniskipTimes(file))?.intro || null;
     if (peers.next) creditPeers(peers.next).then((n) => introFor(peers.next, n.siblings, { season: n.season })).catch(() => {});
     return sendJson(res, 200, { intro });
   }

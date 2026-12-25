@@ -55,7 +55,7 @@
     "items": {
       "Buttons under the video, on TV": {
         "title": "Knappar under videon på TV:n",
-        "text": "Tryck nedåt i TV:ns spelare så finns nu en rad knappar: Undertexter, Ljud, Avsnitt, Nästa avsnitt, Sovtimer och Från början. Var och en öppnar en egen liten meny. Du ser också hur mycket som är kvar och när det är slut, och håller du in vänster eller höger går det fortare ju längre du håller."
+        "text": "Tryck nedåt i TV:ns spelare så finns nu en rad knappar: Undertexter, Ljud, Avsnitt, Nästa avsnitt, Sovtimer och Från början. Var och en öppnar en egen liten meny. Du ser också hur mycket som är kvar och när det är slut, och håller du in vänster eller höger går det fortare ju längre du håller. När en video har samma språk två gånger står det i ljudmenyn vad som skiljer dem åt, till exempel Stereo och 5.1 surround."
       },
       "A sleep timer on the TV": {
         "title": "Sovtimer på TV:n",
@@ -68,10 +68,6 @@
       "My list and new episodes on the TV": {
         "title": "Min lista och nya avsnitt på TV:n",
         "text": "TV:ns första skärm har nu Min lista och nya avsnitt i serierna du följer. Filmer och serier har en knapp för Min lista på sin sida, och det är samma lista som på webbplatsen."
-      },
-      "Pick for me": {
-        "title": "Välj åt mig",
-        "text": "Kan du inte bestämma dig? Välj Välj åt mig högst upp i TV-appen, säg hur mycket tid du har, så får du tre saker som passar."
       },
       "An Anime tab on the TV": {
         "title": "En anime-flik på TV:n",
@@ -116,6 +112,10 @@
       "Lighter on slow TVs": {
         "title": "Lättare för långsamma tv-apparater",
         "text": "Tv-appen laddar färre och mindre bilder medan du bläddrar, och släpper de flesta när en video startar, så att tv:n har mer minne kvar till videon. Den stora bilden högst upp väntar nu tills du stannar på en titel."
+      },
+      "Skip intro on films": {
+        "title": "Hoppa över intro i filmer",
+        "text": "I vissa filmer, som Katten i hatten, hoppade Hoppa över intro även förbi början av berättelsen. Nu stannar den precis innan någon säger något. Det gäller webbplatsen och telefoner också."
       }
     }
   },
@@ -181,7 +181,7 @@
       },
       "Loading looks better on TV": {
         "title": "Snyggare laddning på tv:n",
-        "text": "I stället för ordet ”Läser in…” ser du nu konturerna av det som är på väg, med ett ljus som löper längs linjen under. När du startar en video visas dess bild, logotyp och avsnitt medan den laddas, och tiden den fortsätter från. Om en video stannar för att ladda syns en liten linje i mitten i stället för en ruta."
+        "text": "I stället för ordet ”Läser in…” ser du nu konturerna av det som är på väg, med ett ljus som löper längs linjen under. När du startar en video visas dess bild, logotyp och avsnitt medan den laddas, och tiden den fortsätter från. Medan Lilin hämtar något nytt fylls linjen på ju närmare det är. Om en video stannar för att ladda syns en liten linje i mitten i stället för en ruta."
       },
       "Continue button on shows": {
         "title": "Fortsätt-knapp för serier",

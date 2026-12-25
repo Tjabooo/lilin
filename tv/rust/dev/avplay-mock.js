@@ -27,9 +27,15 @@
     getCurrentTime: function () { return t; },
     stop: function () { playing = false; clearInterval(timer); },
     close: function () { playing = false; clearInterval(timer); },
-    getTotalTrackInfo: function () { return [{ type: 'VIDEO', index: 0, extra_info: '{}' },
-      { type: 'AUDIO', index: 1, extra_info: '{"language":"eng","channels":6,"fourCC":"EAC3"}' },
-      { type: 'AUDIO', index: 2, extra_info: '{"language":"swe","channels":2,"fourCC":"AAC"}' }]; },
+    // ?lg: like an LG TV, whose player gives the language and nothing else (the server's audioTracks fill in the rest).
+    getTotalTrackInfo: function () {
+      if (/[?&]lg\b/.test(location.search)) return ['eng', 'eng', 'ita'].map(function (l, n) {
+        return { type: 'AUDIO', index: n + 1, extra_info: JSON.stringify({ language: l, channels: '', fourCC: '' }) };
+      });
+      return [{ type: 'VIDEO', index: 0, extra_info: '{}' },
+        { type: 'AUDIO', index: 1, extra_info: '{"language":"eng","channels":6,"fourCC":"EAC3"}' },
+        { type: 'AUDIO', index: 2, extra_info: '{"language":"swe","channels":2,"fourCC":"AAC"}' }];
+    },
     getCurrentStreamInfo: function () { return [{ type: 'AUDIO', index: 1 }]; },
     setSelectTrack: function () {},
   };

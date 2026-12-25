@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preferredAudio, audioCode } from '../src/audio-pref.js';
+import { preferredAudio, audioCode, trackDetails } from '../src/audio-pref.js';
 
 const t = (index, language, def = false) => ({ index, language, default: def });
 
@@ -40,4 +40,21 @@ test('their Audio language and an anime they asked dubbed come first', () => {
   assert.equal(preferredAudio([t(1, 'eng'), t(2, 'swe')], { original: 'en', setting: 'sv' })?.index, 2);
   // a setting the file doesn't have falls through to the original language
   assert.equal(preferredAudio([t(1, 'rus'), t(2, 'eng')], { original: 'en', setting: 'sv' })?.index, 2);
+});
+
+test('the TV app hears what tells two tracks in one language apart, in the file\'s own order', () => {
+  // probeAudio puts the default track first; a TV lists them as they lie in the file
+  const probed = [
+    { index: 2, audioIndex: 1, language: 'eng', channels: 6, title: '' },
+    { index: 1, audioIndex: 0, language: 'eng', channels: 2, title: 'Stereo' },
+    { index: 3, audioIndex: 2, language: 'eng', channels: 2, title: 'Audio Commentary' },
+    { index: 4, audioIndex: 3, language: null, channels: null, title: 'SoundHandler' },
+  ];
+  assert.deepEqual(trackDetails(probed), [
+    { language: 'en', channels: 2, title: '' },
+    { language: 'en', channels: 6, title: '' },
+    { language: 'en', channels: 2, title: 'Audio Commentary' },
+    { language: '', channels: 0, title: '' },
+  ]);
+  assert.deepEqual(trackDetails(null), []);
 });

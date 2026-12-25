@@ -86,7 +86,7 @@ http.createServer(async (req, res) => {
   // Messages can't be marked as seen here (that's a write), so with a made-up library they'd pop up again and again.
   if (fakeLib && url.pathname === '/api/notices/pending') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"next":null}'); }
   if (devFile && url.pathname === '/play/dev-file.mkv') { console.log('[file]', req.headers.range || 'all'); return sendFile(req, res); }
-  if (devFile && url.pathname === '/api/play-link') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"url":"/play/dev-file.mkv"}'); }
+  if (devFile && url.pathname === '/api/play-link') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"url":"/play/dev-file.mkv","audioTracks":[{"language":"en","channels":2,"title":""},{"language":"en","channels":6,"title":""},{"language":"it","channels":6,"title":""}]}'); }
   if (url.pathname === '/api/client/report' || url.pathname === '/api/pulse/beacon') { // what the app would tell the server: printed
     let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { console.log('[report]', url.pathname, b); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{}'); });
     return;

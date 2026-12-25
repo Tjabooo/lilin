@@ -54,7 +54,6 @@ const SIGNED_IN = [
   /^\/api\/watch\/[A-Za-z0-9_-]{24}\/(heartbeat|leave|join|control|play-link|part-status)$/,
   /^\/api\/watch\/(open|parties)$/, // Watch Together: rooms this person may join
   /^\/api\/watchlist$/, // My list: the row, and the button on a title page
-  /^\/api\/me\/fits$/, // Pick for me (src/time-plan.js)
   /^\/api\/tv\/settings$/, // the few account settings the TV's Settings may change
   /^\/api\/reviews$/, // a film or show's reviews on its title page (59a62ef)
   /^\/api\/tv\/open$/, // a title page someone sends to this TV from their phone (src/tv-open.js)

@@ -74,7 +74,7 @@
       {
         "kind": "new",
         "title": "Buttons under the video, on TV",
-        "text": "Press Down in the TV’s player and there’s now a row of buttons: Subtitles, Audio, Episodes, Next episode, Sleep timer and From the start. Each opens its own small menu. You also see how much is left and what time it ends, and holding left or right skips faster the longer you hold."
+        "text": "Press Down in the TV’s player and there’s now a row of buttons: Subtitles, Audio, Episodes, Next episode, Sleep timer and From the start. Each opens its own small menu. You also see how much is left and what time it ends, and holding left or right skips faster the longer you hold. When a video has the same language twice, the Audio menu says what sets them apart, like Stereo and 5.1 surround."
       },
       {
         "kind": "new",
@@ -90,11 +90,6 @@
         "kind": "new",
         "title": "My list and new episodes on the TV",
         "text": "The TV’s first screen now has My list and New episodes in the shows you watch. Films and shows have a My list button on their page, and it’s the same list as on the website."
-      },
-      {
-        "kind": "new",
-        "title": "Pick for me",
-        "text": "Can’t decide? Choose Pick for me at the top of the TV app, say how much time you’ve got, and you get three things that fit."
       },
       {
         "kind": "new",
@@ -150,6 +145,11 @@
         "kind": "improved",
         "title": "Lighter on slow TVs",
         "text": "The TV app loads fewer and smaller pictures while you browse, and lets go of most of them when a video starts, so the TV has more memory left for the video. The big picture at the top now waits until you stop on a title."
+      },
+      {
+        "kind": "fix",
+        "title": "Skip intro on films",
+        "text": "On some films, like The Cat in the Hat, Skip intro jumped past the start of the story too. It now stops right before the first thing anyone says. This goes for the website and phones as well."
       }
     ]
   },
@@ -230,7 +230,7 @@
       {
         "kind": "improved",
         "title": "Loading looks better on TV",
-        "text": "Instead of the word “Loading…”, you now see the outline of what’s coming, with a light running along the line under it. When you start a video, its picture, logo and episode are on screen while it loads, along with the time it picks up from. If a video stops to load, there’s a small line in the middle instead of a box."
+        "text": "Instead of the word “Loading…”, you now see the outline of what’s coming, with a light running along the line under it. When you start a video, its picture, logo and episode are on screen while it loads, along with the time it picks up from. While Lilin fetches something new, the line fills up as it gets closer. If a video stops to load, there’s a small line in the middle instead of a box."
       },
       {
         "kind": "new",

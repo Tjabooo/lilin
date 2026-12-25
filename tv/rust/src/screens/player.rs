@@ -286,6 +286,8 @@ pub struct Player {
     /// The audio language to start on ('en'): the server's pick when a dub comes first, or the track chosen in
     /// the menu. Applied whenever the stream opens (a reopen starts on the file's default track again).
     want_audio: String,
+    /// The file's audio tracks as the server read them (language, channels, title): not every TV tells channels itself.
+    file_audio: Value,
     sub_watch: bool,
     sub_growing: bool,
     sub_ticks: u32,
@@ -369,6 +371,9 @@ pub struct Player {
     /// The opening screen (`draw_opening`), and when it was first drawn.
     cover: Ease,
     cover_at: f64,
+    /// It took over from Getting it ready: how far it still has to go from that page's layout (1..0), and how far along that was.
+    cover_from: Ease,
+    cover_fill: f32,
     // Android (ExoPlayer) rebuffers and retries by itself, so reopening only throws its buffer away. There the
     // original file plays until the line proves too slow for it (a slow first load, a long or repeated stall, or
     // the player's bandwidth estimate under the video's bitrate); then it moves once to the adaptive stream
@@ -434,6 +439,8 @@ impl Player {
         if cx.sleep.due() {
             cx.sleep = Sleep::Off; // it ran out while nothing was playing
         }
+        let logo = String::from(s(&f, "logo"));
+        let filled = crate::util::f(&f, "filled").map(|v| v as f32);
         let health = crate::health::Health::new(crate::util::f(&f, "pressedAt"));
         let media = if part { String::new() } else { alloc::format!("/api/media/lib/{}", crate::util::enc(s(&f, "id"))) };
         let touch = cx.touch.take().unwrap_or(if cx.auto_chain == 0 { Some((at, host::time())) } else { None });
@@ -454,6 +461,7 @@ impl Player {
             sub_url: String::new(),
             sub_stamp: String::new(),
             want_audio: String::new(),
+            file_audio: Value::Null,
             sub_watch: false,
             sub_growing: false,
             sub_ticks: 0,
@@ -516,7 +524,7 @@ impl Player {
             btn_lit: Lit::default(),
             held: false,
             rest_since: 0.0,
-            logo: String::new(),
+            logo,
             backdrop: String::new(),
             stinger: crate::stinger::NONE,
             asked_page: false,
@@ -524,6 +532,8 @@ impl Player {
             seen: false,
             cover: Ease::at(1.0),
             cover_at: 0.0,
+            cover_from: Ease::at(if filled.is_some() { 1.0 } else { 0.0 }),
+            cover_fill: filled.unwrap_or(0.0),
             exo: crate::platform::android(),
             adaptive: false,
             framed: false,
@@ -1446,12 +1456,27 @@ impl Player {
         }
         let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
         let current = i(&audio, "current").unwrap_or(-1);
-        for tr in arr(&audio, "tracks") {
+        let tracks = arr(&audio, "tracks");
+        // The server's list only when it is clearly the same one: as many tracks, in the same languages.
+        let known: &[Value] = self.file_audio.as_array().map(|k| k.as_slice()).unwrap_or(&[]);
+        let same = known.len() == tracks.len()
+            && known.iter().zip(tracks).all(|(k, t)| {
+                let (a, b) = (logic::audio_code(s(k, "language")), logic::audio_code(s(t, "language")));
+                a.is_empty() || b.is_empty() || a == b
+            });
+        let mut labels: Vec<String> = Vec::new();
+        for (n, tr) in tracks.iter().enumerate() {
+            let more = if same { &known[n] } else { &Value::Null };
+            let lang = if s(tr, "language").is_empty() { s(more, "language") } else { s(tr, "language") };
+            let name_lang = if lang.is_empty() { t!("Track {0}", (n + 1).to_string()) } else { language_name(lang) };
+            let ch = channels_name(i(tr, "channels").filter(|c| *c > 0).or_else(|| i(more, "channels")).unwrap_or(0));
+            labels.push(crate::util::join(&[&name_lang, s(more, "title"), &ch, s(tr, "codec")], " · "));
+        }
+        for (n, tr) in tracks.iter().enumerate() {
             let idx = i(tr, "index").unwrap_or(0);
-            let lang = s(tr, "language");
-            let name_lang = if lang.is_empty() { t!("Track {0}", (idx + 1).to_string()) } else { language_name(lang) };
-            let ch = channels_name(i(tr, "channels").unwrap_or(0));
-            let label = crate::util::join(&[&name_lang, &ch, s(tr, "codec")], " · ");
+            // Still the same words twice: at least say which is which.
+            let twin = labels.iter().filter(|l| **l == labels[n]).count() > 1;
+            let label = if twin { crate::util::join(&[&labels[n], &t!("Track {0}", (n + 1).to_string())], " · ") } else { labels[n].clone() };
             items.push(MenuItem { head: false, note: false, label, on: idx == current, act: MenuAct::Audio(idx as i32) });
         }
     }
@@ -1553,10 +1578,19 @@ impl Player {
         } else {
             String::from(cx.state.show(s(&self.f, "show")).map(|x| s(x, "backdrop")).unwrap_or(""))
         };
-        if !back.is_empty() {
+        let still = String::from(s(&self.f, "still"));
+        if self.cover_fill > 0.0 && !still.is_empty() {
+            // The picture Getting it ready had, as it had it.
+            super::title::page_backdrop(cx, &still, 0.45);
+        } else if !back.is_empty() {
             // The size the page before this one already has in memory: a TV about to play a film has better things to load.
             ui::backdrop_shaded(cx, &ui::tmdb_size(&back, "w780"), full, 0.6, full, &[(0.0, 0.72), (0.5, 0.3), (1.0, 0.1)], &[(0.0, 0.1), (0.45, 0.1), (0.86, 1.0), (1.0, 1.0)]);
         }
+        // The words go first: the player's own title comes up in the same corner.
+        cx.g.push_alpha(ui::smooth(0.6, 1.0, a));
+        self.cover_from.set(0.0);
+        let was = self.cover_from.step01(cx, 5.0);
+        let line = 920.0 + (super::ready::LINE_Y - 920.0) * was;
         let x = ui::EDGE;
         // The name waits a moment for the logo, so it isn't first the one and then the other.
         let logo = self.logo.clone();
@@ -1565,7 +1599,7 @@ impl Player {
         if logo_in || none || age > 2500.0 {
             let name = file_title(cx, &self.f);
             let episode = crate::util::has(&self.f, "season");
-            let foot = if episode { 812.0 } else { 866.0 };
+            let foot = line - if episode { 108.0 } else { 54.0 };
             let h = match cx.picture(&logo) {
                 Some(p) if p.w > 0.0 && p.h > 0.0 => p.h * (820.0 / p.w).min(210.0 / p.h),
                 _ => cx.tx.wrap(display(76.0, 700), &name, 1000.0, 2).len() as f32 * 76.0 * 1.02,
@@ -1577,17 +1611,23 @@ impl Player {
         }
         if !self.failed {
             let (w, _) = ui::waiting(cx);
-            cx.g.push_alpha(w);
-            ui::ghost_wave(cx, 0.0, 1920.0, 920.0, 12.0);
+            if was > 0.0 {
+                cx.g.push_alpha(was);
+                ui::fill_wave(cx, line, 12.0, self.cover_fill, false);
+                cx.g.pop_alpha();
+            }
+            cx.g.push_alpha(w * (1.0 - was));
+            ui::ghost_wave(cx, 0.0, 1920.0, line, 12.0);
             let from = self.start_at.max(self.open_at);
             let words = match self.spinner.as_deref() {
                 Some(l) if l != t!("Loading…") => String::from(l),
                 _ if from > 30.0 => t!("Picking up at {0}…", logic::fmt_time(from)),
                 _ => String::from(t!("Loading…")),
             };
-            cx.tx.draw_fit(&mut cx.g, body(28.0, 400), &words, x, 958.0, 1700.0, ui::dust());
+            cx.tx.draw_fit(&mut cx.g, body(28.0, 400), &words, x, line + 38.0, 1700.0, ui::dust());
             cx.g.pop_alpha();
         }
+        cx.g.pop_alpha();
         cx.g.pop_alpha();
     }
     fn draw_asking(&mut self, cx: &mut Cx) {
@@ -1654,14 +1694,14 @@ fn language_name(tag: &str) -> String {
     };
     if name.is_empty() { tag.to_uppercase() } else { String::from(name) }
 }
-/// Mono, Stereo, 5.1, 7.1 (else "N ch"); "" when unknown.
+/// Mono, Stereo, 5.1 surround, 7.1 surround (else "N ch"); "" when unknown.
 fn channels_name(n: i64) -> String {
     match n {
         n if n <= 0 => String::new(),
         1 => String::from(t!("Mono")),
         2 => String::from(t!("Stereo")),
-        6 => String::from("5.1"),
-        8 => String::from("7.1"),
+        6 => String::from(t!("5.1 surround")),
+        8 => String::from(t!("7.1 surround")),
         n => alloc::format!("{} ch", n),
     }
 }
@@ -2225,6 +2265,7 @@ impl Screen for Player {
             FRESH_LINK => {
                 if res.ok() && !s(&res.json, "url").is_empty() {
                     self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
+                    self.file_audio = res.json.get("audioTracks").cloned().unwrap_or(Value::Null);
                     if self.want_audio.is_empty() {
                         self.want_audio = String::from(s(&res.json, "preferAudio"));
                     }
@@ -2319,6 +2360,7 @@ impl Screen for Player {
                     return;
                 }
                 self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
+                self.file_audio = res.json.get("audioTracks").cloned().unwrap_or(Value::Null);
                 if self.want_audio.is_empty() {
                     self.want_audio = String::from(s(&res.json, "preferAudio"));
                 }

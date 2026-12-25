@@ -531,7 +531,7 @@ pub fn waiting(cx: &mut Cx) -> (f32, f64) {
     cx.wait = (since, cx.now);
     let age = cx.now - since;
     // Smooth while it's likely to be over soon, then at a calm rate.
-    if age < 12_000.0 {
+    if age < 45_000.0 {
         cx.moving = true;
     } else {
         cx.ambient = true;
@@ -569,10 +569,25 @@ pub fn ghost_wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32) {
     let pts: alloc::vec::Vec<(f32, f32)> = (0..=n).map(|i| at(x0 + (x1 - x0) * i as f32 / n as f32)).collect();
     cx.g.stroke(&pts, 2.0, edge(0.2));
     let mid = light_x(cx);
-    run(cx, mid, 210.0, x0, x1, &at);
+    run(cx, mid, 210.0, x0, x1, bulb(), &at);
+}
+/// The same line across the screen when it's known how far along things are: flat and in the accent up to `p`, a wave
+/// from there, and the light runs along all of it (`live`: still going).
+pub fn fill_wave(cx: &mut Cx, y: f32, high: f32, p: f32, live: bool) {
+    let end = 1920.0 * p.clamp(0.0, 1.0);
+    let at = |x: f32| (x, y + high * smooth(end + 12.0, end + 200.0, x) * libm::sinf(x / 30.0));
+    let n = libm::ceilf((1920.0 - end) / 12.0).max(1.0) as usize;
+    let pts: alloc::vec::Vec<(f32, f32)> = (0..=n).map(|i| at(end + (1920.0 - end) * i as f32 / n as f32)).collect();
+    cx.g.stroke(&pts, 2.0, edge(0.2));
+    cx.g.fill(rect(0.0, y - 2.0, end, 4.0), bulb());
+    if live {
+        let mid = light_x(cx);
+        run(cx, mid, 210.0, 0.0, end, paper().alpha(0.85), &at);
+        run(cx, mid, 210.0, end, 1920.0, bulb(), &at);
+    }
 }
 /// The lit stretch of a wave: `half` px each way around `mid`, fading out at both ends.
-fn run(cx: &mut Cx, mid: f32, half: f32, x0: f32, x1: f32, at: &dyn Fn(f32) -> (f32, f32)) {
+fn run(cx: &mut Cx, mid: f32, half: f32, x0: f32, x1: f32, c: Rgba, at: &dyn Fn(f32) -> (f32, f32)) {
     const PIECES: usize = 28;
     let step = half * 2.0 / PIECES as f32;
     for i in 0..PIECES {
@@ -580,7 +595,7 @@ fn run(cx: &mut Cx, mid: f32, half: f32, x0: f32, x1: f32, at: &dyn Fn(f32) -> (
         let b = (mid - half + (i + 1) as f32 * step).min(x1);
         if b > a {
             let far = libm::fabsf((i as f32 + 0.5) / PIECES as f32 * 2.0 - 1.0);
-            cx.g.stroke(&[at(a), at(b)], 4.0, bulb().alpha(1.0 - far * far));
+            cx.g.stroke(&[at(a), at(b)], 4.0, c.alpha(1.0 - far * far));
         }
     }
 }
@@ -609,7 +624,7 @@ pub fn hold_on(cx: &mut Cx, y: f32, words: &str, over: bool) {
     let pts: alloc::vec::Vec<(f32, f32)> = (0..=50).map(|i| swing(x0 + 6.0 * i as f32)).collect();
     cx.g.stroke(&pts, 2.0, edge(0.4));
     let at = ((cx.now - cx.wait.0).max(0.0) % 1500.0 / 1500.0) as f32;
-    run(cx, x0 - 70.0 + 440.0 * at, 70.0, x0, x1, &swing);
+    run(cx, x0 - 70.0 + 440.0 * at, 70.0, x0, x1, bulb(), &swing);
     for (n, l) in lines.iter().enumerate() {
         cx.tx.draw_center(&mut cx.g, f, l, 960.0, y + 52.0 + n as f32 * 42.0, paper());
     }
