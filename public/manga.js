@@ -411,9 +411,6 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
     else kids.push(...homeBody());
     root.replaceChildren(h('div', { class: 'mg' }, kids));
     if (staged) firstCovers();
-    // Row numbers (Phase draws them before each heading): written here, because each row skips layout off screen
-    // (content-visibility), which also walls off CSS counters, so every row said 01 (ebi 12-16).
-    root.querySelectorAll('.mg :is(.bk-block-title, .bk-h3, .os-h2, .mg-h3, .mg-list-title)').forEach((el, i) => { el.dataset.n = String(i + 1).padStart(2, '0'); });
   }
 
   // Someone who hasn't read or followed a comic here yet (unknown while the shelf is loading or can't be read: no).
@@ -954,13 +951,10 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
   // A switch inside one section (Trending's types, the moods, Everything | Following) redraws just that section. A whole
   // render() rebuilt every row above it too, whose off-screen sizes are only estimates (content-visibility), so the
   // page jumped on every pick (ebi 12-20).
-  const HEADS = '.bk-block-title, .bk-h3, .os-h2, .mg-h3, .mg-list-title';
   function swapSection(from, build) {
     const old = from.closest('section');
     if (!old?.isConnected) { render(); return; }
     const next = build();
-    const nums = [...old.querySelectorAll(HEADS)].map((el) => el.dataset.n);
-    next.querySelectorAll(HEADS).forEach((el, i) => { if (nums[i]) el.dataset.n = nums[i]; });
     const hadFocus = old.contains(document.activeElement);
     old.replaceWith(next);
     if (hadFocus) next.querySelector('.os-switch-tab[aria-pressed="true"]')?.focus({ preventScroll: true });

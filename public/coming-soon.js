@@ -19,12 +19,13 @@ export function shortDate(iso, today = todayIso()) {
   return new Date(`${iso}T12:00:00Z`).toLocaleDateString(langTag, opts).replace(/^([^\s,]+),/, '$1'); // "Wed, 18 Nov" in some browsers
 }
 // The date as a two-line readout for the poster: a small tag line (weekday, or the year when it isn't this one) over "15 Dec".
+// Months are three letters here ("Sep", "mar", "jun"): the cell is narrow, and the full date is in its aria-label.
 export function dateReadout(iso, today = todayIso()) {
   if (!isIso(iso)) return null;
   const d = new Date(`${iso}T12:00:00Z`);
   const tag = iso.slice(0, 4) !== today.slice(0, 4) ? iso.slice(0, 4)
     : d.toLocaleDateString(langTag, { weekday: 'short', timeZone: 'UTC' }).replace(/[.,]$/, '');
-  const main = d.toLocaleDateString(langTag, { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/\.$/, '');
+  const main = d.toLocaleDateString(langTag, { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/\.$/, '').replace(/(\p{L}{3})\p{L}+$/u, '$1');
   return { tag, main };
 }
 // "today", "tomorrow", "in 3 days", "in 2 weeks", "in 3 months".

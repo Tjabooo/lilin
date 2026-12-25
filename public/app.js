@@ -1747,9 +1747,27 @@ function carousel(title, list, seeAll = null, cls = '') {
       h('div', { class: 'carousel-controls' }, seeAll, prev, next)), list);
   observer = new ResizeObserver(later);
   observer.observe(list);
+  loadAhead(list);
   if (!cls) searchCtrl?.signal.addEventListener('abort', () => observer.disconnect(), { once: true }); // Discover rows
   later();
   return section;
+}
+
+// A row's first pictures are fetched while it's still a few screens away, and a row that's being swiped keeps some
+// ready. Left to the browser, a lazy picture in a row it's skipping (content-visibility) waited until the row was
+// on screen, so scrolling fast met empty boxes (ebi 12-25).
+const AHEAD = 8;
+const wake = (list, from = 0) => { for (const li of [...list.children].slice(from, from + AHEAD)) for (const img of li.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager'; };
+let aheadSeen = null;
+function loadAhead(list) {
+  if (!globalThis.IntersectionObserver) return;
+  aheadSeen ||= new IntersectionObserver((seen) => { for (const e of seen) if (e.isIntersecting) { aheadSeen.unobserve(e.target); wake(e.target); } }, { rootMargin: '0px 0px 2400px 0px' });
+  aheadSeen.observe(list);
+  let from = 0;
+  list.addEventListener('scroll', () => {
+    const w = list.firstElementChild?.offsetWidth, first = w ? Math.floor(list.scrollLeft / w) : 0;
+    if (first >= from) { from = first + 4; wake(list, first); }
+  }, { passive: true });
 }
 
 // Layout reads for many rows in one frame: every row measured first, then every row changed. Measure, change,
@@ -1763,6 +1781,14 @@ function inOneFrame(measure, apply) {
 
 function row(r) {
   return carousel(r.title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': r.title }, r.items.map(titleCard)), seeAllFor(r));
+}
+
+// One row per tab has big posters on phones (phase.css .is-big), so a long page isn't the same row twelve times (ebi 12-25).
+// Drawn at that size, TMDB's 342 px poster is soft on a sharp screen: the 500 px one.
+function bigRow(section) {
+  if (!section) return;
+  section.classList.add('is-big');
+  if (innerWidth < 600) for (const img of section.querySelectorAll('.poster img')) img.src = img.src.replace('/t/p/w342/', '/t/p/w500/');
 }
 
 // ---------- shared by the billboard, peek and title pages ----------
@@ -2271,6 +2297,13 @@ async function forYouRows(seeds, signal) {
   const row = items.length >= 4 ? carousel(T('For you'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('For you') }, items.map(titleCard)), forYouSeeAll(), 'home-shelf') : null;
   return { row, because: becauseRows(groups, row ? items : []) };
 }
+// "Because you watched Gilmore Girls": on phones the reason sits in the small line over the title (phase.js) and the
+// title is one line, "Gilmore Girls". The heading keeps all its words for screen readers.
+function splitLead(heading, pattern) {
+  const [before, after] = pattern.split('\u0000'), text = heading.textContent;
+  if (!before || after || !text.startsWith(before)) return; // a language that puts the name first keeps one whole line
+  heading.replaceChildren(h('span', { class: 'shelf-lead' }, before), text.slice(before.length));
+}
 function becauseRows(groups, shown) {
   const key = (t) => `${t.type}:${t.id}`;
   const seen = new Set(shown.map(key));
@@ -2282,7 +2315,9 @@ function becauseRows(groups, shown) {
     if (items.length < 5) continue;
     items.forEach((t) => seen.add(key(t)));
     const name = g.seed.title, title = T('Because you watched {0}', name.length > 38 ? `${name.slice(0, 36).replace(/\s+\S*$/, '')}…` : name); // two lines on a phone, not four
-    rows.push(carousel(title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': title }, items.map(titleCard)), forYouSeeAll(), 'home-shelf because-shelf'));
+    const row = carousel(title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': title }, items.map(titleCard)), forYouSeeAll(), 'home-shelf because-shelf');
+    splitLead(row.querySelector('h3'), T('Because you watched {0}', '\u0000'));
+    rows.push(row);
   }
   if (!rows.length) return null;
   const out = document.createDocumentFragment();
@@ -2565,6 +2600,7 @@ async function renderDiscover() {
       ? [...ani.main.slice(0, 2).map(aniBlock), lilinBlock, ...ani.liked.map(aniBlock), ...ani.main.slice(2).map(aniBlock)]
       : [{ id: tmdbIds[0], title: rawRows[0]?.title, el: trending }, lilinBlock,
         ...rest.map((el, i) => ({ id: tmdbIds[i + 1], title: rawRows[i + 1].title, el }))];
+    bigRow(listBlocks.find((b) => b.id !== ANIME_TOP && b.el?.matches?.('.shelf') && !b.el.querySelector('.cs-items'))?.el);
     const moodsBlock = ani
       ? { id: 'moods', title: T('Genres'), el: rowSlot(Promise.resolve(tabMoods).then((m) => animeHome.genreBlock(animeSections(data.rows, m?.moods).genres)), signal, 'moods') }
       : { id: 'moods', title: T('Moods'), el: rowSlot(moods, signal, 'moods') };
@@ -3947,11 +3983,12 @@ function episodeList(c) {
     ].filter(Boolean);
     const menu = seasonItems.length > 0 && rowActions(T('More for {0}', `${t.title} · ${label(se)}`), seasonItems);
     const summary = se.total ? plural(se.total, 'episode') : '';
+    const alone = !picker && !menu; // one season and no ⋯: the count sits beside the heading instead of on a line of its own
     section.replaceChildren(
-      h('h3', {}, T('Episodes')),
+      h('h3', {}, T('Episodes'), alone && se.total > 0 && h('span', { class: 'ep-count' }, h('span', { 'aria-hidden': 'true' }, se.total), h('span', { class: 'sr-only' }, ` · ${summary}`))),
       timePlanUi.finishLine(t.id), // timeplan: "6 episodes left · 4 h 12 min", and when you'd finish at your pace
       picker,
-      h('div', { class: 'season-head' }, h('p', { class: 'muted' }, summary), menu),
+      !alone && h('div', { class: 'season-head' }, h('p', { class: 'muted' }, summary), menu),
       fillerGuide.seasonLine(guide, n, () => draw()), // filler
       seasonVersionPick(ready, () => draw()),
       upgradeLine,
@@ -4003,7 +4040,7 @@ function episodeRowOf(c, row, hide) {
     h('p', { class: 'ep-title', title: (!hide?.title && f?.file) || null }, name),
     h('p', { class: 'ep-meta' }, meta.filter(Boolean).map((x) => (x instanceof Node ? x : h('span', {}, x)))),
     hide ? spoilers.note() : ep.overview && h('p', { class: 'ep-overview' }, ep.overview),
-    !hide && titleDetails.episodeCredits(ep)); // details: the episode's director, writers and guests, folded
+    !hide && !airs && titleDetails.episodeCredits(ep)); // details: the episode's director, writers and guests, folded
   const seen = seenEpisode(tvT.id != null ? `tv:${tvT.id}` : titleKeyOf(f), season, k);
   const bolt = () => h('span', { class: 'instant-mark' }, icon('bolt'), h('span', { class: 'sr-only' }, T('Plays instantly')));
   // Watched / not watched by hand, for any episode that has aired (copy or not).
@@ -4068,9 +4105,13 @@ function episodeRowOf(c, row, hide) {
   const waitItem = airs && k != null && season != null && tvT.id != null ? waitsUI.episodeItem(tvT, season, k) : null;
   const waiting = waitItem && waitsUI.waitingFor({ type: 'tv', tmdbId: tvT.id, season, episode: k })
     && h('span', { class: 'wt-tag' }, icon('bell'), T('Waiting'));
-  return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}`, 'data-episode': k },
-    press || h('div', { class: 'ep-art' }, art),
-    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day, waiting, !airs && rowScore()]),
+  // Not out yet and no picture of its own: no picture at all. The show's backdrop on every coming row was the same
+  // photo eight times over (ebi 12-25).
+  const bare = airs && !press && !ep.still && !f?.still;
+  const airsMark = airs && h('span', { class: `ep-airs${ep.airDate === localToday() ? ' is-today' : ''}` }, ep.airDate === localToday() ? T('Airs today') : airs);
+  return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}${bare ? ' no-art' : ''}`, 'data-episode': k, 'data-airs': airs ? ep.airDate : null },
+    press || (!bare && h('div', { class: 'ep-art' }, art)),
+    body([freshEpisode(ep.airDate) && !airs && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airsMark || day, waiting, !airs && rowScore()]),
     (copy || mark() || startable || waitItem) && rowMenu(T('More for {0}', name), [
       waitItem,
       mark(),
@@ -4119,6 +4160,7 @@ async function markSeasonSeen(key, season, episodes, seen, title, files, redraw)
     () => markEpisodeSeen(key, season, changed, !seen, title, [], redraw));
 }
 // "Airs 3 Dec 2026" for an episode whose air date (TMDB's YYYY-MM-DD) is still ahead, else null.
+const localToday = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD where you are
 function airsLabel(airDate) {
   const date = airDate && new Date(`${airDate}T12:00:00`);
   if (!date || !(date > new Date())) return null;
@@ -5579,7 +5621,13 @@ const timePlanUi = createTimePlanUi({ h, icon, api, carousel, wideArt, episodeLa
   play: (x, opener) => playTitle({ t: { type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop },
     ...(x.type === 'tv' ? { season: x.season, episode: x.episode } : {}) }, opener),
   fileFor: (x) => { const show = state.libraryShows.find((s) => Number(s.tmdbId) === Number(x.id)); return show ? [...state.library, ...state.server].find((f) => f.show === show.id && f.season === x.season && f.episode === x.episode) || null : null; },
-  seenCount: (id) => state.seen?.[`tv:${id}`]?.length || 0 });
+  seenCount: (id) => state.seen?.[`tv:${id}`]?.length || 0,
+  // What Continue watching shows on this tab, as `tv:1399` / `movie:603`; nothing when that row is hidden (Customize home).
+  continuing: () => {
+    if (state.me?.settings?.home?.[disc.type]?.hidden?.includes('continue')) return new Set();
+    const ids = new Map(state.libraryShows.map((s) => [s.id, s.tmdbId]));
+    return new Set(continueItems(state.library.filter(homeType), homeType).map(({ f }) => (f.season != null || f.show ? `tv:${ids.get(f.show) ?? f.tmdbId}` : `movie:${f.tmdbId}`)));
+  } });
 // Time-of-day Discover: a warm morning row and look, a dark late-night one (daypart.js).
 // taste: You → Your taste (taste.js). Saved quietly; For you reads it from state.me on its next draw.
 const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => tasteOf(state.me),

@@ -7,7 +7,7 @@
 //   upNextNote()  the player's Up next card after 23:00: "Next one ends at 00:47".
 // Clock text is always this device's own time; the server only gets the time zone to tell evenings from days.
 import { T } from './i18n.js';
-import { LENGTHS, lengthToAsk, finishKind, finishDay, nextEndsAt, bingeHour } from './time-plan.js';
+import { LENGTHS, withoutRepeats, lengthToAsk, finishKind, finishDay, nextEndsAt, bingeHour } from './time-plan.js';
 
 const LENGTH_KEY = 'time-plan:length'; // { v: 20 | 45 | 90 | 150 | 'bed', at }
 const CARD_SIZES = '(min-width: 1600px) 420px, (min-width: 900px) 340px, (min-width: 600px) 300px, 74vw'; // --row-wide
@@ -92,15 +92,16 @@ export function createTimePlanUi(ui) {
     const chooser = h('div', { class: 'segmented fit-lengths', role: 'group', 'aria-label': T('How long have you got?') });
     const note = h('p', { class: 'muted fit-note', role: 'status' });
     // Owners: Edit → an × on every card that came from their own watching (Remove from history).
-    const edit = data.canForget ? h('button', { type: 'button', class: 'fit-edit', 'aria-pressed': 'false', onclick: () => editing(!section.classList.contains('is-editing')) }, T('Edit')) : null;
+    const edit = data.canForget ? h('button', { type: 'button', class: 'fit-edit', 'aria-pressed': 'false', onclick: () => editing(!section.classList.contains('is-editing')) }, icon('pencil'), h('span', {}, T('Edit'))) : null;
     const section = ui.carousel(name, list, edit ? h('div', { class: 'fit-tools' }, chooser, edit) : chooser, 'home-shelf continue-shelf fit-shelf');
     const heading = section.querySelector('h3');
     list.before(note);
-    let turn = 0;
+    let turn = 0, shown = data;
     function editing(on) {
       section.classList.toggle('is-editing', on);
+      paint(shown); // editing lists everything, also what Continue watching has
       edit.setAttribute('aria-pressed', String(on));
-      edit.textContent = on ? T('Done') : T('Edit');
+      edit.replaceChildren(icon(on ? 'check' : 'pencil'), h('span', {}, on ? T('Done') : T('Edit')));
       editNote();
     }
     function editNote() {
@@ -120,6 +121,7 @@ export function createTimePlanUi(ui) {
         return;
       }
       asked.clear(); // every length's answer had it
+      shown = { ...shown, items: shown.items.filter((i) => i.key !== item.key) };
       li.remove();
       list.hidden = !list.children.length;
       list.dispatchEvent(new Event('scroll'));
@@ -135,12 +137,14 @@ export function createTimePlanUi(ui) {
     if (globalThis.ResizeObserver) new ResizeObserver(showChosen).observe(chooser);
     function paint(d) {
       const { choice, minutes, bedMinutes } = d.budget;
+      shown = d;
       heading.textContent = headingFor(choice);
       // Bedtime is only on the chooser while it's on offer (late, known, and not minutes away).
       const options = [...LENGTHS.map(String), ...(bedMinutes != null ? ['bed'] : [])];
       chooser.replaceChildren(...options.map((v) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === choice),
         title: v === 'bed' ? T('Until about {0}', ui.clock(Date.now() + bedMinutes * 60000)) : null, onclick: () => pick(v) }, labels[v])));
-      const cards = d.items.map((item) => card(item, edit ? forget : null));
+      const items = section.classList.contains('is-editing') ? d.items : withoutRepeats(d.items, ui.continuing?.());
+      const cards = items.map((item) => card(item, edit ? forget : null));
       list.replaceChildren(...cards);
       list.hidden = !cards.length;
       list.scrollLeft = 0;

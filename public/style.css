@@ -114,6 +114,8 @@
   --info: #1F5FBF;
   --heart: #C2334D;
 }
+/* Phones: three whole posters and a peek at the fourth; the soft edge covers only the peek (ebi 12-25) */
+@media (max-width: 599px) { :root { --row-poster: max(92px, calc((100vw - var(--gutter) - 3 * var(--s3) - 30px) / 3)); } }
 @media (min-width: 600px) { :root { --poster-w: 140px; --row-poster: 150px; --row-wide: 300px; --head-h: 64px; } }
 @media (min-width: 900px) { :root { --poster-w: 160px; --row-poster: 172px; --row-wide: 340px; --head-h: 72px; --tabs-h: 0px; } }
 @media (min-width: 1600px) { :root { --poster-w: 200px; --row-poster: 212px; --row-wide: 420px; --head-h: 84px; --r-md: 16px; } }
@@ -138,12 +140,11 @@ body {
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--room); pointer-events: none; }
 /* Phones: iOS smears whatever scrolls under the status bar into a blur (ebi 12-16 "really annoying"). A solid strip in the
    page colour under the clock leaves it nothing to smear, and the header turns solid instead of glass once the page
-   scrolls. The home billboard keeps its full-bleed top until you scroll; the player stays black. */
+   scrolls. The player stays black. */
 @media (max-width: 899px) {
   html::after { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 9000; pointer-events: none; background: var(--velvet); }
-  html:not(.scrolled):not(.bk-lock):not(.mg-lock):has(> body.has-billboard:not(.searching):not(:has(#sheet:not([hidden]))))::after { display: none; }
   html:has(> body.in-player)::after { background: #000; }
-  .top::before { background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body .top::before { background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none; } /* body: has to beat the glass on .top::before further down */
 }
 /* Firefox (html.no-glass, set in index.html): every backdrop blur is re-rendered on scroll and under moving video, which made
    Lilin lag on fast desktops. The panels keep their tinted see-through backgrounds, just without the blur. */
@@ -283,6 +284,16 @@ html.scrolled .top::before, body.searching .top::before { opacity: 1; }
 body.has-billboard:not(.searching) .top::after { opacity: 1; }
 html.scrolled body.has-billboard .top::after { opacity: 0; }
 .top-inner { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s3); height: var(--head-h); }
+/* Lilin on an iPhone's Home Screen, iOS 26 and later: the system blurs the app's top edge down to 36px below the clock area,
+   on top of whatever we draw (ebi 12-25: a smeared logo; measured on her screenshots). Nothing on a page turns that off: WebKit
+   only skips it over a fixed solid bar when browser bars cover the page, and an app on the Home Screen has none. So the header's logo and
+   buttons start under it. anchor-name = Safari 26+; a plain px number, peek.js reads --head-h. */
+@supports (-webkit-touch-callout: none) and (anchor-name: --a) {
+  @media (display-mode: standalone) and (max-width: 599px) and (orientation: portrait) {
+    :root:not(.viewing-as) { --head-h: 84px; }
+    :root:not(.viewing-as) .top-inner { padding-top: 30px; }
+  }
+}
 .wordmark { flex: none; margin: 0; line-height: 0; }
 .wordmark a { display: block; color: inherit; text-decoration: none; border-radius: 6px; padding: 4px 2px; }
 /* The real wordmark (tools/brand.py, inline SVG): letters in the theme's text colour, the two i-dots are its bulbs, lit */
@@ -756,6 +767,8 @@ main {
 .shelf-items::-webkit-scrollbar { display: none; }
 /* Soft edges (app.js carousel): a row fades out on a side with more to scroll, instead of a hard cut. */
 .shelf-items { --fade-w: calc(var(--gutter) + 28px); --fade-l: 0px; --fade-r: 0px; }
+@media (max-width: 599px) { .shelf-items { --fade-w: 30px; } }
+@media (max-width: 599px) { .popular-why.is-one > .faces { display: none; } } /* one liker on a narrow poster: "♥ name" on one line, the face gives its room to the name */
 .shelf-items.fade-start { --fade-l: var(--fade-w); }
 .shelf-items.fade-end { --fade-r: var(--fade-w); }
 .shelf-items:is(.fade-start, .fade-end) {
@@ -1408,6 +1421,10 @@ html.sheet-lock { overflow: hidden; } /* a sheet is open (app.js showSheet): the
   background: var(--bulb); color: var(--on-bulb); box-shadow: 0 1px 4px rgb(0 0 0 / .45);
 }
 .watched-badge svg { width: 14px; height: 14px; }
+/* not out yet and no picture of its own: just the name, length and date */
+.ep.no-art { grid-template-columns: minmax(0, 1fr) auto; }
+.ep-airs.is-today { font-weight: 700; color: var(--text); }
+.ep-count { margin-left: 10px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ep.is-watched .wide-art { opacity: .6; filter: saturate(.6); transition: opacity var(--d-1), filter var(--d-1); }
 .ep.is-watched:hover .wide-art { opacity: 1; filter: none; }
 .ep.is-watched .ep-title { color: var(--text-2); }
@@ -4072,6 +4089,8 @@ html.wrapped-on { overflow: hidden; }
 .popular-why { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .popular-why .faces { flex: none; }
 .popular-why > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popular-why.is-seen { gap: 5px; color: var(--text-2); font-weight: 500; } /* "7 watched": plain like the year under other posters */
+.popular-why.is-seen svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Settings → You, People: the picture is the button that changes it */
 .profile-face { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; }

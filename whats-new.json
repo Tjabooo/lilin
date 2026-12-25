@@ -22,6 +22,38 @@
     ]
   },
   {
+    "id": "2026-12-25-hero-wave",
+    "date": "2026-12-25",
+    "title": "A calmer top on Discover",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "The wave now goes behind the people",
+        "text": "The lines on the big pictures at the top of Discover used to run straight across people’s faces. Now they pass behind them, and the small labels and ruler marks are gone. If a title’s picture doesn’t suit it, Lilin tries the title’s other pictures."
+      },
+      {
+        "kind": "improved",
+        "title": "The wave is on title pages too",
+        "text": "On a film’s or show’s page, the lines now run behind its name, edge to edge, and the frame around the picture is gone. Very long names no longer run off the side on tablets."
+      },
+      {
+        "kind": "improved",
+        "title": "Popular on Lilin is easier to read",
+        "text": "How many people have watched something now fits on one short line under the poster, and so does the name of whoever liked it."
+      },
+      {
+        "kind": "improved",
+        "title": "Slimmer buttons",
+        "text": "Rows of choices like All, Films and Shows are thinner on every page, and just as easy to tap. On phones, Edit for “Got some time?” is now a pencil beside the title, and titles on Discover sit closer to the row they belong to."
+      },
+      {
+        "kind": "fix",
+        "title": "Whole dates in Coming soon",
+        "text": "On phones, the date on a poster in Coming soon could be cut short, like “25 D…”. Now the day and month always fit."
+      }
+    ]
+  },
+  {
     "id": "2026-12-25-spoilers-off",
     "date": "2026-12-25",
     "title": "Spoilers are shown unless you hide them",
@@ -92,10 +124,11 @@
         "title": "No more magnifying glass when you hold for 2×",
         "text": "On iPhone and iPad, tapping the picture and then holding it could bring up the text magnifier over the video. It stays away now."
       },
+      { "kind": "improved", "title": "Tidier episode lists", "text": "Episodes that aren’t out yet are short, clean rows instead of the same picture again and again. The next episode sits on a slim line above the list, and the small episode markers no longer land on top of their numbers." },
       {
         "kind": "improved",
-        "title": "Less empty space on Discover",
-        "text": "On phones and tablets the rows on All, Films, Shows, Anime and Asian drama now sit closer together, with the same space between them all the way down. You see more titles without scrolling as far."
+        "title": "A calmer, tidier Discover",
+        "text": "The rows sit closer together with the same space between them, their titles are bigger, and the small numbers are gone from posters and covers, in Comics and Books too. On phones you now see three whole posters and a peek at the next. “Got 45 minutes?” no longer repeats what’s already in Continue watching, and posters are ready sooner when you scroll. Continue watching has its text on the picture, one row has bigger posters, and an arrow opens the whole row."
       },
       {
         "kind": "improved",
@@ -138,6 +171,11 @@
         "kind": "fix",
         "title": "Smaller fixes in the TV app",
         "text": "Choosing a mood now shows a title from that mood at the top. A show’s page gives its usual episode length and only counts seasons that are out. Anime starts with its English subtitles if you’ve never picked a language, as on the website, and they stay off once you turn them off. Lines in another language, and signs, now show even with subtitles off."
+      },
+      {
+        "kind": "improved",
+        "title": "Who’s watching? has a new look",
+        "text": "The screen where you choose a profile on the TV is calmer and easier to read, and a line under the row shows who you’re about to pick. The buttons are where they were. Settings, Add a profile and the TV’s sign-in screen match it. The TV gets it the next time Lilin starts or updates itself."
       }
     ],
     "push": false
@@ -151,18 +189,6 @@
         "kind": "fix",
         "title": "AirPlay no longer drops when a download finishes",
         "text": "If you started a video while it was still downloading and sent it to a TV, Lilin could switch to the finished file and cut the TV off. Now it stays on the TV, and offers full quality once you’re back on your phone. The AirPlay button also no longer goes missing when you open another video."
-      }
-    ]
-  },
-  {
-    "id": "2026-12-25-tv-who",
-    "date": "2026-12-25",
-    "title": "A new Who’s watching? on TV",
-    "items": [
-      {
-        "kind": "improved",
-        "title": "Who’s watching? has a new look",
-        "text": "The screen where you choose a profile on the TV is calmer and easier to read, and a line under the row shows who you’re about to pick. The buttons are where they were. Settings, Add a profile and the TV’s sign-in screen match it. The TV gets it the next time Lilin starts or updates itself."
       }
     ]
   },

@@ -16,6 +16,31 @@
       }
     }
   },
+  "2026-12-25-hero-wave": {
+    "title": "En lugnare topp på Upptäck",
+    "items": {
+      "The wave now goes behind the people": {
+        "title": "Vågen går nu bakom personerna",
+        "text": "Linjerna på de stora bilderna högst upp på Upptäck gick förut rakt över folks ansikten. Nu går de bakom dem, och de små etiketterna och linjalstrecken är borta. Passar inte bilden provar Lilin titelns andra bilder."
+      },
+      "The wave is on title pages too": {
+        "title": "Vågen finns på titelsidorna också",
+        "text": "På en films eller series sida går linjerna nu bakom namnet, från kant till kant, och ramen runt bilden är borta. Väldigt långa namn går inte längre utanför kanten på surfplattor."
+      },
+      "Popular on Lilin is easier to read": {
+        "title": "Populärt på Lilin är lättare att läsa",
+        "text": "Hur många som har sett något får nu plats på en kort rad under postern, och det får även namnet på den som gillade det."
+      },
+      "Slimmer buttons": {
+        "title": "Smalare knappar",
+        "text": "Rader med val som Alla, Filmer och Serier är tunnare på alla sidor, och lika lätta att trycka på. På mobilen är Redigera för ”Har du en stund?” nu en penna bredvid rubriken, och rubrikerna på Upptäck sitter närmare raden de hör till."
+      },
+      "Whole dates in Coming soon": {
+        "title": "Hela datum i Kommer snart",
+        "text": "På telefonen kunde datumet på en poster i Kommer snart kapas, som ”25 D…”. Nu får dag och månad alltid plats."
+      }
+    }
+  },
   "2026-12-25-spoilers-off": {
     "title": "Spoilers visas om du inte döljer dem",
     "items": {
@@ -69,13 +94,17 @@
         "title": "Inget förstoringsglas när du håller för 2×",
         "text": "På iPhone och iPad kunde textens förstoringsglas dyka upp över videon när du tryckte på bilden och sedan höll in. Nu håller det sig borta."
       },
-      "Less empty space on Discover": {
-        "title": "Mindre tomrum på Upptäck",
-        "text": "På telefoner och surfplattor ligger raderna på Alla, Filmer, Serier, Anime och Asiatiskt drama nu tätare, med samma avstånd mellan dem hela vägen ner. Du ser fler titlar utan att bläddra lika långt."
+      "A calmer, tidier Discover": {
+        "title": "Ett lugnare och prydligare Upptäck",
+        "text": "Raderna ligger tätare med samma avstånd mellan sig, rubrikerna är större och de små siffrorna är borta från affischer och omslag, även i Manga och Böcker. På telefonen ser du nu tre hela affischer och en skymt av nästa. ”Har du 45 minuter?” upprepar inte längre det som redan finns i Fortsätt titta, och affischerna är klara tidigare när du bläddrar. Fortsätt titta har texten på bilden, en rad har större affischer och en pil öppnar hela raden."
       },
       "Posters match the season being watched": {
         "title": "Affischen följer säsongen som ses",
         "text": "Vänner och profiler visar nu affischen för säsongen någon tittar på, inte seriens nyaste. Säsong 1 av True Detective dyker inte längre upp som Night Country. En säsong utan egen affisch får fortfarande seriens."
+      },
+      "Tidier episode lists": {
+        "title": "Prydligare avsnittslistor",
+        "text": "Avsnitt som inte har kommit ut än är korta, rena rader i stället för samma bild om och om igen. Nästa avsnitt står på en smal rad ovanför listan, och de små avsnittsmarkeringarna hamnar inte längre ovanpå sina siffror."
       }
     }
   },
@@ -105,6 +134,10 @@
       "Smaller fixes in the TV app": {
         "title": "Mindre fixar i tv-appen",
         "text": "När du väljer en stämning visas nu en titel ur den högst upp. En series sida visar hur långa avsnitten brukar vara och räknar bara säsonger som har kommit ut. Anime börjar med sina engelska undertexter om du aldrig valt språk, precis som på webben, och de förblir av när du har stängt av dem. Repliker på ett annat språk, och skyltar, visas nu även med undertexterna av."
+      },
+      "Who’s watching? has a new look": {
+        "title": "Vem tittar? har fått ett nytt utseende",
+        "text": "Skärmen där du väljer profil på tv:n är lugnare och lättare att läsa, och en linje under raden visar vem du är på väg att välja. Knapparna sitter där de satt. Inställningar, Lägg till en profil och tv:ns inloggning har samma utseende. Tv:n får det nästa gång Lilin startar eller uppdaterar sig."
       }
     }
   },
@@ -114,15 +147,6 @@
       "AirPlay no longer drops when a download finishes": {
         "title": "AirPlay bryts inte längre när en nedladdning blir klar",
         "text": "Om du startade en video medan den laddades ner och skickade den till en tv kunde Lilin byta till den färdiga filen och koppla bort tv:n. Nu är den kvar på tv:n, och full kvalitet erbjuds när du är tillbaka på mobilen. AirPlay-knappen försvinner inte heller längre när du öppnar en ny video."
-      }
-    }
-  },
-  "2026-12-25-tv-who": {
-    "title": "Nya Vem tittar? på tv:n",
-    "items": {
-      "Who’s watching? has a new look": {
-        "title": "Vem tittar? har fått ett nytt utseende",
-        "text": "Skärmen där du väljer profil på tv:n är lugnare och lättare att läsa, och en linje under raden visar vem du är på väg att välja. Knapparna sitter där de satt. Inställningar, Lägg till en profil och tv:ns inloggning har samma utseende. Tv:n får det nästa gång Lilin startar eller uppdaterar sig."
       }
     }
   },

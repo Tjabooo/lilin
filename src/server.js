@@ -34,7 +34,7 @@ import { createCopyCheck } from './copy-check.js'; // only cinema recordings of 
 import { startWeb as startWebSignIn, tvExtras as tvSignInExtras, placeOf as signInPlace, WEB_TTL_MS } from './signin-link.js';
 import { createJellyfin } from './jellyfin.js';
 import * as load from './load.js';
-import { sendFileBody, goneSignal } from './send-file.js';
+import { sendFileBody, goneSignal, pipeFile, PICTURE_HEADERS } from './send-file.js';
 import { tizenHevcTag } from './mp4-keyframes.js';
 import * as screenTime from './screentime.js';
 import * as clips from './clips.js';
@@ -188,7 +188,8 @@ import { ensurePlayhead } from './setup/playhead.js';
 
 import { APP_DIR, DATA_DIR, CACHE_DIR, PUBLIC_DIR, dataDirProblem, ensureDataDir, closeSecrets } from './paths.js';
 import * as preview from './preview.js';
-import { pickBackdrop } from './backdrop.js';
+import { pickBackdrop, rankBackdrops } from './backdrop.js';
+import { createHeroCutouts } from './hero-cutouts.js'; // the wave behind the people on Discover's big pictures
 import { createComingSoon } from './coming-soon.js'; // comingsoon: Discover's Coming soon row and page
 import { isHollow } from './hollow.js'; // a switched-off episode's file with hardly any data in it
 import { KeepAhead, WATCHING_DAYS } from './keep-ahead.js'; // the next episodes of what someone watches, until they're here
@@ -1277,22 +1278,37 @@ function titlePageData(type, id) {
 // titles TMDB hasn't tagged yet.
 const BILLBOARD_SKIP_KEYWORDS = new Set([195669, 285672]); // ecchi, etchi
 const BILLBOARD_SKIP = new Set(['tv:334504']); // The Lonely Snow Widow and the Cursed Ring (untagged)
+// A picture chosen by hand, for a title whose best liked one says little or puts everyone at the edge.
+const BILLBOARD_PICTURE = new Map([
+  ['tv:224377', '/6jQfoieBZOZxGpxfdzjgskDD9l9.jpg'], // Harry Potter: the three of them at Hogwarts
+  ['movie:1170608', '/1cxzpqTYfHFgsheowsxbijkPnq8.jpg'], // Dune: Part Three: Paul and Chani back to back
+]);
 async function bannerArt(t) {
-  if (!['movie', 'tv'].includes(t.type) || !Number.isSafeInteger(t.id)) return t;
+  if (!['movie', 'tv'].includes(t.type) || !Number.isSafeInteger(t.id)) return heroCutouts.dress(t, [t.backdrop]); // SVT Play
   if (BILLBOARD_SKIP.has(`${t.type}:${t.id}`)) return null;
   const d = await Promise.race([titlePageData(t.type, t.id), new Promise((r) => setTimeout(r, 2500, null).unref())]).catch(() => null);
   const kw = d?.keywords?.results || d?.keywords?.keywords || [];
   if (kw.some((k) => BILLBOARD_SKIP_KEYWORDS.has(k.id))) return null;
-  const file = pickBackdrop(d?.images?.backdrops);
-  return file ? { ...t, backdrop: `${TMDB_IMG}w780${file}` } : t;
+  const ranked = rankBackdrops(d?.images?.backdrops), chosen = BILLBOARD_PICTURE.get(`${t.type}:${t.id}`);
+  const files = (ranked.includes(chosen) ? [chosen] : ranked).map((f) => `${TMDB_IMG}w780${f}`);
+  return heroCutouts.dress(files.length ? { ...t, backdrop: files[0] } : t, files.length ? files : [t.backdrop]);
 }
+const heroCutouts = createHeroCutouts({ dir: path.join(CACHE_DIR, 'hero-cutouts'), python: process.env.HERO_CUTOUT_PYTHON || null,
+  models: process.env.HERO_CUTOUT_MODELS || path.join(CACHE_DIR, 'hero-models'), log: (line) => console.log(line) });
+// Looked at before anyone opens Discover, so a title that starts trending has its wave when it's first seen.
+async function warmHero() {
+  if (!tmdbOn()) return;
+  for (const type of Object.keys(HOME_ROWS)) await discoverHome(type).catch(() => {});
+  await docsHome().catch(() => {});
+}
+if (heroCutouts.on) { setTimeout(warmHero, 40_000).unref(); setInterval(warmHero, 3600_000).unref(); }
 
 async function discoverHome(type) {
   const rows = HOME_ROWS[type] || HOME_ROWS.all;
   const lists = await Promise.all(rows.map(([key]) => (comingSoon.handles(key) ? comingSoon.list(key, 1, { wait: 2500 }) // comingsoon: skipped until built
     : newEpisodes.handles(key) ? newEpisodes.list(key, 1, { wait: 2500 }) : discoverList(key)).catch(() => null)));
-  const featured = (await Promise.all((lists[0]?.results || []).filter((t) => t.backdrop && t.overview).slice(0, 8).map(bannerArt)))
-    .filter(Boolean).slice(0, 6);
+  const featured = (await Promise.all((lists[0]?.results || []).filter((t) => t.backdrop && t.overview).slice(0, 10).map(bannerArt)))
+    .filter(Boolean).sort((a, b) => (heroCutouts.on ? Boolean(b.cut) - Boolean(a.cut) : 0)).slice(0, 6); // still being looked at: waits behind those with a wave
   return {
     featured,
     rows: rows.map(([key, title], i) => ({ key, title: translate(title), items: lists[i]?.results || [] })).filter((r) => r.items.length),
@@ -1393,6 +1409,10 @@ async function discoverGenre({ type, movieGenre, tvGenre, sort, page }) {
 const docs = createDocumentaries({
   tmdb: (endpoint, params) => cachedTmdb(endpoint, params), mapTitle, svtCategory: svt.svtCategory, svtOn: svt.svtEnabled, translate, language: currentLanguage,
 });
+async function docsHome() {
+  const data = await docs.home();
+  return data?.featured ? { ...data, featured: (await Promise.all(data.featured.map(bannerArt))).filter(Boolean) } : data;
+}
 
 // details: More details on title pages (crew, facts, links, soundtrack from Wikidata + MusicBrainz)
 const titleDetails = createDetails({
@@ -8068,6 +8088,12 @@ async function handleApi(req, res, url) {
     const plays = new Set((url.searchParams.get('plays') || '').split(',').filter(Boolean));
     return sendJson(res, 200, await convertStatusFor(user, plays));
   }
+  if (p.startsWith('/api/hero-cut/')) {
+    const file = heroCutouts.file(p.slice('/api/hero-cut/'.length));
+    if (!file || !fs.existsSync(file)) return sendJson(res, 404, { error: 'Not found' });
+    res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=2592000, immutable', ...PICTURE_HEADERS });
+    return pipeFile(res, file);
+  }
   if (p === '/api/discover/home') {
     return sendJson(res, 200, withoutDisliked(user, await discoverHome(url.searchParams.get('type') || 'all')));
   }
@@ -8383,7 +8409,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { results, indexing: quotes.status().indexing });
   }
   // ---- documentaries ----
-  if (p === '/api/docs/home') return sendJson(res, 200, withoutDisliked(user, await docs.home()));
+  if (p === '/api/docs/home') return sendJson(res, 200, withoutDisliked(user, await docsHome()));
   if (p === '/api/docs/category') {
     const page = Math.max(1, Math.min(500, Number(url.searchParams.get('page')) || 1));
     const data = await docs.category(url.searchParams.get('id'), {
