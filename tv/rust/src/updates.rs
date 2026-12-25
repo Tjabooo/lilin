@@ -26,6 +26,8 @@ const KEY: &str = "lilin:tv-refreshed";
 pub struct Updates {
     /// The version this TV runs: the server's first answer after the start.
     running: String,
+    /// Its number, the one people see (0: the server hasn't said).
+    pub number: i64,
     hidden_at: f64,
     /// Back on screen, not checked yet: when, and how long it was away.
     back: Option<(f64, f64)>,
@@ -94,10 +96,14 @@ impl Updates {
         if self.running.is_empty() {
             if r.ok() {
                 self.running = s(&r.json, "app").to_string();
+                self.number = number(r);
             }
             return;
         }
         if !self.newer(r) {
+            if r.ok() && s(&r.json, "app") == self.running {
+                self.number = number(r).max(self.number);
+            }
             return;
         }
         let forced = r.json.get("now").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -121,6 +127,10 @@ impl Updates {
     }
 }
 
+/// The number of the server's version in an answer (0 = none).
+pub fn number(r: &Res) -> i64 {
+    i(&r.json, "number").unwrap_or(0)
+}
 /// The Android app's own version in an answer (0 = none).
 pub fn android(r: &Res) -> i32 {
     i(&r.json, "android").unwrap_or(0) as i32

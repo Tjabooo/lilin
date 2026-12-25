@@ -47,7 +47,7 @@ enum What {
 struct Opt {
     what: What,
     name: &'static str,
-    help: &'static str,
+    help: String,
     choices: Vec<String>,
     /// The choice in force (None: a button that does something).
     on: Option<usize>,
@@ -87,22 +87,22 @@ impl Settings {
         match self.parts()[self.part].0 {
             Part::Watching => {
                 if self.mine {
-                    out.push(Opt { what: What::SkipIntro, name: t!("Skip intro"), help: t!("A button while the opening titles play, or straight past them."),
+                    out.push(Opt { what: What::SkipIntro, name: t!("Skip intro"), help: String::from(t!("A button while the opening titles play, or straight past them.")),
                         choices: words(&[t!("Show the button"), t!("Skip by itself")]), on: Some((cx.state.setting("skipIntro") == "auto") as usize) });
                 }
-                out.push(Opt { what: What::Autoplay, name: t!("Autoplay next episode"), help: t!("On this TV. Off: the next one waits until you press OK."),
+                out.push(Opt { what: What::Autoplay, name: t!("Autoplay next episode"), help: String::from(t!("On this TV. Off: the next one waits until you press OK.")),
                     choices: words(&[t!("On"), t!("Off")]), on: Some(!player::autoplay_on() as usize) });
                 if self.mine {
                     let n = cx.state.me.get("settings").and_then(|v| crate::util::i(v, "stillWatching")).unwrap_or(3);
-                    out.push(Opt { what: What::Still, name: t!("Still watching?"), help: t!("Asks when this many episodes have played on their own."),
+                    out.push(Opt { what: What::Still, name: t!("Still watching?"), help: String::from(t!("Asks when this many episodes have played on their own.")),
                         choices: alloc::vec![2.to_string(), 3.to_string(), 4.to_string(), String::from(t!("Never"))], on: Some(match n { 2 => 0, 4 => 2, 0 => 3, _ => 1 }) });
-                    out.push(Opt { what: What::Filler, name: t!("Filler in anime"), help: t!("Filler episodes aren’t part of the main story."),
+                    out.push(Opt { what: What::Filler, name: t!("Filler in anime"), help: String::from(t!("Filler episodes aren’t part of the main story.")),
                         choices: words(&[t!("Play them"), t!("Skip them")]), on: Some((cx.state.setting("skipFiller") == "skip") as usize) });
                 }
             }
             Part::Subtitles => {
-                out.push(Opt { what: What::SubSize, name: t!("Size"), help: "", choices: crate::subs::sizes(), on: Some(cx.subs.size) });
-                out.push(Opt { what: What::SubStyle, name: t!("Style"), help: "", choices: crate::subs::styles(), on: Some(cx.subs.style) });
+                out.push(Opt { what: What::SubSize, name: t!("Size"), help: String::new(), choices: crate::subs::sizes(), on: Some(cx.subs.size) });
+                out.push(Opt { what: What::SubStyle, name: t!("Style"), help: String::new(), choices: crate::subs::styles(), on: Some(cx.subs.style) });
             }
             Part::Discover => {
                 if self.mine {
@@ -111,20 +111,23 @@ impl Settings {
                         "off" => 2,
                         _ => 0,
                     };
-                    out.push(Opt { what: What::Anime, name: t!("Anime tab"), help: t!("Never keeps anime out of the other rows on the TV too. Search still finds it."),
+                    out.push(Opt { what: What::Anime, name: t!("Anime tab"), help: String::from(t!("Never keeps anime out of the other rows on the TV too. Search still finds it.")),
                         choices: words(&[t!("If I watch anime"), t!("Always"), t!("Never")]), on: Some(on) });
                 }
-                out.push(Opt { what: What::Spoilers, name: t!("Spoilers"), help: t!("Hides the pictures and descriptions of episodes you haven’t got to yet, on this TV."),
+                out.push(Opt { what: What::Spoilers, name: t!("Spoilers"), help: String::from(t!("Hides the pictures and descriptions of episodes you haven’t got to yet, on this TV.")),
                     choices: words(&[t!("Show everything"), t!("Hide spoilers")]), on: Some(crate::shield::on() as usize) });
             }
             Part::Screensaver => {
-                out.push(Opt { what: What::Wait, name: t!("Screensaver"), help: t!("When this TV sits on a menu, it shows pictures from the library. OK opens the title; any other button takes you back."),
+                out.push(Opt { what: What::Wait, name: t!("Screensaver"), help: String::from(t!("When this TV sits on a menu, it shows pictures from the library. OK opens the title; any other button takes you back.")),
                     choices: alloc::vec![String::from(t!("Off")), t!("{0} min", "5"), t!("{0} min", "15")],
                     on: Some(match screensaver::minutes() { 0 => 0, 15 => 2, _ => 1 }) });
-                out.push(Opt { what: What::TryIt, name: "", help: "", choices: words(&[t!("Try it now")]), on: None });
+                out.push(Opt { what: What::TryIt, name: "", help: String::new(), choices: words(&[t!("Try it now")]), on: None });
             }
             Part::Updates => {
-                out.push(Opt { what: What::Check, name: t!("Updates"), help: t!("Lilin updates itself while nobody is using it."), choices: words(&[t!("Check for updates")]), on: None });
+                out.push(Opt { what: What::Check, name: t!("Updates"), help: match cx.updates.number {
+                    0 => String::from(t!("Lilin updates itself while nobody is using it.")),
+                    n => t!("Version {0}. Lilin updates itself while nobody is using it.", n.to_string()),
+                }, choices: words(&[t!("Check for updates")]), on: None });
             }
         }
         out
@@ -230,8 +233,8 @@ impl Screen for Settings {
                 y += 50.0;
             }
             if !opt.help.is_empty() {
-                let n = cx.tx.wrap(tf, opt.help, w, 2).len() as f32;
-                cx.tx.para(&mut cx.g, tf, opt.help, RIGHT_X, y, w, 2, 36.0, ui::dust());
+                let n = cx.tx.wrap(tf, &opt.help, w, 2).len() as f32;
+                cx.tx.para(&mut cx.g, tf, &opt.help, RIGHT_X, y, w, 2, 36.0, ui::dust());
                 y += n * 36.0 + 4.0;
             }
             y += 14.0;

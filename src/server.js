@@ -533,7 +533,7 @@ function tvsFor(user, req) {
   return list.map((tv) => ({ id: tvIdOf(tv.device), name: tv.name, home: tv.home }));
 }
 const downloadPause = createDownloadPause({ file: path.join(DATA_DIR, '.lilin-download-pause.json') });
-const tvVersion = createTvVersion({ dir: path.join(PUBLIC_DIR, 'tv-rs'), android: androidTv.app, file: path.join(DATA_DIR, '.lilin-tv-update.json') });
+const tvVersion = createTvVersion({ dir: path.join(PUBLIC_DIR, 'tv-rs'), android: androidTv.app, file: path.join(DATA_DIR, '.lilin-tv-update.json'), numbers: path.join(DATA_DIR, '.lilin-tv-versions.json') });
 const webBuildFor = (req) => (preview.inPreview(req, PREVIEW_DIR) ? preview.previewBuild(PREVIEW_DIR) : WEB_BUILD);
 screenTime.initScreenTime({ dataDir: DATA_DIR });
 clips.initClips({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, getEncoder: () => converter.converterStatus().encoder });
@@ -7347,7 +7347,8 @@ async function handleApi(req, res, url) {
     if (Array.isArray(report?.server?.disks)) report.server = { ...report.server, disks: diskForecast.withForecasts(report.server.disks) }; // pulse: when each drive fills
     if (Array.isArray(report?.server?.services)) report.server = { ...report.server, services: report.server.services.map((x) => ({ ...x, detail: translate(x.detail) })) };
     if (Array.isArray(report?.issues)) report.issues = report.issues.map(speakIssue);
-    report.tvs = { newest: tvVersion().app, updating: tvVersion.pushed(), list: tvProfiles.list(tvKind).map(({ who, ...tv }) => ({ ...tv, name: who?.includes('@') ? accounts.displayNameFor(who) : null })) };
+    const tvNow = tvVersion();
+    report.tvs = { newest: tvNow.app, number: tvNow.number || null, updating: tvVersion.pushed(), list: tvProfiles.list(tvKind).map(({ who, ...tv }) => ({ ...tv, number: tvVersion.number(tv.app), name: who?.includes('@') ? accounts.displayNameFor(who) : null })) };
     report.machines = report.machines.map((x) => ({ ...x, failed: x.failed.map((line) => translate(line)) })); // "3 one-off jobs failed"
     return sendJson(res, 200, report);
   }

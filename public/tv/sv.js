@@ -325,6 +325,7 @@ window.LilinTvStrings = {
   'Try it now': 'Testa nu',
   // Settings → Updates (updates.rs)
   'Updates': 'Uppdateringar',
+  'Version {0}. Lilin updates itself while nobody is using it.': 'Version {0}. Lilin uppdaterar sig själv när ingen använder den.',
   'Lilin updates itself while nobody is using it.': 'Lilin uppdaterar sig själv när ingen använder den.',
   'Check for updates': 'Sök efter uppdateringar',
   'Checking…': 'Söker…',
