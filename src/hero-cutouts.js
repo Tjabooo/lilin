@@ -1,8 +1,8 @@
 // The wave on Discover's big pictures passes behind the people in them. For that every picture needs a mask of its
 // background, made once by tools/hero-cutout.py (HERO_CUTOUT_PYTHON, optional) and kept in CACHE_DIR/hero-cutouts.
 // A title's pictures are tried best liked first: the first with a clean cut-out becomes its banner. With none, the
-// first where the wave can fade out around a missed face, then one with nobody in it; with none of those either the
-// title keeps its best liked picture without a wave. A picture nobody has looked at never gets one: no wave across a face.
+// first where the wave can fade out around a missed face, then one with nobody in it; with none of those either
+// its best liked picture, where the wave shows faintly across people but not across a face. A picture nobody has looked at never gets one: no wave across a face.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -23,20 +23,21 @@ const MAX_BYTES = 12 * 1024 ** 2;
 export const nameOf = (url) => crypto.createHash('sha1').update(url).digest('hex').slice(0, 20);
 const smaller = (url) => url.replace(/(image\.tmdb\.org\/t\/p\/)(w780|original)\//, '$1w1280/');
 
-// What a title shows, from what is known about its pictures. known: url → { grade, dark } | undefined.
-// → `pick`: { url, grade, dark } for a picture with a wave, null for none; `todo` when pictures are still unseen.
+// What a title shows, from what is known about its pictures. known: url → { grade } | undefined.
+// → `pick`: { url, grade } for a picture with a wave, null for none; `todo` when pictures are still unseen.
 // TMDB's order moves with its votes, so an unseen picture can turn up first any day: a title that has a clean one
 // stays on it, and one with a lesser one keeps that until the new picture has been looked at.
 export function choose(urls, known) {
-  let faded = null, scene = null, todo = false;
+  let faded = null, scene = null, poor = null, todo = false;
   for (const [i, url] of urls.entries()) {
     const k = known(url);
     if (!k) { todo = true; continue; }
     if (k.grade === 'clean' || (k.grade === 'scene' && i === 0)) return { pick: { url, ...k }, todo: false };
     if (k.grade === 'faded') faded ||= { url, ...k };
     if (k.grade === 'scene') scene ||= { url, ...k };
+    if (k.grade === 'poor') poor ||= { url, ...k };
   }
-  return { pick: faded || scene, todo };
+  return { pick: faded || scene || (todo ? null : poor), todo };
 }
 
 export function createHeroCutouts({ dir, python, models, fetchImpl = fetch, run = runTool, freeMemory = () => os.freemem(), log = () => {}, retryMs = RETRY_MS }) {
@@ -63,7 +64,7 @@ export function createHeroCutouts({ dir, python, models, fetchImpl = fetch, run 
     for (const u of list) { const k = known(u); if (k) k.used = now; }
     const { pick, todo } = choose(list, known);
     if (todo) { queue.set(list[0], list); work(); }
-    return pick ? { ...t, backdrop: pick.url, cut: { src: `/api/hero-cut/${nameOf(pick.url)}.webp`, dark: Boolean(pick.dark) } } : t;
+    return pick ? { ...t, backdrop: pick.url, cut: { src: `/api/hero-cut/${nameOf(pick.url)}.webp` } } : t;
   }
 
   function work() {
@@ -85,11 +86,11 @@ export function createHeroCutouts({ dir, python, models, fetchImpl = fetch, run 
         if (!wanted) throw new Error('no banner picture could be fetched');
         const results = await run({ python, tool: TOOL, ask: { models, out: dir, threads: Math.min(6, Math.max(1, os.availableParallelism() >> 1)), jobs } });
         if (!results.length) throw new Error('the cut-out tool gave no answer');
-        for (const r of results) index[r.name] = { grade: r.grade, dark: Boolean(r.dark), why: r.why, used: Date.now() };
+        for (const r of results) index[r.name] = { grade: r.grade, why: r.why, used: Date.now() };
         await save();
         for (const [k] of titles) queue.delete(k);
         const n = (g) => results.filter((r) => r.grade === g).length;
-        log(`[hero] ${titles.length} titles, ${results.length} pictures: ${n('clean')} clean, ${n('scene')} with nobody in them, ${n('faded')} faded, ${n('none')} without a wave`);
+        log(`[hero] ${titles.length} titles, ${results.length} pictures: ${n('clean')} clean, ${n('scene')} with nobody in them, ${n('faded')} faded, ${n('poor')} poor, ${n('none')} unreadable`);
       } finally { await fsp.rm(tmp, { recursive: true, force: true }); }
     }
     await prune();

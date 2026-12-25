@@ -1301,8 +1301,8 @@ async function discoverHome(type) {
   const rows = HOME_ROWS[type] || HOME_ROWS.all;
   const lists = await Promise.all(rows.map(([key]) => (comingSoon.handles(key) ? comingSoon.list(key, 1, { wait: 2500 }) // comingsoon: skipped until built
     : newEpisodes.handles(key) ? newEpisodes.list(key, 1, { wait: 2500 }) : discoverList(key)).catch(() => null)));
-  const featured = (await Promise.all((lists[0]?.results || []).filter((t) => t.backdrop && t.overview).slice(0, 8).map(bannerArt)))
-    .filter(Boolean).slice(0, 6);
+  const featured = (await Promise.all((lists[0]?.results || []).filter((t) => t.backdrop && t.overview).slice(0, 10).map(bannerArt)))
+    .filter(Boolean).sort((a, b) => (heroCutouts.on ? Boolean(b.cut) - Boolean(a.cut) : 0)).slice(0, 6); // still being looked at: waits behind those with a wave
   return {
     featured,
     rows: rows.map(([key, title], i) => ({ key, title: translate(title), items: lists[i]?.results || [] })).filter((r) => r.items.length),

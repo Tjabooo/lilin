@@ -23,6 +23,9 @@ test('the best liked picture that works wins; a faded one only when none is clea
   assert.equal(choose(urls, grades({ a: 'none', b: 'scene', c: 'none' })).pick.url, pic('b'));
   assert.deepEqual(choose(urls, grades({ a: 'none', b: 'none', c: 'none' })), { pick: null, todo: false });
   assert.deepEqual(choose(urls, grades({})), { pick: null, todo: true });
+  assert.equal(choose(urls, grades({ a: 'poor', b: 'poor', c: 'faded' })).pick.url, pic('c'));
+  assert.equal(choose(urls, grades({ a: 'none', b: 'poor', c: 'poor' })).pick.url, pic('b')); // the last resort still has its wave
+  assert.equal(choose(urls, grades({ a: 'poor' })).pick, null); // not before the others have been looked at
 });
 
 test("an unseen picture that climbs to first doesn't take the wave away", () => {
@@ -45,13 +48,13 @@ function setup(answer, extra = {}) {
 }
 
 test('no wave until the picture has been looked at, then its cut-out and the picture it belongs to', async () => {
-  const { hero, asked } = setup((name) => ({ grade: name === nameOf(pic('b')) ? 'clean' : 'none', dark: true }));
+  const { hero, asked } = setup((name) => ({ grade: name === nameOf(pic('b')) ? 'clean' : 'none' }));
   const t = { id: 1, type: 'tv', backdrop: pic('a') };
   assert.equal(hero.dress(t, [pic('a'), pic('b')]).cut, undefined);
   await hero.idle();
   const done = hero.dress(t, [pic('a'), pic('b')]);
   assert.equal(done.backdrop, pic('b'));
-  assert.deepEqual(done.cut, { src: `/api/hero-cut/${nameOf(pic('b'))}.webp`, dark: true });
+  assert.deepEqual(done.cut, { src: `/api/hero-cut/${nameOf(pic('b'))}.webp` });
   assert.ok(asked.every((u) => u.includes('/w1280/')));
   assert.ok(hero.file(`${nameOf(pic('b'))}.webp`));
   assert.equal(hero.file(`${nameOf(pic('a'))}.webp`), null);

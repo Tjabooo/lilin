@@ -412,7 +412,7 @@ function enhanceBillboard(bb) {
   placeWaves();
   D.fonts?.ready.then(placeWaves);
   if ('ResizeObserver' in window) { // a logo that lands late, or longer words, moves the room above them
-    const ro = new ResizeObserver((es) => es.forEach((e) => placeWave(e.target.closest('.bb-slide'))));
+    const ro = new ResizeObserver(() => placeWaves());
     slides.forEach((x) => { const c = x._phLayer && $('.bb-copy', x); if (c) ro.observe(c); });
   }
   bb._onView = (v) => { BB.visible = v; hairline(); };
@@ -453,7 +453,7 @@ function fitBillboard() {
 function behind(slide) {
   const cut = slide._title?.cut, art = $('.bb-art', slide);
   if (!cut?.src || !art) return;
-  const layer = deco('div', `ph-behind${cut.dark ? ' is-dark' : ''}`, '<div class="ph-hold"><div class="ph-marks"><div class="ph-ribbon"></div></div></div>');
+  const layer = deco('div', 'ph-behind', '<div class="ph-hold"><div class="ph-marks"><div class="ph-ribbon"></div></div></div>');
   layer.style.setProperty('--cut', `url("${cut.src}")`);
   $('.bb-img', art).after(layer);
   slide._phLayer = layer;
@@ -461,24 +461,32 @@ function behind(slide) {
   mask.onload = () => layer.classList.add('is-ready');
   mask.src = cut.src;
 }
-// the window between the header and the words, and the wave in the middle of it
-function placeWave(slide) {
-  const layer = slide._phLayer, copy = $('.bb-copy', slide);
-  if (!layer || !copy) return;
-  const w = wide(), mk = $('.ph-marks', layer), rb = $('.ph-ribbon', mk);
-  const h = Math.round(copy.getBoundingClientRect().top - slide.getBoundingClientRect().top - (w ? 22 : 14) - mk.offsetTop);
-  const size = `${slide.clientWidth}x${h}`;
-  layer.classList.toggle('is-flat', h < 90);
-  if (h < 90 || layer._size === size) return;
+// One window for the whole billboard, between the header and the tallest title: the wave stands in the same place at the
+// same size on every slide, so a swipe changes the picture and not the drawing. It never hides: on a phone with a notch
+// the tallest logos leave little room, and then the frame goes behind the logo's top edge.
+const WAVE_MIN = 96;
+function waveRoom(slides) {
+  const w = wide();
+  let room = Infinity;
+  for (const s of slides) {
+    const copy = $('.bb-copy', s), mk = s._phLayer && $('.ph-marks', s._phLayer);
+    if (copy && mk) room = Math.min(room, copy.getBoundingClientRect().top - s.getBoundingClientRect().top - (w ? 22 : 12) - mk.offsetTop);
+  }
+  return Number.isFinite(room) ? Math.max(WAVE_MIN, Math.round(room)) : 0;
+}
+function placeWave(slide, h) {
+  const layer = slide._phLayer, size = `${slide.clientWidth}x${h}`;
+  if (!layer || !h || !slide.clientWidth || layer._size === size) return;
   layer._size = size;
+  const w = wide(), mk = $('.ph-marks', layer);
   mk.style.height = `${h}px`;
   frame(mk, { cut: w ? 26 : 16, ticks: false, hot: false });
-  slide._phRb = ribbon(rb, { lines: 9, lam: w ? Math.max(380, slide.clientWidth * 0.33) : 230, draw: fan });
-  if (slide.classList.contains('is-active')) BB.rb = slide._phRb;
+  slide._phRb = ribbon($('.ph-ribbon', mk), { lines: 9, lam: w ? Math.max(380, slide.clientWidth * 0.33) : 230, draw: fan });
 }
 function placeWaves() {
   const slides = BB.root ? $$('.bb-slide', BB.root) : [];
-  slides.forEach(placeWave);
+  const h = waveRoom(slides);
+  slides.forEach((s) => placeWave(s, h));
   BB.rb = (slides.find((s) => s.classList.contains('is-active')) || slides[0])?._phRb || null;
 }
 // the picture's slow drift starts when its slide does: keep the wave's mask on the same clock
@@ -490,7 +498,6 @@ function sameClock(slide) {
   for (const a of [of(layer, 'drift'), of(layer.firstChild, 'ph-hold')]) if (a) a.startTime = at;
 }
 function arrive(slide, first = false) {
-  placeWave(slide);
   BB.rb = slide._phRb || null;
   requestAnimationFrame(() => sameClock(slide));
   const box = $('.ph-name', slide);
@@ -506,7 +513,7 @@ function arrive(slide, first = false) {
 function swap(track, from, to, doScroll) {
   BB.swapping = true;
   let scrolled = false;
-  const go = () => { if (!scrolled) { scrolled = true; doScroll(); placeWave(to); BB.rb = to._phRb || null; } };
+  const go = () => { if (!scrolled) { scrolled = true; doScroll(); BB.rb = to._phRb || null; } };
   moment('swap', 420, (m) => {
     m.track($('.bb-copy', from), 'opacity', [[0, 1], [210, 0], [211, 1]]);
     m.track(BB.black, 'opacity', [[0, 0], [210, 0], [210, 1], [210 + F, 1], [210 + F, 0]]);

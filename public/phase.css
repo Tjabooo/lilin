@@ -519,21 +519,20 @@ html.ph .view { animation: none; }
 .ph-behind { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity var(--d-3) var(--ease-out);
   -webkit-mask: var(--cut) 50% 30% / cover no-repeat; mask: var(--cut) 50% 30% / cover no-repeat; }
 .ph-behind.is-ready { opacity: 1; }
-.ph-behind.is-flat, body.bb-trailer-live .ph-behind { opacity: 0; } /* no room above the words; a trailer has no cut-out */
+/* the same soft shade behind the lines on every picture, also behind the people: white reads on a bright sky too */
+.ph-behind::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(10 5 24 / .1), rgb(10 5 24 / .3) 22%, rgb(10 5 24 / .3) 42%, transparent 66%); }
+body.bb-trailer-live .ph-behind { opacity: 0; } /* a trailer has no cut-out */
 .ph-behind .ph-marks { bottom: auto; }
+@media (max-width: 899px) { .ph-behind .ph-marks { top: calc(var(--safe-top) + var(--head-h) + 4px); } }
 /* the picture zooms out slowly and the cut-out with it; the frame inside holds still, in line with the words */
 .ph-hold { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 @keyframes ph-hold { from { transform: scale(calc(1 / 1.06)); } to { transform: scale(1); } }
-.ph-behind .ph-frame { color: rgb(255 255 255 / .7); }
+.ph-behind .ph-frame { color: rgb(255 255 255 / .85); }
 .ph-behind .ph-ribbon { top: 20%; height: 60%; left: 1px; right: 1px; -webkit-mask: none; mask: none; }
 .ph-behind .ph-ribbon path { stroke-width: 1.4; }
-.ph-behind .ph-ribbon .rb-l { opacity: .85; }
+.ph-behind .ph-ribbon .rb-l { opacity: 1; }
 .bb-slide:not(.is-active) .ph-behind .rb-drift, .billboard.is-off .rb-drift { animation-play-state: paused; }
-/* a white picture: dark lines, and none under the words' own shade */
-.ph-behind.is-dark { --ph-lock: #1b1236; }
-.ph-behind.is-dark .ph-frame { color: rgb(27 18 54 / .7); }
 @media (min-width: 900px) {
-  .ph-behind.is-dark .ph-marks { -webkit-mask: linear-gradient(90deg, transparent 26%, #000 44%); mask: linear-gradient(90deg, transparent 26%, #000 44%); }
   .bb-slide.is-active .ph-behind { animation: drift 24s var(--ease-in-out) both; }
   .bb-slide.is-active .ph-hold { animation: ph-hold 24s var(--ease-in-out) both; }
 }
@@ -565,7 +564,7 @@ html.ph .view { animation: none; }
 @media (max-width: 899px) { .bb-rank { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 /* one size of name and logo for every title, so the frame above them keeps its height */
 .bb-copy .ph-name { width: min(100%, 250px); }
-.bb-copy .bb-logo { max-height: 96px; }
+.bb-copy .bb-logo { max-height: 84px; } /* leaves the wave its room above it on a phone with a notch */
 @media (min-width: 900px) { .bb-copy .ph-name { width: 400px; } .bb-copy .bb-logo { max-height: 140px; } }
 /* the title-card rule: a red tick, a gap, then a hairline */
 #sheet .sheet-content .ph-name::after { content: ""; display: block; height: 1px; margin-top: 14px; width: min(100%, 420px);

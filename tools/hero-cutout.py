@@ -2,9 +2,10 @@
 
 Reads one JSON object on stdin: {"models": dir, "out": dir, "threads": 6, "jobs": [[{"name", "path"}, ...], ...]}.
 A job is one title: its pictures, best liked first. They are tried in order until one is "clean". One JSON line per
-picture on stdout: {"name", "grade", "dark", "why"}. Grades: clean; scene (clean, but with nobody for the wave to pass
+picture on stdout: {"name", "grade", "why"}. Grades: clean; scene (clean, but with nobody for the wave to pass
 behind: only good enough when it is the best liked); faded (a face the cut-out missed: the wave fades out around that person);
-none (no room for a wave, or a smudgy cut-out). All but none get out/<name>.webp, whose alpha is the background.
+poor (no room for a wave, or a smudgy cut-out: it shows faintly across people, never across a face it can find);
+none (the picture could not be read). All but none get out/<name>.webp, whose alpha is the background.
 
 Needs numpy, pillow, onnxruntime and opencv-python-headless, and in the models folder:
   birefnet.onnx  BiRefNet general lite (MIT)   yunet.onnx  YuNet face detector (MIT)     (links: docs/configuration.md)
@@ -28,7 +29,7 @@ MAX_SOFT = .35          # half-seen share of the cut-out: above it the edges are
 MIN_ROOM = .18          # background left in the band
 MIN_ROOM_FADED = .35    # the same when the wave has to fade out around someone: with less it's only scraps
 MIN_SOMEONE = .03       # cut-out in the band: below it there's nobody to pass behind
-BRIGHT = .72            # white lines disappear on this
+POOR = .55              # how much of the wave a person hides in a poor one
 
 
 def look(net, im):
@@ -60,8 +61,8 @@ def judge(net, finder, path, out):
     people = Image.fromarray((np.clip((m - .2) / .5, 0, 1) * 255).astype('uint8')).resize(im.size, Image.LANCZOS)
     p = np.asarray(people, np.float32) / 255
 
-    missed = []
-    for x, y, w, h in faces(finder, im):
+    missed, found, plain = [], faces(finder, im), p
+    for x, y, w, h in found:
         x0, x1, y0, y1 = (max(0, int(v)) for v in (x + .15 * w, x + .85 * w, y + .15 * h, y + .85 * h))
         spot = p[y0:y1, x0:x1]
         if spot.size and spot.mean() < FACE_COVERED:
@@ -79,19 +80,19 @@ def judge(net, finder, path, out):
     someone = float(p[lo:hi].mean())
     band = 1 - p[lo:hi]
     why = f'soft {soft:.2f}, room {band.mean():.2f}, missed faces {len(missed)}'
-    if soft > MAX_SOFT and solid + half > .02:
-        return {'grade': 'none', 'why': why}
-    if band.mean() < (MIN_ROOM_FADED if missed else MIN_ROOM):
-        return {'grade': 'none', 'why': why}
-    grey = np.asarray(im.convert('L'), np.float32)[lo:hi, int(.4 * im.width):] / 255
-    open_ = band[:, int(.4 * im.width):] > .7
-    dark = bool(open_.sum() > 5000 and np.median(grey[open_]) > BRIGHT)
+    grade = 'faded' if missed else 'clean' if someone >= MIN_SOMEONE else 'scene'
+    if (soft > MAX_SOFT and solid + half > .02) or band.mean() < (MIN_ROOM_FADED if missed else MIN_ROOM):
+        grade, p = 'poor', plain * POOR
+        yy, xx = np.mgrid[0:im.height, 0:im.width].astype(np.float32)
+        for x, y, w, h in found:
+            r = np.hypot((xx - x - w / 2) / (w * .75), (yy - y - h / 2) / (h * .75))
+            p = np.maximum(p, np.clip((1.25 - r) / .3, 0, 1))
     alpha = Image.fromarray(((1 - p) * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(.6))
     layer = Image.new('RGBA', im.size, (0, 0, 0, 0))
     layer.putalpha(alpha)
     layer.save(out + '.tmp', 'WEBP', quality=60, alpha_quality=85, method=4)
     os.replace(out + '.tmp', out)
-    return {'grade': 'faded' if missed else 'clean' if someone >= MIN_SOMEONE else 'scene', 'dark': dark, 'why': f'{why}, someone {someone:.2f}'}
+    return {'grade': grade, 'why': f'{why}, someone {someone:.2f}'}
 
 
 def main():
