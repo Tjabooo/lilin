@@ -45,7 +45,7 @@ const SERVER_DEFAULTS = {
 export const SKINS = ['phase', 'classic', 'cinema', 'videostore', 'magazine', 'compact'];
 const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play', stillWatching: 3, taste: null, home: null,
   skin: '', skinTip: false, // experiences: the look they picked (public/skins), and whether the banner about it is done
-  spoilers: 'on', recap: true, // spoilers: hide later episodes (spoilers.js); previously: the "Last time" card (previously.js)
+  spoilers: 'off', recap: true, // spoilers: hide later episodes (spoilers.js); previously: the "Last time" card (previously.js)
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
   shareLiveActivity: true, shareTitleActivity: true, listWatchRooms: true,
   pushFriend: true, pushShare: true, pushComment: true, pushChapter: true }; // which notifications they get (push.js)

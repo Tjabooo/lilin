@@ -11,13 +11,13 @@
 // Where it applies: the episode list on a show's page, the Episode ratings grid (names only: the colours stay),
 // lines found by quote search, and Continue watching / Up next when they'd show an episode past your next one (a gap
 // in what's on the server). Settings → Watching: "Hide spoilers for episodes you haven't seen" (per account,
-// `spoilers`: 'on' pictures and descriptions, 'titles' names too, 'off'). Reviews' own "Contains spoilers" mark is a
+// `spoilers`: 'off' unless turned on, 'on' pictures and descriptions, 'titles' names too). Reviews' own "Contains spoilers" mark is a
 // different thing (the writer's warning about the whole title) and is left exactly as it is.
 import { T } from './i18n.js';
 
 // ---------- the line (pure) ----------
 export const LEVELS = ['on', 'titles', 'off'];
-export const levelOf = (prefs) => (LEVELS.includes(prefs?.spoilers) ? prefs.spoilers : 'on');
+export const levelOf = (prefs) => (LEVELS.includes(prefs?.spoilers) ? prefs.spoilers : 'off');
 
 const order = (a, b) => (a.season - b.season) || (a.episode - b.episode);
 const isAfter = (a, b) => order(a, b) > 0;

@@ -8,11 +8,11 @@ const twoSeasons = [S(1, 8), S(2, 10)];
 
 test('the setting: on by default, names too or off when chosen, nonsense is on', () => {
   assert.deepEqual(LEVELS, ['on', 'titles', 'off']);
-  assert.equal(levelOf({}), 'on');
-  assert.equal(levelOf(undefined), 'on');
+  assert.equal(levelOf({}), 'off');
+  assert.equal(levelOf(undefined), 'off');
   assert.equal(levelOf({ spoilers: 'titles' }), 'titles');
   assert.equal(levelOf({ spoilers: 'off' }), 'off');
-  assert.equal(levelOf({ spoilers: 'everything' }), 'on');
+  assert.equal(levelOf({ spoilers: 'everything' }), 'off');
 });
 
 test('the furthest episode finished: ticks and the last finished one, specials aside', () => {

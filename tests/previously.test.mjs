@@ -296,11 +296,11 @@ test('previously API: the last lines before where a film was left, per account',
 
     // settings: on by default, saved per account, junk refused
     const me = (await call('ebi@t.test', '/api/me')).me;
-    assert.deepEqual([me.settings.spoilers, me.settings.recap], ['on', true]);
+    assert.deepEqual([me.settings.spoilers, me.settings.recap], ['off', true]);
     const saved = (await call('ebi@t.test', '/api/me', { spoilers: 'titles', recap: false })).me;
     assert.deepEqual([saved.settings.spoilers, saved.settings.recap], ['titles', false]);
     assert.equal((await call('ebi@t.test', '/api/me', { spoilers: 'everything' })).me.settings.spoilers, 'titles');
-    assert.deepEqual([(await call('friend@t.test', '/api/me')).me.settings.spoilers, (await call('friend@t.test', '/api/me')).me.settings.recap], ['on', true]);
+    assert.deepEqual([(await call('friend@t.test', '/api/me')).me.settings.spoilers, (await call('friend@t.test', '/api/me')).me.settings.recap], ['off', true]);
   } finally {
     killTree(child);
     await exited;
