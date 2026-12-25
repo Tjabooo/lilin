@@ -19,6 +19,7 @@
 //   owner       the server's owner (Identify film); admin: owner rights (the download tools); ambiguous: the file
 //               matched several films
 //   anime       the server says it's anime; versions: versions of the film in the library
+//   tv          they use the Lilin app on a TV
 //   shuffle     the show's episode order matters little (a sitcom, a cartoon, a procedural: queue-model.js episodicShow)
 //
 // Output: { state, primary, secondary, more, inline }
@@ -85,6 +86,7 @@ export function titleModel(x) {
     menu('delete', tools && (owned || x.transfers > 0));
   }
   menu('details', tools && x.transfers > 0);
+  menu('openOnTv', x.tv && x.tmdb); // its page, in the Lilin app on a TV they're signed in on (open-on-tv.js)
   menu('profileHide', x.profile && x.tmdb); // hide from profile: keep it off your profile for other people
 
   const inline = [];

@@ -11,6 +11,10 @@
   "2026-12-25-tv-more": {
     "title": "Mer att göra i Lilin på tv:n",
     "items": {
+      "Send a title from your phone to the TV": {
+        "title": "Skicka en titel från telefonen till tv:n",
+        "text": "Hittat något på telefonen eller datorn? Tryck på ⋯ på dess sida och sedan ”Öppna på TV:n”, så öppnas samma sida i Lilin-appen på tv:n, redo att spelas. Tv:n måste vara på och visa en meny i Lilin. Det avbryter aldrig något som spelas. Tv-appen behöver sin nästa uppdatering innan det fungerar, och den kommer av sig själv."
+      },
       "Episodes in the player": {
         "title": "Avsnitten i spelaren",
         "text": "Tryck Upp medan ett avsnitt spelas på tv:n så glider seriens avsnitt in längst ner. Välj ett annat, eller en annan säsong, utan att lämna videon."

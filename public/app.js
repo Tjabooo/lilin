@@ -86,6 +86,8 @@ import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
 import { createKeep, keepEstimate } from './keep.js'; // keep in Lilin (beta): phone copies saved in the browser, for airplane mode
+import { createCheckup } from './checkup.js'; // House: Is everything okay?
+import { createOpenOnTv } from './open-on-tv.js'; // a title page's ⋯: Open on TV
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -2819,9 +2821,9 @@ function renderLibraryDownloads(all) {
       state.status.torrents && canDownload() && h('button', { type: 'button', class: 'chip', onclick: (e) => findTorrents('', e.currentTarget) }, icon('search'), T('Find torrents')));
     const section = (title, cls = 'rn-list') => { const list = h('ul', { class: cls }); return { list, node: h('section', { class: 'shelf dl-section', 'aria-label': title, hidden: true }, h('h3', { class: 'lib-subhead' }, title), list) }; };
     libraryUI.dl = { attention: section(T('Needs attention')), onway: section(T('On the way')), phone: section(T('On this phone'), 'rows travel-list'),
-      rows: new Map(), notices: h('div'), empty: h('div'), foot: h('div', { class: 'library-foot' }), read: h('div', { class: 'dl-read-slot' }) };
+      rows: new Map(), notices: h('div'), empty: h('div'), foot: h('div', { class: 'library-foot' }), read: h('div', { class: 'dl-read-slot' }), pause: h('div', { class: 'dl-pause-slot' }) };
     const d = libraryUI.dl;
-    libraryUI.content.append(...[d.read, actions.childElementCount && actions,
+    libraryUI.content.append(...[d.read, actions.childElementCount && actions, d.pause,
       h('section', { class: 'shelf dl-section' }, h('div', { class: 'dl convert-banner', id: 'convert-banner', hidden: true })),
       d.attention.node, d.onway.node, d.empty, d.phone.node, d.notices, d.foot].filter(Boolean));
   }
@@ -2840,6 +2842,7 @@ function renderLibraryDownloads(all) {
   }
   for (const [key, row] of d.rows) if (!seen.has(key)) { row.remove(); d.rows.delete(key); }
   downloadsReadout(d.read, all, attention, onway);
+  pauseAllBar(d.pause);
   const busy = attention.length + onway.length > 0 || Boolean(state.convert?.active?.length || state.convert?.current);
   const emptyKey = busy ? '' : 'empty';
   if (d.empty.dataset.key !== emptyKey) {
@@ -2868,6 +2871,37 @@ function renderLibraryDownloads(all) {
   const errors = [state.downloadsError && T('Downloads unavailable: {0}', state.downloadsError)].filter(Boolean);
   if (d.notices.textContent !== errors.join(' ')) d.notices.replaceChildren(...errors.map(message => h('p', { class: 'library-source-notice', role: 'status' }, message)));
   renderConvertBanner();
+}
+// Pause all downloads (src/download-pause.js): owners pick for how long; while it lasts, everyone with a download sees
+// until when, and owners can start them again early.
+let pausePicking = false, pauseBusy = false;
+function pauseAllBar(slot) {
+  const until = state.downloadsPausedUntil > Date.now() ? state.downloadsPausedUntil : null, owner = Boolean(state.me?.isOwner && state.status.torrents);
+  const key = JSON.stringify([until, owner, pausePicking, pauseBusy]);
+  if (slot.dataset.key === key) return;
+  slot.dataset.key = key;
+  const redraw = () => pauseAllBar(slot);
+  const send = async (path, body, done) => {
+    if (pauseBusy) return;
+    pauseBusy = true; redraw();
+    try {
+      const r = await api(path, jsonPost(body));
+      state.downloadsPausedUntil = r.pausedUntil; pausePicking = false;
+      toast(done(r));
+      invalidateDownloadsRead();
+      loadDownloads().then(renderLibrary);
+    } catch (err) { toast(err.message); }
+    pauseBusy = false; redraw();
+  };
+  const pause = (choice) => () => send('/api/downloads/pause-all', { choice }, (r) => T('Downloads are paused until {0}', clock(r.pausedUntil)));
+  const chip = (label, run, cls = '') => h('button', { type: 'button', class: `chip ${cls}`.trim(), disabled: pauseBusy || null, onclick: run }, label);
+  const row = (label, hint, ...buttons) => h('div', { class: 'house-card dl-pause' }, h('div', { class: 'checkup-head' },
+    h('div', { class: 'set-text' }, h('strong', { class: 'row-title' }, label), h('p', { class: 'set-hint' }, hint)), h('div', { class: 'dl-pause-btns' }, ...buttons)));
+  slot.replaceChildren(...(until ? [row(T('Downloads are paused until {0}', clock(until)), T('They start again by themselves. What someone is watching keeps coming.'),
+    ...(owner ? [chip(T('Start them now'), () => send('/api/downloads/start-all', {}, () => T('Downloads are starting again')))] : []))]
+    : !owner ? [] : pausePicking ? [row(T('Pause all downloads for how long?'), T('They start again by themselves. What someone is watching keeps coming.'),
+      chip(T('1 hour'), pause('1h')), chip(T('3 hours'), pause('3h')), chip(T('Until 7 in the morning'), pause('morning')), chip(T('Cancel'), () => { pausePicking = false; redraw(); }))]
+      : [h('div', { class: 'lib-actions' }, chip(T('Pause all downloads'), () => { pausePicking = true; redraw(); slot.querySelector('.dl-pause .chip')?.focus({ preventScroll: true }); }))]));
 }
 // House → Downloads' readout, in Pulse's language (ebi 12-15): a lamp (red while something needs a look), what's
 // happening in one big line, the speed, and cells for on the way, needs a look, titles here and space used. Redrawn
@@ -3489,7 +3523,7 @@ function titleContext(ref) {
     play: tv ? (up && !up.f.converting ? up.kind : null) : partlyWatched(f0 && savedProgress(f0)) ? 'resume' : 'play',
     onServer: tv ? serverOnlyEpisodes(s).length : s.onServer.length,
     transfers: s.active.length, playNow: s.active.length === 1 && Boolean(playNowFile(s.active[0])),
-    canGet: canGet(), tmdb: t.id != null, search: Boolean(state.status.search),
+    canGet: canGet(), tmdb: t.id != null, tv: Boolean(state.me?.tv), search: Boolean(state.status.search),
     unreleased: tv ? cardUnreleased(t) : titleView.release.get(t.id) ?? cardUnreleased(t),
     profile: Boolean(state.me?.email && !state.me.restricted), // hide from profile: only people with a profile
     owner: Boolean(state.me?.isOwner), admin: Boolean(state.status.admin), ambiguous: Boolean(film?.movieAmbiguous), anime: true, // Dubbed shows once the server says it's anime
@@ -3570,6 +3604,7 @@ const TITLE_ACTIONS = {
     return [icon('trash'), files.length ? T('Delete show') : T('Stop downloading'),
       (o) => openDeleteMany({ files, transfers: leaving, what: T('this show'), label: c.t.title, onDone: closeTopOverlay }, o), 'is-danger'];
   },
+  openOnTv: (c) => c.t.id != null && [icon('tv'), T('Open on TV'), (o) => openOnTv.open(c.t, o)],
   profileHide: (c) => profileHideItem(c.t),
   // queue (play-queue.js): a film into the play queue; a show's episodes at random
   queueNext: (c) => (c.queueMenu ||= playQueue.menuItems(filmQueueItem(c)))[0],
@@ -4160,6 +4195,7 @@ function loadDownloads() {
       if (generation !== downloadsGeneration) return;
       libraryRefreshNeeded ||= downloadsChangedLibrary(state.downloads, data.items);
       state.downloads = data.items;
+      state.downloadsPausedUntil = data.pausedUntil || null;
       state.downloadsError = null;
     } catch (err) { if (generation === downloadsGeneration) state.downloadsError = err.message; }
     finally { if (generation === downloadsGeneration) downloadsRequest = null; }
@@ -5314,6 +5350,9 @@ const titleDoctor = createTitleDoctor({ h, icon: (name) => icon(name), api, json
   closeSheet: () => { if (doctorOpen) closeTopOverlay(); },
   openDelete: (f, opener) => openDelete(f, opener), upgrade: (body) => runDownloadCommand(body), transferState,
   openTransfers: (c, opener) => openTransferDetails(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title, transfers: c.stateOf().transfers }, opener) });
+const openOnTv = createOpenOnTv({ h, icon, api, jsonPost, toast, sheet: {
+  open: (nodes, opener) => { $('#picker-body').replaceChildren(...nodes); pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.focus({ preventScroll: true }))); },
+  close: () => closeTopOverlay() } });
 const notices = createNotices({ h, api, jsonPost, toast: (t) => toast(t), ago: (ms) => ago(ms), rerender: () => { if (settingsOpen()) renderSettingsWhenStill(); } });
 const people = createPeople({ h, api, toast, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener) }); // faces and profile pictures (people.js); a face with an id opens its profile
 const social = createSocial({ h, api, jsonPost, toast, icon, people }); // likes, Popular, watch parties, Wrapped (social.js)
@@ -13281,14 +13320,6 @@ function ownerSettings() {
   const out = [h('h3', { class: 'set-head' }, T('Server rules'))];
   out.push(h('h3', { class: 'set-head' }, T('Announcements')));
   out.push(notices.ownerCard()); // owner popups
-  out.push(h('h3', { class: 'set-head' }, T('TVs')));
-  out.push(settingsRow(T('Update the TVs'), T('Every TV with Lilin open gets the newest version within about a minute. One that’s playing something waits until it’s done.'),
-    h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-      const b = e.currentTarget;
-      b.disabled = true;
-      try { await api('/api/tv/update', jsonPost({})); toast(T('The TVs are updating')); } catch (err) { toast(err.message); }
-      b.disabled = false;
-    } }, T('Update now'))));
   out.push(h('h3', { class: 'set-head' }, T('New people')));
   out.push(h('p', { class: 'set-hint rules-lede' }, T('What someone starts with the first time they sign in. You can change it for each person in People.')));
   out.push(settingsRow(T('Can download'), T('Otherwise they can only add what’s already on the server, until you allow them in People.'),
@@ -14934,6 +14965,7 @@ function renderHouseHub(body) {
   // side by side at the same height on wide screens (house-hub.css).
   body.replaceChildren(...[
     houseReadout(),
+    state.house && houseCheckup.card(),
     needs.length > 0 && h('section', { class: 'house-needs', 'aria-labelledby': 'house-needs-head' }, h('h3', { class: 'set-head', id: 'house-needs-head' }, T('Needs you')),
       h('div', { class: 'set-stack' }, needs.map((n) => navRow(n)))),
     h('div', { class: 'hub-grid' }, ...[
@@ -14992,7 +15024,28 @@ function houseReadout() {
 }
 
 // House → Machines: the server, VPN, sharing, power and every machine.
-function renderMachines(body) { body.replaceChildren(houseReadout(), ...machinesContent()); }
+function renderMachines(body) { body.replaceChildren(...[houseReadout(), state.house && houseCheckup.card(), ...machinesContent()].filter(Boolean)); }
+const houseCheckup = createCheckup({ h, api, jsonPost, toast, bytes: fmtBytes, clock: (ms) => clock(ms), rerender: () => { if (houseLive()) renderHouse(); } });
+// The TVs with the Lilin app (src/tv-profiles.js list): on or when last, which version, and Update now for all of them.
+function tvsCard(tvs) {
+  const old = tvs.list.filter((tv) => tv.app && tv.app !== tvs.newest).length;
+  const version = (tv) => (!tv.app ? T('version shows after its next update') : tv.app === tvs.newest ? T('newest version')
+    : tvs.updating ? (tv.playing ? T('updates after the video') : tv.on ? T('updating') : T('updates when it’s next on')) : T('older version'));
+  return h('div', { class: 'house-card tvs-card' },
+    tvs.list.length ? h('ul', { class: 'house-services' }, tvs.list.map((tv) => h('li', {},
+      h('span', { class: `activity-dot${tv.on ? ' is-on' : ''}`, 'aria-hidden': 'true' }),
+      h('div', {}, h('span', { class: 'house-svc-name' }, [tv.kind || T('TV'), tv.name].filter(Boolean).join(' · ')), ' ',
+        h('span', { class: 'muted' }, [tv.playing ? T('playing something') : tv.on ? T('on now') : T('last on {0}', ago(tv.seen)), version(tv)].join(' · '))))))
+      : h('p', { class: 'muted' }, T('No TV has had Lilin open in the last month.')),
+    h('div', { class: 'checkup-head tvs-foot' },
+      h('p', { class: 'set-hint' }, tvs.updating && !old ? T('Every TV that has said its version has the newest one.') : T('Every TV with Lilin open gets the newest version within about a minute. One that’s playing something waits until it’s done.')),
+      h('button', { type: 'button', class: 'chip', onclick: async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        try { await api('/api/tv/update', jsonPost({})); toast(T('The TVs are updating')); await loadHouse(); if (houseLive()) renderHouse(); } catch (err) { toast(err.message); }
+        b.disabled = false;
+      } }, T('Update now'))));
+}
 // Two columns on wide screens: the server, VPN, power and machines on the left, sharing (streams, encodes) on the right.
 function machinesContent() {
   if (state.houseError) return [notice(T('Couldn’t check the house'), state.houseError, () => loadHouse().then(renderHouse))];
@@ -15022,6 +15075,8 @@ function machinesContent() {
   }
 
   if (!q || norm('sharing streams streaming encoding upload cpu gpu').includes(q)) share.push(...sharingSection(state.houseLoad));
+
+  if (r.tvs && (!q || norm(`tv tvs update ${r.tvs.list.map((tv) => `${tv.kind || ''} ${tv.name || ''}`).join(' ')}`).includes(q))) out.push(h('h3', { class: 'activity-head' }, T('TVs')), tvsCard(r.tvs));
 
   const powered = (r.power || []).filter((pw) => !q || norm(`power ${pw.host} ${pw.entries.map((e) => e.label).join(' ')}`).includes(q));
   if (powered.length) {

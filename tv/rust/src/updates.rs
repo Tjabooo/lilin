@@ -8,7 +8,8 @@ use crate::util::{i, s};
 use crate::{host, AppJob, Cx, Res, Route};
 use alloc::string::{String, ToString};
 
-/// How often a menu asks, so an owner's Update now reaches it within a minute.
+/// How often it asks, so an owner's Update now reaches a menu within a minute. During a video too: that's how the
+/// owners see that this TV is on and which version it has (House → Machines). It never starts over then.
 const ASK: f64 = 60_000.0;
 /// How often it looks whether it's time to ask: soon after a video, or once the remote is put down.
 const TICK: f64 = 10_000.0;
@@ -32,6 +33,7 @@ pub struct Updates {
     asked_at: f64,
     /// The server said "now", but someone was busy with the remote or a video: ask again at the next look.
     due: bool,
+    playing: bool,
 }
 
 /// Starts over with the server's version. `keep`: straight in as the same profile, not Who's watching?.
@@ -60,21 +62,21 @@ impl Updates {
         self.asked_at = host::time();
         self.due = false;
         cx.reqs.remove(&self.request);
-        self.request = cx.request("GET", "/api/tv/version", None, Route::App(AppJob::Update, 0));
+        let path = alloc::format!("/api/tv/version?app={}&on={}", self.running, if self.playing { "video" } else { "menu" });
+        self.request = cx.request("GET", &path, None, Route::App(AppJob::Update, 0));
     }
     /// The server's app differs from the running one.
     pub fn newer(&self, r: &Res) -> bool {
         let app = s(&r.json, "app");
         r.ok() && !app.is_empty() && app != self.running
     }
-    pub fn tick(&mut self, cx: &mut Cx, calm: bool) {
+    pub fn tick(&mut self, cx: &mut Cx, calm: bool, playing: bool) {
         cx.app_timer(TICK, AppJob::UpdateTick);
+        self.playing = playing;
         let now = host::time(); // cx.now is the last frame's, and a still menu draws none
-        let wait = if self.due { SETTLE } else { ASK };
-        if self.running.is_empty() || calm {
-            if !cx.hidden && now - self.asked_at >= wait && (!self.due || now - cx.idle.from >= SETTLE) {
-                self.ask(cx);
-            }
+        let soon = self.due && calm && now - cx.idle.from >= SETTLE;
+        if !cx.hidden && now - self.asked_at >= if soon { SETTLE } else { ASK } {
+            self.ask(cx);
         }
     }
     pub fn visible(&mut self, cx: &mut Cx, hidden: bool) {

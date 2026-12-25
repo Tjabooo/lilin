@@ -12,6 +12,7 @@ pub mod i18n;
 pub mod img;
 pub mod logic;
 mod notices;
+mod phone;
 pub mod platform;
 pub mod screens;
 pub mod shield;
@@ -122,6 +123,8 @@ pub enum AppJob {
     Ignore,
     Notices,
     NoticeSeen,
+    /// Something to open from someone's phone? (phone.rs)
+    Phone,
     /// A newer version of this app on the server? (updates.rs)
     Update,
     UpdateTick,
@@ -474,6 +477,7 @@ pub struct App {
     last_frame: f64,
     ambient_timer: bool,
     inbox: notices::Inbox,
+    phone: phone::Phone,
     video: bool,
     pace: Pace,
 }
@@ -543,6 +547,9 @@ impl App {
         self.cx.top = top;
         let browsing = !self.cx.hidden && self.stack.last().is_some_and(|s| s.idle_ok());
         self.inbox.browsing(&mut self.cx, browsing);
+        // A menu, or the screensaver over one, with somebody's profile in.
+        let phone = !self.cx.hidden && self.stack.last().is_some_and(|s| s.idle_ok() || s.passive()) && !self.stack.iter().any(|s| s.picker());
+        self.phone.listening(&mut self.cx, phone);
         let video = self.stack.last().map(|s| s.video()).unwrap_or(false);
         if video != self.video {
             self.video = video;
@@ -659,6 +666,7 @@ impl App {
         let calm = self.stack.last().is_some_and(|s| s.calm());
         let picker = self.stack.iter().any(|s| s.picker());
         let first = self.stack.len() == 1;
+        let playing = self.stack.iter().any(|s| s.video());
         let cx = &mut self.cx;
         match job {
             AppJob::Library => {
@@ -710,6 +718,10 @@ impl App {
             }
             AppJob::Ignore => {}
             AppJob::Notices | AppJob::NoticeSeen => self.inbox.update(cx, job, res),
+            AppJob::Phone => {
+                let over = self.stack.last().is_some_and(|s| s.passive());
+                self.phone.update(cx, res, over);
+            }
             AppJob::Update => {
                 if let Some(r) = res {
                     let mut u = core::mem::take(&mut cx.updates);
@@ -719,7 +731,7 @@ impl App {
             }
             AppJob::UpdateTick => {
                 let mut u = core::mem::take(&mut cx.updates);
-                u.tick(cx, calm);
+                u.tick(cx, calm, playing);
                 cx.updates = u;
             }
             AppJob::Idle => screens::screensaver::fire(cx, idle_ok),
@@ -807,7 +819,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         updates: Default::default(),
     };
     unsafe {
-        APP = Some(App { cx, inbox: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false, pace: Pace { gap: [0; 200], own: [0; 200], n: 0 } });
+        APP = Some(App { cx, inbox: Default::default(), phone: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false, pace: Pace { gap: [0; 200], own: [0; 200], n: 0 } });
     }
     let a = app();
     // Started over for a newer version: in as the same profile.
