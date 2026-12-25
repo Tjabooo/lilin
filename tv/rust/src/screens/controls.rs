@@ -1,6 +1,7 @@
 //! What lies over a video: the row of buttons under the timeline, the small panel that opens above one of them, and the
 //! clock. Shared by the player (player.rs) and Watch Together (together.rs).
 use super::live::clock;
+use crate::pointer;
 use crate::gfx::{hexa, rect, Gfx, Rect, Rgba};
 use crate::host;
 use crate::text::{body, display};
@@ -132,6 +133,7 @@ pub fn row(cx: &mut Cx, items: &[(Btn, String)], lit: &Lit) -> Vec<Rect> {
     for (n, (b, label)) in items.iter().enumerate() {
         let w = libm::roundf(cx.tx.width(f, label) + 94.0);
         let r = rect(libm::roundf(x), ROW_Y, w, ROW_H);
+        cx.spot(r, pointer::BTNS, n);
         let on = lit.get(LIT + n as u64);
         cx.g.cut(r, 13.0, ui::deep().alpha(0.55 + 0.4 * on));
         cx.g.cut_ring(r, 13.0, 2.0, ui::edge(0.26 + 0.44 * on));
@@ -183,6 +185,35 @@ pub fn timeline(cx: &mut Cx, at: f64, duration: f64, lit: f32, seeking: bool) ->
     x0
 }
 
+/// The timeline for a pointer: a click on it goes there. While the pointer is over it, a mark; returns where and when.
+pub fn aim(cx: &mut Cx, duration: f64) -> Option<(f32, f64)> {
+    if duration <= 0.0 {
+        return None;
+    }
+    let r = rect(ui::EDGE - 10.0, LINE_Y - 30.0, 1920.0 - 2.0 * ui::EDGE + 20.0, 60.0);
+    cx.spot_bare(r, pointer::LINE, 0);
+    let (x, y) = cx.point.at()?;
+    if !r.hits(&rect(x, y, 1.0, 1.0)) {
+        return None;
+    }
+    let x = x.clamp(ui::EDGE, 1920.0 - ui::EDGE);
+    cx.g.fill(rect(x - 1.5, LINE_Y - 20.0, 3.0, 40.0), ui::paper());
+    Some((x, when(x, duration)))
+}
+/// The time at `x` on the timeline.
+pub fn when(x: f32, duration: f64) -> f64 {
+    ((x - ui::EDGE) / (1920.0 - 2.0 * ui::EDGE)).clamp(0.0, 1.0) as f64 * duration
+}
+/// That time over the timeline, where there's no picture of the spot to carry it.
+pub fn aim_time(cx: &mut Cx, x: f32, t: f64) {
+    let f = body(28.0, 700);
+    let words = crate::logic::fmt_time(t);
+    let w = cx.tx.width(f, &words) + 28.0;
+    let b = rect((x - w / 2.0).clamp(ui::EDGE, 1920.0 - ui::EDGE - w), LINE_Y - 74.0, w, 46.0);
+    ui::label_box(cx, b, ui::deep());
+    cx.tx.draw_center(&mut cx.g, f, &words, b.x + b.w / 2.0, b.y + (b.h - f.line()) / 2.0, ui::paper());
+}
+
 pub enum Line<'a> {
     Head(&'a str),
     /// Plain words, not a choice: smaller, dimmer, and as many lines as it takes.
@@ -221,7 +252,9 @@ pub fn panel(cx: &mut Cx, over: Option<Rect>, lines: &[Line], sel: usize) {
                 }
             }
             Line::Choice(l, on) => {
-                ui::line_item(cx, rect(r.x + 24.0, y, r.w - 48.0, 58.0), l, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, *on);
+                let b = rect(r.x + 24.0, y, r.w - 48.0, 58.0);
+                cx.spot(b, pointer::PANEL, k);
+                ui::line_item(cx, b, l, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, *on);
             }
         }
         y += height(k);

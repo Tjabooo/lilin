@@ -1,5 +1,6 @@
 //! Starting up and signing the TV in: a QR code to scan with a signed-in phone, or a code typed on the phone
 //! (You › Devices and notifications), or the shared Home network account.
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{hexa, rect, SCREEN};
 use crate::host;
 use crate::text::{body, display, Font};
@@ -367,6 +368,7 @@ impl Screen for Pair {
             let label = t!("Use the shared Home network account");
             let w = libm::roundf(ui::pill_w(cx, label, ui::cut_font(true), 34.0, 220.0));
             let r = rect(libm::roundf(ui::EDGE + hw + 28.0), ui::FOOT_Y, w, ui::FOOT_H);
+            cx.spot(r, 1, 0);
             ui::cut_button(cx, r, label, lit, false);
             if self.home_on {
                 focus = (r.x + w / 2.0, w / 2.0);
@@ -378,6 +380,13 @@ impl Screen for Pair {
         let (mid, half) = (mid.step(cx, 14.0), half.step(cx, 14.0));
         ui::signal(cx, mid, half);
         cx.g.pop_alpha();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if hit.zone == 0 {
+            return Tap::Done;
+        }
+        self.home_on = true;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         if !self.home {

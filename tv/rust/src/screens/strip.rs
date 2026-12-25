@@ -2,6 +2,7 @@
 //! the show's page. The video keeps playing behind it until something else is picked.
 use super::browse::{self, Act, Card, Kind};
 use super::title::{not_out, today};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{hexa, rect};
 use crate::text::{body, display};
 use crate::ui::{self, Ease, Lit};
@@ -22,6 +23,10 @@ pub enum Did {
     Close,
     Play(i64, i64, String),
 }
+
+/// For a pointer.
+const SEASONS: u32 = 1;
+const EPISODES: u32 = 2;
 
 pub struct Strip {
     sid: u32,
@@ -134,6 +139,30 @@ impl Strip {
         self.start();
         self.fetch(cx);
     }
+    fn to_season(&mut self, cx: &mut Cx, to: usize) {
+        if to != self.si && to < self.seasons.len() {
+            self.si = to;
+            self.failed = false;
+            self.to_now();
+            self.fetch(cx);
+        }
+    }
+    /// A click: beside the seasons and the cards it closes.
+    pub fn tap(&mut self, cx: &mut Cx, hit: Hit) -> Tap {
+        match hit.zone {
+            SEASONS => {
+                self.at_seasons = true;
+                self.to_season(cx, hit.n);
+                Tap::Done
+            }
+            EPISODES => {
+                self.at_seasons = false;
+                self.ei = hit.n;
+                Tap::Ok
+            }
+            _ => Tap::Key(key::BACK),
+        }
+    }
     pub fn key(&mut self, cx: &mut Cx, k: Key) -> Did {
         let n = self.list().map(|l| l.len()).unwrap_or(0);
         match k.code {
@@ -147,12 +176,7 @@ impl Strip {
             key::DOWN => return Did::Close,
             key::LEFT | key::RIGHT if self.at_seasons => {
                 let to = if k.code == key::LEFT { self.si.saturating_sub(1) } else { (self.si + 1).min(self.seasons.len().saturating_sub(1)) };
-                if to != self.si {
-                    self.si = to;
-                    self.failed = false;
-                    self.to_now();
-                    self.fetch(cx);
-                }
+                self.to_season(cx, to);
             }
             key::LEFT => self.ei = self.ei.saturating_sub(1),
             key::RIGHT => self.ei = (self.ei + 1).min(n.saturating_sub(1)),
@@ -199,6 +223,7 @@ impl Strip {
                 let label = crate::util::id(&self.seasons[n], "number");
                 let lit = self.lit.get(1000 + n as u64);
                 cx.g.push_alpha(fade);
+                cx.spot(r, SEASONS, n);
                 ui::pill(cx, r, &label, body(26.0, 700), if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet }, lit);
                 cx.g.pop_alpha();
             }
@@ -267,6 +292,8 @@ impl Strip {
             }
             let lit = if self.at_seasons { 0.0 } else { self.lit.get(i as u64 + 1) };
             cx.g.push_alpha(if out { 1.0 } else { 0.5 });
+            let (w, h) = Kind::Svt.size();
+            cx.spot_card(rect(px, y, w, h), Kind::Svt.height(), EPISODES, i);
             browse::draw_card(cx, &c, px, y, lit);
             cx.g.pop_alpha();
         }

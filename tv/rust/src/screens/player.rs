@@ -2,6 +2,7 @@
 //! subtitles and audio tracks, resume points, and a watchdog that reopens a stalled stream.
 //! While a video plays a frame is drawn only when something on top of it changes.
 use super::controls::{self, play_glyph, Btn, Line};
+use crate::pointer::{self, Hit, Tap};
 use crate::gfx::{hexa, rect};
 use crate::host::{self, av};
 use crate::logic::{self, Cue};
@@ -184,9 +185,17 @@ impl Screen for Resume {
         for (n, l) in labels.iter().enumerate() {
             let b = rect(r.x + 56.0, r.y + 150.0 + n as f32 * 112.0, r.w - 112.0, 84.0);
             let lit = self.lit.get(n as u64 + 1);
+            cx.spot(b, 1, n);
             ui::pill(cx, b, l, f, ui::Pill::Plain, lit);
         }
         cx.g.pop_alpha();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if hit.zone == 0 {
+            return Tap::Done;
+        }
+        self.choice = hit.n;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();
@@ -257,6 +266,12 @@ struct Asking {
     /// The sleep timer's question (it runs out in a minute) rather than Still watching?.
     sleep: bool,
 }
+
+/// What's over the video, for a pointer.
+const ASK: u32 = 1;
+const SKIP: u32 = 2;
+const PICTURE: u32 = 3;
+const NEXT: u32 = 4;
 
 pub struct Player {
     asking: Option<Asking>,
@@ -781,6 +796,12 @@ impl Player {
         self.rest(cx, pause);
     }
     /// Starts (or stops) the wait for the pause screen.
+    /// Someone is here, at this spot (doze.rs): a click did something.
+    fn someone(&mut self, cx: &mut Cx) {
+        self.resting = false;
+        self.touch = Some((self.time, host::time()));
+        self.settle(cx);
+    }
     fn rest(&mut self, cx: &mut Cx, on: bool) {
         if !on {
             self.rest_since = 0.0;
@@ -1722,7 +1743,9 @@ impl Player {
         let bw = (w - 24.0) / 2.0;
         for (n, (l, _)) in choices.iter().enumerate() {
             let lit = if a.choice == n { 1.0 } else { 0.0 };
-            ui::pill(cx, rect(x + n as f32 * (bw + 24.0), r.b() - 172.0, bw, 84.0), l, body(30.0, 700), if n == 0 { ui::Pill::Gold } else { ui::Pill::Plain }, lit);
+            let b = rect(x + n as f32 * (bw + 24.0), r.b() - 172.0, bw, 84.0);
+            cx.spot(b, ASK, n);
+            ui::pill(cx, b, l, body(30.0, 700), if n == 0 { ui::Pill::Gold } else { ui::Pill::Plain }, lit);
         }
         if !a.paused {
             // The minute, running out.
@@ -1860,6 +1883,15 @@ impl Screen for Player {
             // Skipping: the picture at the spot you'd land on, over it.
             if self.seek_target.is_some() {
                 skipping = self.previews.draw(cx, shown_t, x0, y - 14.0);
+            } else if self.menu.is_none() {
+                // A pointer over it: the same for where a click would go.
+                if let Some((x, t)) = controls::aim(cx, self.duration) {
+                    self.previews.ask(cx, self.sid, PREVIEW);
+                    skipping = self.previews.draw(cx, t, x, y - 14.0);
+                    if !skipping {
+                        controls::aim_time(cx, x, t);
+                    }
+                }
             }
             let ty = controls::TIMES_Y;
             let nf = body(28.0, 400);
@@ -1903,6 +1935,7 @@ impl Screen for Player {
             let label = if self.recap_on() { t!("Skip recap") } else { t!("Skip intro") };
             let w = cx.tx.width(f, label) + 38.0 * 2.0 + 46.0;
             let r = rect(1920.0 - ui::EDGE - w, 1080.0 - 300.0 - 88.0, w, 88.0);
+            cx.spot(r, SKIP, 0);
             let lit = self.lit.get(1);
             cx.g.cut(r, 16.0, ui::deep().alpha(0.9));
             cx.g.cut_ring(r, 16.0, 2.0, ui::edge(0.3 + 0.3 * lit));
@@ -1918,6 +1951,7 @@ impl Screen for Player {
             // The show's big backdrop fills the screen around the cornered picture (never over it: the video is
             // under this page), dimmed, with the left side darkened for the text.
             let hole = rect(CREDITS_RECT.0, CREDITS_RECT.1, CREDITS_RECT.2, CREDITS_RECT.3);
+            cx.spot(hole, PICTURE, 0);
             let back = if !self.backdrop.is_empty() {
                 self.backdrop.clone()
             } else {
@@ -2026,6 +2060,8 @@ impl Screen for Player {
                 let f = body(28.0, 700);
                 let l1 = self.lit.get(10);
                 let l2 = self.lit.get(11);
+                cx.spot(b1, NEXT, 0);
+                cx.spot(b2, NEXT, 1);
                 ui::pill(cx, b1, &label, f, ui::Pill::Gold, l1);
                 if let Some(al) = self.auto_left {
                     // The countdown: the accent's line grows under the button until the next one starts.
@@ -2067,6 +2103,70 @@ impl Screen for Player {
             }
             cx.tx.draw_center(&mut cx.g, hf, hint, 960.0, r.b() - 20.0 - hf.line(), ui::dust());
         }
+    }
+    fn tap(&mut self, cx: &mut Cx, hit: Hit) -> Tap {
+        if let Some(a) = self.asking.as_mut() {
+            if hit.zone != ASK {
+                return Tap::Done;
+            }
+            a.choice = hit.n;
+            return Tap::Ok;
+        }
+        if let Some(st) = self.strip.as_mut() {
+            return st.tap(cx, hit);
+        }
+        if self.menu.is_some() {
+            if hit.zone != pointer::PANEL {
+                return Tap::Key(key::BACK);
+            }
+            self.menu_i = hit.n;
+            return Tap::Ok;
+        }
+        if self.failed || self.resting() {
+            return Tap::Ok; // tries again; plays on
+        }
+        self.btn = None;
+        match hit.zone {
+            pointer::BTNS => {
+                self.btn = self.buttons.get(hit.n).copied();
+                // As when the arrows go there: the Up next card waits.
+                if self.up_next_on() {
+                    self.held = true;
+                    self.stop_countdown(cx);
+                }
+                Tap::Ok
+            }
+            pointer::LINE => {
+                let from = self.seek_target.unwrap_or(self.time);
+                self.nudge(cx, controls::when(hit.x, self.duration) - from);
+                self.someone(cx);
+                Tap::Done
+            }
+            SKIP => Tap::Ok,
+            PICTURE => Tap::Key(key::UP),
+            NEXT => {
+                self.card_focus = hit.n;
+                Tap::Ok
+            }
+            // The video itself. (Not OK, which skips the intro or starts the next episode when that's offered.)
+            _ => {
+                self.toggle(cx, None);
+                self.someone(cx);
+                Tap::Done
+            }
+        }
+    }
+    fn pointed(&mut self, cx: &mut Cx) {
+        if self.asking.is_some() || self.strip.is_some() || self.menu.is_some() || self.failed {
+            return;
+        }
+        if !self.playing && !self.ended {
+            self.rest(cx, true); // paused: the quiet page waits again
+        }
+        self.show_osd(cx, !self.playing);
+    }
+    fn wheels(&self) -> bool {
+        self.menu.is_some()
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

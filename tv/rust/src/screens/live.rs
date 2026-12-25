@@ -2,6 +2,7 @@
 //! JavaScript app's liveScreen / livePlay. A channel plays in a Watch Together room on the server: the TV joins
 //! it, follows the room's clock with heartbeats once a second and seeks back into step when it drifts (the TV
 //! can't play a little faster), ahead by what a seek takes on this TV.
+use crate::pointer::{self, Hit, Tap};
 use crate::gfx::{hexa, rect, Rect};
 use crate::host::{self, av};
 use crate::logic::{self, Cue};
@@ -231,6 +232,7 @@ impl Screen for Guide {
                 }
                 let focused = n == self.focus;
                 let cell = rect(ui::EDGE, y, CHAN_W - 16.0, ROW_H);
+                cx.spot(rect(ui::EDGE, y, 1920.0 - 2.0 * ui::EDGE, ROW_H), 1, n);
                 let on = if focused { 1.0 } else { 0.0 };
                 cx.g.cut(cell, 18.0, ui::deep().mix(ui::curtain(), 0.4 + 0.6 * on));
                 cx.g.cut_ring(cell, 18.0, 2.0, ui::edge(0.16 + 0.44 * on));
@@ -282,6 +284,13 @@ impl Screen for Guide {
         } else {
             cx.tx.draw(&mut cx.g, body(24.0, 400), &note, ui::EDGE, 1022.0, ui::dust());
         }
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if hit.zone == 0 {
+            return Tap::Done;
+        }
+        self.focus = hit.n;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();
@@ -806,6 +815,7 @@ impl Screen for LivePlayer {
                     continue;
                 }
                 let ir = rect(r.x + 24.0, y, r.w - 48.0, 58.0);
+                cx.spot(ir, pointer::PANEL, k);
                 ui::line_item(cx, ir, label, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, *on);
                 y += 62.0;
             }
@@ -826,6 +836,24 @@ impl Screen for LivePlayer {
                 cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
             }
         }
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if self.menu.is_none() {
+            return Tap::Ok; // what's on
+        }
+        if hit.zone != pointer::PANEL {
+            return Tap::Key(key::BACK);
+        }
+        self.menu_i = hit.n;
+        Tap::Ok
+    }
+    fn pointed(&mut self, cx: &mut Cx) {
+        if self.menu.is_none() && !self.banner_stay {
+            self.show_banner(cx, false);
+        }
+    }
+    fn wheels(&self) -> bool {
+        self.menu.is_some()
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

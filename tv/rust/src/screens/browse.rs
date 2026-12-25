@@ -1,6 +1,7 @@
 //! Cards, rows of cards and grids: what Home, Discover, Documentaries, See all and Search are made of.
 //! Rows grow while you move along them (a page at a time, up to ROW_MAX), load their first page only when
 //! they come near the screen, and draw only the cards that are on it.
+use crate::pointer::{self, Hit};
 use crate::gfx::{rect, Rect, Rgba};
 use crate::logic::{self, Pending};
 use crate::text::{body, display, Font};
@@ -698,6 +699,18 @@ impl Rows {
             None => false,
         }
     }
+    /// A click: the focus goes to the card that was hit. False when it wasn't one of these.
+    pub fn tap(&mut self, hit: Hit) -> bool {
+        let (r, k) = (hit.n >> 16, hit.n & 0xffff);
+        match self.rows.get_mut(r) {
+            Some(row) if hit.zone == pointer::ROWS && !row.skip && k < row.cards.len() => {
+                row.index = k;
+                self.r = r;
+                true
+            }
+            _ => false,
+        }
+    }
     pub fn side(&mut self, dir: isize) {
         if let Some(row) = self.rows.get_mut(self.r) {
             if row.cards.is_empty() {
@@ -835,6 +848,8 @@ impl Rows {
             for k in lo..hi {
                 let c = &row.cards[k];
                 let x = ui::EDGE + k as f32 * stepw - sx;
+                let (w, h) = c.kind.size();
+                cx.spot_card(rect(x, art_y, w, h), c.kind.height(), pointer::ROWS, n << 16 | k);
                 let lit = self.lit.get(row_key(row.tag, c));
                 if lit > 0.0 {
                     continue; // drawn last, over its neighbours
@@ -950,6 +965,14 @@ impl Grid {
         }
         cx.g.pop_alpha();
     }
+    /// A click: the focus goes to the card that was hit. False when it wasn't one of these.
+    pub fn tap(&mut self, hit: Hit) -> bool {
+        let ours = hit.zone == pointer::GRID && hit.n < self.cards.len();
+        if ours {
+            self.i = hit.n;
+        }
+        ours
+    }
     /// False at an edge, so the screen can move focus elsewhere.
     pub fn go(&mut self, code: i32) -> bool {
         let n = self.cards.len();
@@ -999,6 +1022,8 @@ impl Grid {
             let lit = self.lit.get(c.hash());
             let x = view.x + (k % self.cols) as f32 * self.step_x;
             let y = view.y + 18.0 + (k / self.cols) as f32 * self.step_y - sy;
+            let (w, h) = c.kind.size();
+            cx.spot_card(rect(x, y, w, h), c.kind.height(), pointer::GRID, k);
             if lit > 0.0 {
                 lit_one = Some((k, lit));
                 continue;

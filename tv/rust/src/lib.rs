@@ -14,6 +14,7 @@ pub mod logic;
 mod notices;
 mod phone;
 pub mod platform;
+pub mod pointer;
 pub mod screens;
 pub mod shield;
 pub mod sleep;
@@ -31,6 +32,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use gfx::Gfx;
 use img::Images;
+use pointer::{Hit, Tap};
 use serde_json::Value;
 use text::Text;
 
@@ -144,6 +146,16 @@ pub trait Screen {
     fn sid(&self) -> u32;
     fn draw(&mut self, cx: &mut Cx);
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool;
+    /// A click with a pointer (pointer.rs): move the focus to what was hit, and say what to press on it.
+    fn tap(&mut self, _cx: &mut Cx, _hit: Hit) -> Tap {
+        Tap::Done
+    }
+    /// The pointer moved (a video shows its controls).
+    fn pointed(&mut self, _cx: &mut Cx) {}
+    /// The pointer's wheel is Up and Down here. Not over a video, where they change channel or open something.
+    fn wheels(&self) -> bool {
+        !self.video()
+    }
     fn on_http(&mut self, _cx: &mut Cx, _tag: u32, _res: Res) {}
     fn on_timer(&mut self, _cx: &mut Cx, _tag: u32) {}
     fn on_av(&mut self, _cx: &mut Cx, _kind: i32, _value: f64, _text: &str) {}
@@ -301,6 +313,8 @@ pub struct Cx {
     pub g: Gfx,
     pub tx: Text,
     pub im: Images,
+    /// The pointer, and what it can click (pointer.rs).
+    pub point: pointer::Pointer,
     pub now: f64,
     /// Seconds since the last frame (for easing).
     pub dt: f32,
@@ -638,7 +652,11 @@ impl App {
                 theme::dark();
             }
             if let Some(s) = self.stack.last_mut() {
+                self.cx.point.cover(s.sid());
                 s.draw(&mut self.cx);
+            }
+            if !self.inbox.up() {
+                pointer::draw(&mut self.cx);
             }
             ui::toast(&mut self.cx);
             self.inbox.draw(&mut self.cx);
@@ -779,6 +797,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         g: Gfx::new(),
         tx: Text::new(),
         im: Images::new(),
+        point: Default::default(),
         now: host::time(),
         dt: 1.0 / 60.0,
         state: State {
@@ -851,6 +870,67 @@ pub extern "C" fn frame(t: f64) {
 
 #[no_mangle]
 pub extern "C" fn key(code: i32, ch: u32) -> i32 {
+    app().cx.point.go(None); // the arrows have it now
+    pressed(code, ch)
+}
+
+/// The pointer is at (x, y); outside the screen: it's gone.
+#[no_mangle]
+pub extern "C" fn point(x: f64, y: f64) {
+    let a = app();
+    a.cx.now = host::time();
+    let on = (0.0..1920.0).contains(&x) && (0.0..1080.0).contains(&y);
+    if a.cx.point.go(if on { Some((x as f32, y as f32)) } else { None }) {
+        a.cx.redraw();
+    }
+    if on && a.cx.point.moved(a.cx.now) {
+        a.cx.idle.from = a.cx.now; // someone is there: the screensaver waits
+        if let Some(s) = a.stack.last_mut() {
+            s.pointed(&mut a.cx);
+        }
+    }
+}
+
+/// A click at (x, y); `held`: the button stayed down, which is holding OK.
+#[no_mangle]
+pub extern "C" fn tap(x: f64, y: f64, held: i32) {
+    let a = app();
+    a.cx.now = host::time();
+    a.cx.idle.from = a.cx.now;
+    a.cx.auto_chain = 0;
+    a.cx.leave_asked = 0.0;
+    let Some(s) = a.stack.last_mut() else { return };
+    // (A screen that came up since the last frame has said nothing about where its things are.)
+    let Some(hit) = a.cx.point.hit(s.sid(), x as f32, y as f32) else { return };
+    if a.inbox.up() {
+        if hit.zone == pointer::NOTICE {
+            pressed(key::ENTER, 0);
+        }
+        return;
+    }
+    a.cx.redraw();
+    let code = match s.tap(&mut a.cx, hit) {
+        Tap::Ok if held != 0 && s.holds() => key::MENU,
+        Tap::Ok => key::ENTER,
+        Tap::Key(k) => k,
+        Tap::Done => {
+            a.settle();
+            return;
+        }
+    };
+    pressed(code, 0);
+}
+
+/// The pointer's wheel, a notch at a time.
+#[no_mangle]
+pub extern "C" fn wheel(down: i32) {
+    let a = app();
+    if a.inbox.up() || a.stack.last().is_some_and(|s| s.wheels()) {
+        pressed(if down != 0 { key::DOWN } else { key::UP }, 0);
+    }
+}
+
+fn pressed(code: i32, ch: u32) -> i32 {
     let a = app();
     a.cx.auto_chain = 0; // someone is there: Up next may chain again
     a.cx.now = host::time();

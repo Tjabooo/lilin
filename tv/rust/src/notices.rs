@@ -140,6 +140,7 @@ impl Inbox {
         let Some(c) = &self.card else { return };
         let h = 246.0 + c.title_rows.min(ROWS) as f32 * 10.0 + c.lines.len().min(ROWS) as f32 * 46.0;
         let y = (1080.0 - h) / 2.0;
+        cx.point.cover(cx.top);
         cx.g.fill(SCREEN, hexa(0x000000, 0.72));
         ui::panel(cx, rect(400.0, y, 1120.0, h));
         cx.tx.draw(&mut cx.g, body(27.0, 600), t!("Message from Lilin"), 463.0, y + 42.0, ui::dust());
@@ -154,6 +155,8 @@ impl Inbox {
             let hint = alloc::format!("{}   {}–{} / {}", t!("▲ ▼ scroll"), c.offset + 1, c.offset + ROWS, c.lines.len());
             cx.tx.draw(&mut cx.g, body(26.0, 500), &hint, 463.0, y + h - 89.0, ui::dust());
         }
-        ui::pill(cx, rect(1287.0, y + h - 116.0, 170.0, 68.0), t!("OK"), body(30.0, 700), ui::Pill::Gold, 1.0);
+        let ok = rect(1287.0, y + h - 116.0, 170.0, 68.0);
+        cx.spot(ok, crate::pointer::NOTICE, 0);
+        ui::pill(cx, ok, t!("OK"), body(30.0, 700), ui::Pill::Gold, 1.0);
     }
 }

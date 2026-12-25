@@ -3,6 +3,7 @@
 //! Reviews people wrote on Lilin (src/reviews.js) sit in a row under the hero; OK on one reads it in full.
 //! They're read-only here: writing one is the website's job.
 use super::browse::{self, Mine};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::rect;
 use crate::logic::Pending;
 use crate::text::{body, display};
@@ -82,6 +83,14 @@ enum Go {
     /// Season, episode, and the resume point when it's partway.
     To(i64, i64, Option<Value>),
 }
+
+/// What's on the page, for a pointer.
+const ON_TOP: u32 = 1;
+const ON_SEASONS: u32 = 2;
+const ON_EPISODES: u32 = 3;
+const ON_REVIEWS: u32 = 4;
+const ON_CAST: u32 = 5;
+const ON_SIMILAR: u32 = 6;
 
 pub struct TitleScreen {
     sid: u32,
@@ -762,6 +771,7 @@ impl TitleScreen {
             }
             let lit = self.lit.get(5000 + i as u64);
             let r = rect(px, y, REVIEW_W, card_h);
+            cx.spot(r, ON_REVIEWS, i);
             cx.g.cut(r, browse::CUT, ui::deep().mix(ui::curtain(), 0.4 + 0.6 * lit));
             cx.g.cut_ring(r, browse::CUT, 2.0, ui::edge(0.2 + 0.5 * lit));
             let (ix, iy, iw) = (r.x + 30.0, r.y + 26.0, r.w - 60.0);
@@ -900,6 +910,8 @@ impl TitleScreen {
             }
             let lit = self.lit.get(4000 + i as u64);
             cx.g.push_alpha(if out { 1.0 } else { 0.5 });
+            let (w, h) = browse::Kind::Svt.size();
+            cx.spot_card(rect(px, y, w, h), browse::Kind::Svt.height(), ON_EPISODES, i);
             browse::draw_card(cx, &c, px, y, lit);
             cx.g.pop_alpha();
         }
@@ -1001,7 +1013,9 @@ impl Screen for TitleScreen {
                 let gf = body(30.0, 700);
                 let w = ui::pill_w(cx, &label, gf, 34.0, 270.0);
                 let lit = self.lit.get(1);
-                ui::pill(cx, rect(x, y, w, 78.0), &label, gf, ui::Pill::Gold, lit);
+                let r = rect(x, y, w, 78.0);
+                cx.spot(r, ON_TOP, 0);
+                ui::pill(cx, r, &label, gf, ui::Pill::Gold, lit);
                 bx += w + 18.0;
             } else if matches!(self.go, Go::Wait) {
                 let (a, _) = ui::waiting(cx);
@@ -1012,7 +1026,8 @@ impl Screen for TitleScreen {
             // (Beside the first one, so it waits until that one is known.)
             if self.listed.is_some() && !matches!(self.go, Go::Wait) {
                 let lit = self.lit.get(2);
-                self.draw_list(cx, bx, y, lit);
+                let w = self.draw_list(cx, bx, y, lit);
+                cx.spot(rect(bx, y, w, 78.0), ON_TOP, 1);
             }
             y += 106.0;
         }
@@ -1056,6 +1071,7 @@ impl Screen for TitleScreen {
                     let kind = if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet };
                     // A season not out yet is dimmed, but not while it has the focus (the ring went muddy).
                     cx.g.push_alpha(fade * if up { 0.45 + 0.55 * lit } else { 1.0 });
+                    cx.spot(r, ON_SEASONS, n);
                     ui::pill(cx, r, &label, body(26.0, 700), kind, lit);
                     cx.g.pop_alpha();
                 }
@@ -1069,7 +1085,9 @@ impl Screen for TitleScreen {
         for (n, a) in self.actions.clone().iter().enumerate() {
             if *a == Do::List {
                 let lit = self.lit.get(n as u64 + 1);
-                ax += self.draw_list(cx, ax, y, lit) + 18.0;
+                let w = self.draw_list(cx, ax, y, lit);
+                cx.spot(rect(ax, y, w, 78.0), ON_TOP, n);
+                ax += w + 18.0;
                 continue;
             }
             let label = self.label(*a);
@@ -1081,7 +1099,9 @@ impl Screen for TitleScreen {
                 _ => ui::Pill::Plain,
             };
             let lit = self.lit.get(n as u64 + 1);
-            ui::pill(cx, rect(ax, y, w, 78.0), &label, pf, kind, lit);
+            let r = rect(ax, y, w, 78.0);
+            cx.spot(r, ON_TOP, n);
+            ui::pill(cx, r, &label, pf, kind, lit);
             ax += w + 18.0;
         }
         if !self.actions.is_empty() {
@@ -1127,6 +1147,7 @@ impl Screen for TitleScreen {
                 }
                 let lit = self.lit.get(2000 + i as u64);
                 let r = rect(px, y, FACE, FACE_H);
+                cx.spot_card(r, FACE_H + 80.0, ON_CAST, i);
                 let k = browse::CUT;
                 let photo = self.cast[i].photo.clone();
                 // Portrait photos: keep the top of the picture so faces stay in it.
@@ -1179,6 +1200,8 @@ impl Screen for TitleScreen {
                 }
                 let lit = self.lit.get(3000 + i as u64);
                 let c = self.similar[i].clone();
+                let (w, h) = kind.size();
+                cx.spot_card(rect(px, y, w, h), kind.height(), ON_SIMILAR, i);
                 browse::draw_card(cx, &c, px, y, lit);
             }
             if self.zone == Zone::Similar {
@@ -1201,8 +1224,48 @@ impl Screen for TitleScreen {
         };
         self.scroll.set(target);
         if let Some(i) = self.reading {
+            cx.point.cover(self.sid);
             self.draw_reader(cx, i);
         }
+    }
+    fn tap(&mut self, cx: &mut Cx, hit: Hit) -> Tap {
+        if self.reading.is_some() {
+            return Tap::Ok; // closes it
+        }
+        match hit.zone {
+            ON_TOP => {
+                self.zone = Zone::Hero;
+                self.at_seasons = false;
+                self.ai = hit.n;
+            }
+            ON_SEASONS => {
+                self.zone = Zone::Hero;
+                self.at_seasons = true;
+                if hit.n != self.si && hit.n < self.seasons.len() {
+                    self.si = hit.n;
+                    self.season_moved(cx, false);
+                }
+                return Tap::Done;
+            }
+            ON_EPISODES => {
+                self.zone = Zone::Episodes;
+                self.ei = hit.n;
+            }
+            ON_REVIEWS => {
+                self.zone = Zone::Reviews;
+                self.ri = hit.n;
+            }
+            ON_CAST => {
+                self.zone = Zone::Cast;
+                self.ci = hit.n;
+            }
+            ON_SIMILAR => {
+                self.zone = Zone::Similar;
+                self.mi = hit.n;
+            }
+            _ => return Tap::Done,
+        }
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

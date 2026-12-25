@@ -2,6 +2,7 @@
 //! here and adds it when it isn't. Saved copies join the library like any download.
 use super::browse;
 use super::title::{page_backdrop, strip};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::rect;
 use crate::logic;
 use crate::text::{body, display};
@@ -25,6 +26,11 @@ enum Zone {
     Actions,
     Episodes,
 }
+
+/// For a pointer.
+const SEASONS: u32 = 1;
+const ACTION: u32 = 2;
+const EPISODES: u32 = 3;
 
 pub struct SvtScreen {
     sid: u32,
@@ -266,7 +272,9 @@ impl Screen for SvtScreen {
             for (n, (px, w, label)) in xs.iter().enumerate() {
                 let lit = self.lit.get(1000 + n as u64);
                 let kind = if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet };
-                ui::pill(cx, rect(x + px - sx, y, *w, 56.0), label, cf, kind, lit);
+                let r = rect(x + px - sx, y, *w, 56.0);
+                cx.spot(r, SEASONS, n);
+                ui::pill(cx, r, label, cf, kind, lit);
             }
             cx.g.pop_clip();
             y += 78.0;
@@ -275,7 +283,9 @@ impl Screen for SvtScreen {
         let pf = body(30.0, 700);
         let w = ui::pill_w(cx, &label, pf, 34.0, 270.0);
         let lit = self.lit.get(1);
-        ui::pill(cx, rect(x, y, w, 78.0), &label, pf, ui::Pill::Gold, lit);
+        let r = rect(x, y, w, 78.0);
+        cx.spot(r, ACTION, 0);
+        ui::pill(cx, r, &label, pf, ui::Pill::Gold, lit);
         y += 96.0;
         let p = browse::pending_for_path(cx, &self.path);
         if let Some(p) = p {
@@ -297,6 +307,7 @@ impl Screen for SvtScreen {
         let first = libm::floorf(ly / item_h) as usize;
         for (n, e) in eps.iter().enumerate().skip(first.saturating_sub(1)).take(7) {
             let r = rect(x, top + n as f32 * item_h - ly, 1500.0, 155.0);
+            cx.spot(r, EPISODES, n);
             let lit = self.lit.get(2000 + n as u64);
             if lit > 0.0 {
                 cx.g.push_alpha(lit);
@@ -318,6 +329,25 @@ impl Screen for SvtScreen {
             cx.tx.draw_fit(&mut cx.g, body(30.0, if lit > 0.5 { 700 } else { 500 }), s(e, "name"), tx0, r.y + 70.0, 1150.0, ui::dust().mix(ui::paper(), 0.35 + 0.65 * lit));
         }
         cx.g.pop_clip();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        match hit.zone {
+            SEASONS => {
+                self.zone = Zone::Seasons;
+                if hit.n != self.si && hit.n < self.seasons().len() {
+                    self.si = hit.n;
+                    self.ei = 0;
+                }
+                return Tap::Done;
+            }
+            ACTION => self.zone = Zone::Actions,
+            EPISODES => {
+                self.zone = Zone::Episodes;
+                self.ei = hit.n;
+            }
+            _ => return Tap::Done,
+        }
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

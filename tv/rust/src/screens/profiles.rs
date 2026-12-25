@@ -2,6 +2,7 @@
 //! TV session, and the app asks who's watching when it starts. The list lives in localStorage (PROFILES_KEY);
 //! the server can hand over profiles someone added for this TV (/api/tv/profiles/inbox, src/tv-profiles.js).
 //! The profile in use is the one whose token is in TOKEN_KEY ("home" = the shared Home network account).
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{rect, Rect, SCREEN};
 use crate::host;
 use crate::img;
@@ -139,6 +140,10 @@ fn face(cx: &mut Cx, p: Option<&Profile>, r: Rect, lit: f32) {
     }
     cx.g.cut_ring(r, k, 2.0, ui::edge(0.2 + 0.4 * lit));
 }
+/// The profiles and the buttons under them, for a pointer.
+const TILES: u32 = 1;
+const FOOT: u32 = 2;
+
 pub struct Picker {
     sid: u32,
     list: Vec<Profile>,
@@ -276,6 +281,7 @@ impl Screen for Picker {
             if self.at == Some(k) {
                 focus.0 = r.x + size / 2.0;
             }
+            cx.spot_card(r, size + 80.0, TILES, k);
             let p = self.list.get(k).cloned();
             face(cx, p.as_ref(), r, lit);
             if self.managing {
@@ -305,7 +311,9 @@ impl Screen for Picker {
         let widths: Vec<f32> = labels.iter().map(|l| libm::roundf(ui::pill_w(cx, l, ui::cut_font(true), 34.0, 220.0))).collect();
         let mut x = libm::roundf(960.0 - (widths.iter().sum::<f32>() + 24.0 * (labels.len() as f32 - 1.0)) / 2.0);
         for (i, (label, w)) in labels.iter().zip(&widths).enumerate() {
-            ui::cut_button(cx, rect(x, ui::FOOT_Y, *w, ui::FOOT_H), label, self.lit.get(1 + i as u64), false);
+            let r = rect(x, ui::FOOT_Y, *w, ui::FOOT_H);
+            cx.spot(r, FOOT, i);
+            ui::cut_button(cx, r, label, self.lit.get(1 + i as u64), false);
             if self.at.is_none() && (self.managing || self.foot == i) {
                 focus = (x + w / 2.0, w / 2.0);
             }
@@ -321,6 +329,26 @@ impl Screen for Picker {
             None => ui::signal(cx, mid, half),
         }
         cx.g.pop_alpha();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        match hit.zone {
+            TILES => {
+                if self.confirm != Some(hit.n) {
+                    self.confirm = None;
+                }
+                self.at = Some(hit.n);
+            }
+            FOOT => {
+                if let Some(at) = self.at {
+                    self.last = at;
+                }
+                self.at = None;
+                self.confirm = None;
+                self.foot = hit.n;
+            }
+            _ => return Tap::Done,
+        }
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         let n = self.tiles();

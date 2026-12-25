@@ -3,6 +3,7 @@
 use super::browse::{self, Act, Card, Fetch, Kind, Row, Rows};
 use super::together;
 use super::grid::{GridScreen, Source};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{rect};
 use crate::text::{body, display};
 use crate::ui::{self, Ambient, Ease, Lit};
@@ -150,6 +151,8 @@ enum Tab {
     Settings,
 }
 
+/// The bar's buttons, for a pointer.
+const TABS: u32 = 1;
 fn tabs_bar(cx: &mut Cx, name: &str, tabs: &[&str], active: Option<usize>, lit: &mut Lit, focus: Option<usize>) {
     // Dark enough behind the tabs to read them over a face or a bright sky.
     cx.g.vgrad(rect(0.0, 0.0, 1920.0, 200.0), &[(0.0, ui::velvet().alpha(0.9)), (0.62, ui::velvet().alpha(0.74)), (1.0, ui::velvet().alpha(0.0))]);
@@ -173,6 +176,7 @@ fn tabs_bar(cx: &mut Cx, name: &str, tabs: &[&str], active: Option<usize>, lit: 
     lit.step(cx);
     for (n, l) in tabs.iter().enumerate() {
         let r = rect(x, 65.0, ws[n], 56.0);
+        cx.spot(r, TABS, n);
         let l_lit = lit.get(ui::hash(l));
         if active == Some(n) {
             // The type you're looking at keeps its box.
@@ -714,6 +718,18 @@ impl Screen for Discover {
         let active = Some(self.type_tab());
         tabs_bar(cx, t!("Discover"), &refs, active, &mut self.lit, if self.at_top { Some(self.ti) } else { None });
     }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if self.rows.tap(hit) {
+            self.at_top = false;
+            return Tap::Ok;
+        }
+        if hit.zone != TABS {
+            return Tap::Done;
+        }
+        self.at_top = true;
+        self.ti = hit.n;
+        Tap::Ok
+    }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();
         let list = self.tab_list();
@@ -983,6 +999,17 @@ impl Screen for Docs {
             cx.tx.para(&mut cx.g, body(34.0, 400), &p, ui::EDGE, 660.0, 1100.0, 3, 44.0, ui::dust());
         }
         tabs_bar(cx, t!("Documentaries"), &[t!("Search")], None, &mut self.lit, if self.at_top { Some(0) } else { None });
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if self.rows.tap(hit) {
+            self.at_top = false;
+            return Tap::Ok;
+        }
+        if hit.zone != TABS {
+            return Tap::Done;
+        }
+        self.at_top = true;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

@@ -1,6 +1,7 @@
 //! Someone from a title page's cast: their photo, a short description and what else they've been in (src/person.js on
 //! the server). The titles you have come first; OK on one opens its page. Back goes to the title you came from.
 use super::browse::{self, Card, Kind};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::rect;
 use crate::text::{body, display};
 use crate::ui::{self, Lit};
@@ -169,11 +170,20 @@ impl Screen for PersonScreen {
             if px > 1920.0 || px + step < 0.0 {
                 continue;
             }
+            let (w, h) = Kind::Poster.size();
+            cx.spot_card(rect(px, y, w, h), Kind::Poster.height(), 1, i);
             let lit = self.lit.get(i as u64 + 1);
             browse::draw_card(cx, &self.cards[i], px, y, lit);
         }
         let mid = x + self.at as f32 * step - self.row_x.to + cw / 2.0;
         self.wave.draw(cx, 1, 0.0, 1920.0, y + Kind::Poster.height() + browse::WAVE_Y, mid, cw / 2.0);
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if hit.zone == 0 {
+            return Tap::Done;
+        }
+        self.at = hit.n;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         match k.code {

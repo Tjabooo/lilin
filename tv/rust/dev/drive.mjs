@@ -1,6 +1,7 @@
 // Drives the TV app in headless Chromium (WebGL through SwiftShader) and saves screenshots.
 //   node tv/rust/dev/drive.mjs http://localhost:8099/ out-dir "wait:4000 shot:home down right shot:card enter wait:1500 shot:title"
-// Steps: wait:MS, shot:NAME, a key (left right up down enter back menu), hold (OK held down), type:TEXT, eval:JS. Steps are split at spaces, so
+// Steps: wait:MS, shot:NAME, a key (left right up down enter back menu), hold (OK held down), move:X,Y or click:X,Y (a
+// pointer), press:X,Y (its button held down), wheel:X,Y,DY, type:TEXT, eval:JS. Steps are split at spaces, so
 // type: takes a space as %20 (type:one%20piece types "one piece"; it used to type the % and searched for "one%20piece").
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -51,6 +52,18 @@ for (const step of (script || 'wait:5000 shot:start').split(/\s+/).filter(Boolea
     const r = await send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(out, arg + '.png'), Buffer.from(r.result.data, 'base64'));
     console.log('shot', arg);
+  } else if (['move', 'click', 'press', 'wheel'].includes(cmd)) {
+    const [x, y, n] = arg.split(',').map(Number);
+    const mouse = (type, more = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...more });
+    await mouse('mouseMoved');
+    if (cmd === 'wheel') await mouse('mouseWheel', { deltaX: 0, deltaY: n });
+    else if (cmd !== 'move') {
+      await sleep(80);
+      await mouse('mousePressed', { button: 'left', clickCount: 1 });
+      if (cmd === 'press') await sleep(800);
+      await mouse('mouseReleased', { button: 'left', clickCount: 1 });
+    }
+    await sleep(350);
   } else if (cmd === 'type') {
     let text = arg;
     try { text = decodeURIComponent(arg); } catch { /* a lone % is typed as it is */ }

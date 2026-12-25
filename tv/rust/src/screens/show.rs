@@ -1,5 +1,6 @@
 //! A show in your library: its seasons and the episodes you have, starting where you left off.
 use super::title::{page_backdrop, strip};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::rect;
 use crate::host;
 use crate::logic::{self, Pending};
@@ -17,6 +18,10 @@ const FOLLOW_T: u32 = 3;
 const FOLLOWED: u32 = 4;
 const RELOADED: u32 = 5;
 const REFRESHED: u32 = 6;
+
+/// For a pointer.
+const SEASONS: u32 = 1;
+const EPISODES: u32 = 2;
 
 pub struct ShowScreen {
     sid: u32,
@@ -125,7 +130,9 @@ impl Screen for ShowScreen {
             if tx + w > x - 8.0 && tx < 1920.0 {
                 let lit = self.lit.get(1000 + n as u64);
                 let kind = if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet };
-                ui::pill(cx, rect(tx, y, w, 56.0), label, tf, kind, lit);
+                let r = rect(tx, y, w, 56.0);
+                cx.spot(r, SEASONS, n);
+                ui::pill(cx, r, label, tf, kind, lit);
             }
             tx += w + 16.0;
         }
@@ -146,6 +153,7 @@ impl Screen for ShowScreen {
         let first = libm::floorf((ly / item_h).max(0.0)) as usize;
         for (n, e) in eps.iter().enumerate().skip(first.saturating_sub(1)).take(8) {
             let r = rect(x, top + 10.0 + n as f32 * item_h - ly, 1300.0, 208.0);
+            cx.spot(r, EPISODES, n);
             let lit = self.lit.get(n as u64 + 1);
             let busy = crate::util::b(e, "converting");
             cx.g.push_alpha(if busy { 0.5 } else { 1.0 });
@@ -193,6 +201,24 @@ impl Screen for ShowScreen {
             cx.g.pop_alpha();
         }
         cx.g.pop_clip();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        match hit.zone {
+            SEASONS => {
+                self.at_tabs = true;
+                if hit.n != self.si && hit.n < self.seasons.len() {
+                    self.si = hit.n;
+                    self.ei = 0;
+                }
+                Tap::Done
+            }
+            EPISODES => {
+                self.at_tabs = false;
+                self.ei = hit.n;
+                Tap::Ok
+            }
+            _ => Tap::Done,
+        }
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

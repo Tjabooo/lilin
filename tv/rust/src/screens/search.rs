@@ -1,6 +1,7 @@
 //! Search: an on-screen keyboard for the remote (a USB/Bluetooth keyboard and the remote's digits type too).
 //! Your library answers at once; TMDB (through the server) once you stop typing.
 use super::browse::{self, Card, Grid, Kind};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{rect};
 use crate::text::body;
 use crate::ui::{self, Lit};
@@ -16,6 +17,9 @@ const KEYBOARD_EN: &str = "abcdefghijklmnopqrstuvwxyz1234567890'&-:.!";
 const RUN_T: u32 = 1;
 const TRENDING: u32 = 2;
 const RESULTS: u32 = 3;
+
+/// The keyboard, for a pointer: row by row, six across.
+const KEYS: u32 = 1;
 
 pub struct Search {
     sid: u32,
@@ -191,12 +195,14 @@ impl Screen for Search {
         let y0 = 274.0;
         for (n, c) in self.keys.clone().iter().enumerate() {
             let r = rect(ui::EDGE + (n % 6) as f32 * 86.0, y0 + (n / 6) as f32 * 74.0, 78.0, 66.0);
+            cx.spot(r, KEYS, n);
             let lit = self.lit.get(n as u64 + 1);
             key_cap(cx, r, &upper(*c), kf, lit);
         }
         let bottom = [t!("Space"), "", t!("Clear")];
         for (n, l) in bottom.iter().enumerate() {
             let r = rect(ui::EDGE + n as f32 * 172.0, y0 + KEY_ROWS as f32 * 74.0, 164.0, 66.0);
+            cx.spot(r, KEYS, KEY_ROWS * 6 + n * 2);
             let lit = self.lit.get(100 + n as u64 + 1);
             key_cap(cx, r, l, wf, lit);
             if n == 1 {
@@ -208,6 +214,17 @@ impl Screen for Search {
         cx.tx.draw_fit(&mut cx.g, lf, &self.label.clone(), 686.0, 160.0, 1100.0, ui::paper());
         let view = rect(686.0, 220.0, 1920.0 - 686.0 - 40.0, 860.0);
         self.grid.draw(cx, view, !self.keys_zone);
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if self.grid.tap(hit) {
+            self.keys_zone = false;
+        } else if hit.zone == KEYS {
+            self.keys_zone = true;
+            (self.ky, self.kx) = (hit.n / 6, hit.n % 6);
+        } else {
+            return Tap::Done;
+        }
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

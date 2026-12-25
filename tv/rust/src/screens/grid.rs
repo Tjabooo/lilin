@@ -1,5 +1,6 @@
 //! See all, a genre, a documentary category: a grid that pages in as you move down, with type and sort chips.
 use super::browse::{self, Grid, Kind, GRID_MAX};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{rect};
 use crate::text::{body, display};
 use crate::ui::{self, Lit};
@@ -22,6 +23,9 @@ struct Chip {
     value: &'static str,
     label: &'static str,
 }
+
+/// The types and orders at the top, for a pointer.
+const CHIPS: u32 = 1;
 
 pub struct GridScreen {
     sid: u32,
@@ -154,10 +158,23 @@ impl Screen for GridScreen {
                 let lit = self.lit.get(ui::hash(c.label));
                 let kind = if active { ui::Pill::Primary } else { ui::Pill::Quiet };
                 let label = c.label;
-                ui::pill(cx, rect(x, 150.0, w, 56.0), label, f, kind, lit);
+                let r = rect(x, 150.0, w, 56.0);
+                cx.spot(r, CHIPS, n);
+                ui::pill(cx, r, label, f, kind, lit);
                 x += w + 8.0;
             }
         }
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if self.grid.tap(hit) {
+            self.at_top = false;
+        } else if hit.zone == CHIPS {
+            self.at_top = true;
+            self.ci = hit.n;
+        } else {
+            return Tap::Done;
+        }
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

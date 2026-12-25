@@ -1,6 +1,7 @@
 //! Home: Continue watching, what's on its way, Shows, Films, then the library by genre. The bar on top leads to
 //! Search, Live TV, Discover and Documentaries.
 use super::browse::{self, Kind, Row, Rows};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{rect, SCREEN};
 use crate::logic;
 use crate::text::{body, display};
@@ -15,6 +16,9 @@ use alloc::vec::Vec;
 const RELOADED: u32 = 1;
 const WATCH_T: u32 = 2;
 const PENDING_IN: u32 = 3;
+
+/// The bar's buttons, for a pointer.
+const TOPS: u32 = 1;
 
 pub struct Home {
     sid: u32,
@@ -214,7 +218,9 @@ impl Screen for Home {
         let y = 56.0;
         for n in 0..4 {
             let lit = self.tops_lit.get(ui::hash(&labels[n]));
-            ui::pill(cx, rect(xs[n], y, ws[n], 58.0), &labels[n], f, ui::Pill::Quiet, lit);
+            let r = rect(xs[n], y, ws[n], 58.0);
+            cx.spot(r, TOPS, n);
+            ui::pill(cx, r, &labels[n], f, ui::Pill::Quiet, lit);
             if n == 1 {
                 // Live: a small red dot before the name.
                 let d = rect(xs[n] + 12.0, y + 25.0, 8.0, 8.0);
@@ -226,8 +232,22 @@ impl Screen for Home {
             cx.tx.draw(&mut cx.g, who, &shared, name_x + name_w + 28.0, y + (58.0 - who.line()) / 2.0, ui::dust().alpha(0.8));
         }
         let lit = self.tops_lit.get(ui::hash(&labels[4]));
-        ui::pill(cx, rect(switch_x, y, ws[4], 58.0), &labels[4], body(25.0, 700), ui::Pill::Quiet, lit);
+        let r = rect(switch_x, y, ws[4], 58.0);
+        cx.spot(r, TOPS, 4);
+        ui::pill(cx, r, &labels[4], body(25.0, 700), ui::Pill::Quiet, lit);
         let _ = SCREEN;
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if self.rows.tap(hit) {
+            self.at_top = false;
+            return Tap::Ok;
+        }
+        if hit.zone != TOPS {
+            return Tap::Done;
+        }
+        self.at_top = true;
+        self.ti = hit.n;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

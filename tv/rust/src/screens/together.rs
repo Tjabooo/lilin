@@ -5,6 +5,7 @@
 use super::browse::{Act, Card, Kind};
 use super::controls::{self, Btn, Line};
 use super::live::{clock, tv_client};
+use crate::pointer::{self, Hit, Tap};
 use crate::gfx::{rect, Rect};
 use crate::host::{self, av};
 use crate::logic::{self, Cue};
@@ -462,6 +463,11 @@ impl Screen for RoomPlayer {
             let line = self.state_line();
             cx.tx.draw_fit(&mut cx.g, body(30.0, 500), &line, ui::EDGE + w + 28.0, controls::TITLE_Y + 13.0, 1700.0 - w, ui::dust().mix(ui::paper(), 0.4));
             controls::timeline(cx, at, self.duration, if self.btn.is_none() && self.hosting() { 1.0 } else { 0.0 }, self.target_to.is_some());
+            if self.hosting() && self.menu.is_none() {
+                if let Some((x, t)) = controls::aim(cx, self.duration) {
+                    controls::aim_time(cx, x, t);
+                }
+            }
             let nf = body(28.0, 400);
             cx.tx.draw(&mut cx.g, nf, &logic::fmt_time(at), ui::EDGE, controls::TIMES_Y, ui::dust());
             if self.duration > 0.0 {
@@ -499,6 +505,39 @@ impl Screen for RoomPlayer {
                 cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
             }
         }
+    }
+    fn tap(&mut self, cx: &mut Cx, hit: Hit) -> Tap {
+        if self.menu.is_some() {
+            if hit.zone != pointer::PANEL {
+                return Tap::Key(key::BACK);
+            }
+            self.menu_i = hit.n.saturating_sub(1); // (the heading is a line too)
+            return Tap::Ok;
+        }
+        if self.failed || self.room.is_null() {
+            return Tap::Ok;
+        }
+        match hit.zone {
+            pointer::BTNS => self.btn = Some(hit.n.min(BUTTONS.len() - 1)),
+            pointer::LINE => {
+                self.btn = None;
+                self.target_to = Some(controls::when(hit.x, self.duration).min(self.duration - 2.0).max(0.0));
+                cx.cancel(self.timers[3]);
+                self.timers[3] = cx.timer(1.0, self.sid, SEEK_T);
+                self.show_osd(cx);
+                return Tap::Done;
+            }
+            _ => self.btn = None,
+        }
+        Tap::Ok
+    }
+    fn pointed(&mut self, cx: &mut Cx) {
+        if self.menu.is_none() && !self.failed {
+            self.show_osd(cx);
+        }
+    }
+    fn wheels(&self) -> bool {
+        self.menu.is_some()
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

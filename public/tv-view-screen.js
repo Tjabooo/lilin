@@ -29,6 +29,8 @@ window.tizen = {
   tvinputdevice: { registerKey() {}, unregisterKey() {} },
 };
 let video = null;
+// A click on the screen counts as a press too (host.js passes it on).
+addEventListener('mousedown', () => { if (video?.muted) video.muted = false; });
 // From tv-view.js: a key as the TV sends it. True when the app took it.
 window.tvKey = (type, code, key = '', repeat = false) => {
   if (video?.muted && type === 'keydown') video.muted = false; // it had to start silent (below)

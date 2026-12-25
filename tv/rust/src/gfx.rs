@@ -127,6 +127,13 @@ impl Gfx {
     pub fn pop_alpha(&mut self) {
         self.alpha = self.alphas.pop().unwrap_or(1.0);
     }
+    /// The part of `r` that would be drawn.
+    pub fn clipped(&self, r: &Rect) -> Rect {
+        self.clip.and(r)
+    }
+    pub fn opacity(&self) -> f32 {
+        self.alpha
+    }
     pub fn visible(&self, r: &Rect) -> bool {
         self.clip.hits(r)
     }

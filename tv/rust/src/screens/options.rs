@@ -2,6 +2,7 @@
 //! mark it as watched, open its page. An episode on a show's page: watched or not, or the whole season.
 //! The website's ⋯ menus, the same calls.
 use super::browse::{self, Act, Card};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::rect;
 use crate::text::{body, display};
 use crate::ui::{self, Ease, Lit};
@@ -130,6 +131,7 @@ impl Screen for Options {
         let h = 190.0 + self.items.len() as f32 * 84.0 + 32.0;
         let r = rect(560.0, libm::roundf((1080.0 - h) / 2.0) + 20.0 * (1.0 - a), 800.0, h);
         ui::panel(cx, r);
+        cx.spot_bare(r, 2, 0);
         let (x, w) = (r.x + 52.0, r.w - 104.0);
         cx.tx.draw_fit(&mut cx.g, display(42.0, 700), &self.head, x, r.y + 44.0, w, ui::paper());
         if !self.sub.is_empty() {
@@ -139,9 +141,19 @@ impl Screen for Options {
         self.lit.step(cx);
         for (n, (l, _)) in self.items.iter().enumerate() {
             let lit = self.lit.get(n as u64 + 1);
-            ui::line_item(cx, rect(x, r.y + 166.0 + n as f32 * 84.0, w, 74.0), l, body(30.0, 500), lit, false);
+            let b = rect(x, r.y + 166.0 + n as f32 * 84.0, w, 74.0);
+            cx.spot(b, 1, n);
+            ui::line_item(cx, b, l, body(30.0, 500), lit, false);
         }
         cx.g.pop_alpha();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        match hit.zone {
+            1 => self.choice = hit.n,
+            2 => return Tap::Done,
+            _ => return Tap::Key(key::MENU), // beside it: closed again
+        }
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

@@ -820,6 +820,8 @@
       timers = {};
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onKeyUp, true);
+      MOUSE.forEach(function (m) { document.removeEventListener(m[0], m[1], true); });
+      clearTimeout(downHeld);
       clearTimeout(okHeld);
       document.removeEventListener('visibilitychange', onVis);
       if (root.__mq && root.__mq.handlers) { delete root.__mq.handlers.net; delete root.__mq.handlers.update; }
@@ -835,6 +837,8 @@
       if (failed || !ex) return;
       // The Android shell's update offer is up over the app: its keys are the dialog's, not the screen's beneath.
       if (document.querySelector('.lil-update')) return;
+      // LG says the Magic Remote's pointer came (1536) or went (1537) as if they were keys.
+      if (e.keyCode === 1536 || e.keyCode === 1537) { if (e.keyCode === 1537) pointAt(null); return; }
       // A held OK or Back repeats: only the first press counts, or holding OK on a card would open it and then press
       // the next screen's first button too (Play), and holding Back would run through every screen and out.
       if (e.repeat && (e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 10009 || e.keyCode === 27)) { e.preventDefault(); return; }
@@ -867,6 +871,73 @@
       e.preventDefault(); e.stopPropagation();
       okUp();
     }
+
+    // ---------- a pointer: LG's Magic Remote held up, an air mouse, or the mouse in View as TV ----------
+    // While LG shows its pointer, OK arrives as a click and not as a key. Rust knows what's where (pointer.rs).
+    var lastAt = null;   // the last place told, so a still pointer says nothing
+    var moveTo = null;   // the next one, once per frame
+    var downAt = null;   // where the button went down (a hand shakes between down and up: that spot counts)
+    var downHeld = 0;    // the wait for "held", as for OK
+    var turned = 0, turnedAt = 0, wheelAt = 0;
+    function place(e) {
+      var b = canvas.getBoundingClientRect();
+      return b.width && b.height ? [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height] : null;
+    }
+    function toRust(name, a, b, c) {
+      if (failed || !ex || !ex[name]) return;
+      try { ex[name](a, b, c); } catch (err) { giveUp(name + ': ' + (err && err.message || err)); }
+    }
+    function pointAt(p) {
+      moveTo = null;
+      toRust('point', p ? p[0] : -1, p ? p[1] : -1);
+    }
+    // The browser makes mouse events out of a finger's tap too (View as TV on a phone): nothing hovers there.
+    function finger(e) { return Boolean(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents); }
+    function busy() { return failed || !ex || document.querySelector('.lil-update'); }
+    function onMove(e) {
+      if (busy() || finger(e)) return;
+      var p = place(e);
+      if (!p || (lastAt && lastAt[0] === p[0] && lastAt[1] === p[1])) return;
+      lastAt = p;
+      if (!moveTo) requestAnimationFrame(function () { if (moveTo) pointAt(moveTo); });
+      moveTo = p;
+    }
+    function onDown(e) {
+      if (busy() || e.button) return;
+      e.preventDefault();
+      clearTimeout(downHeld);
+      downAt = place(e);
+      downHeld = setTimeout(function () { click(1); }, 550);
+    }
+    function onUp(e) {
+      if (e.button || !downAt) return;
+      e.preventDefault();
+      click(0);
+    }
+    function click(held) {
+      clearTimeout(downHeld);
+      var p = downAt;
+      downAt = null;
+      if (p && !busy()) toRust('tap', p[0], p[1], held);
+    }
+    function onOut(e) { if (!e.relatedTarget) { lastAt = null; pointAt(null); } }
+    // One step of the list per notch, and no faster than it can be followed.
+    function onWheel(e) {
+      if (busy() || !e.deltaY) return;
+      e.preventDefault();
+      var t = Date.now();
+      if (t - wheelAt > 400 || turned * e.deltaY < 0) turned = 0;
+      wheelAt = t;
+      turned += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+      if (Math.abs(turned) < 40 || t - turnedAt < 140) return;
+      turnedAt = t;
+      var down = turned > 0 ? 1 : 0;
+      turned = 0;
+      toRust('wheel', down);
+    }
+    function onCursor(e) { if (e.detail && e.detail.visibility === false) { lastAt = null; pointAt(null); } }
+    var MOUSE = [['mousemove', onMove], ['mousedown', onDown], ['mouseup', onUp], ['mouseout', onOut], ['wheel', onWheel],
+      ['cursorStateChange', onCursor]];
     function onVis() {
       if (!document.hidden) {
         texEpoch++; // back on screen: draw the next frame for real, whatever the page kept
@@ -936,6 +1007,7 @@
       try { KEYS.forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) { /* not on this model */ } }); } catch (e) { /* not a TV */ }
       document.addEventListener('keydown', onKey, true);
       document.addEventListener('keyup', onKeyUp, true);
+      MOUSE.forEach(function (m) { document.addEventListener(m[0], m[1], { capture: true, passive: false }); });
       document.addEventListener('visibilitychange', onVis);
       // The Android app's 2 s network report ({ bw, buf, br }): the player moves to the adaptive stream on a slow line.
       if (platform.android && root.__mq && root.__mq.handlers) {

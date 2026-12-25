@@ -5,6 +5,7 @@
 //! screen; any other key closes it and the screen below is as it was (`passive`: no refresh).
 //! A still slide costs nothing: frames come only for the crossfade and once a minute for the clock.
 //! The wait (Off, 5 or 15 minutes) is kept on this TV, set in Settings (settings.rs).
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{hexa, rect, SCREEN};
 use crate::host;
 use crate::text::display;
@@ -429,6 +430,9 @@ impl Screen for Saver {
         if self.loaded {
             self.clock(cx, tr);
         }
+    }
+    fn tap(&mut self, _cx: &mut Cx, _hit: Hit) -> Tap {
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         if k.code == key::ENTER && self.open(cx) {

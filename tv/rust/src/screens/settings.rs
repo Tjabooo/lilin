@@ -3,6 +3,7 @@
 //! person's own come along (kept in their account: POST /api/tv/settings).
 use super::player;
 use super::screensaver::{self, Saver};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{rect};
 use crate::host;
 use crate::text::{body, display};
@@ -52,6 +53,10 @@ struct Opt {
     /// The choice in force (None: a button that does something).
     on: Option<usize>,
 }
+
+/// The parts on the left and the choices on the right, for a pointer.
+const PARTS: u32 = 1;
+const CHOICES: u32 = 2;
 
 pub struct Settings {
     sid: u32,
@@ -202,6 +207,7 @@ impl Screen for Settings {
         let parts = self.parts();
         for (n, (_, name)) in parts.iter().enumerate() {
             let r = rect(ui::EDGE, TOP + n as f32 * 92.0, LEFT_W, 76.0);
+            cx.spot(r, PARTS, n);
             let lit = self.lit.get(1 + n as u64);
             // The part that's open keeps its box and its weight while the focus is on the right.
             if n == self.part {
@@ -242,6 +248,7 @@ impl Screen for Settings {
             for (c, l) in opt.choices.iter().enumerate() {
                 let bw = libm::roundf(ui::pill_w(cx, l, ui::cut_font(true), 34.0, 150.0) + if opt.on.is_some() { 30.0 } else { 0.0 });
                 let r = rect(x, y, bw, 70.0);
+                cx.spot(r, CHOICES, o << 8 | c);
                 let lit = self.lit.get(Self::key_of(o, c));
                 ui::cut_button(cx, r, l, lit, opt.on == Some(c));
                 ui::under(cx, r, lit);
@@ -255,6 +262,20 @@ impl Screen for Settings {
             y += 70.0 + 44.0;
         }
         cx.g.pop_alpha();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        match hit.zone {
+            PARTS => {
+                self.at = None;
+                self.part = hit.n;
+                Tap::Done
+            }
+            CHOICES => {
+                self.at = Some((hit.n >> 8, hit.n & 0xff));
+                Tap::Ok
+            }
+            _ => Tap::Done,
+        }
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

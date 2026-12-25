@@ -2,6 +2,7 @@
 //! button and which episodes played on their own after that. Playing one of those episodes asks first: go back to that
 //! spot, or say they were watched. Words and answers as on the website (public/doze.js).
 use super::ready::Target;
+use crate::pointer::{Hit, Tap};
 use crate::gfx::rect;
 use crate::text::{body, display};
 use crate::ui::{self, Ease, Lit};
@@ -136,10 +137,19 @@ impl Screen for Dozed {
             let bw = (w - 24.0) / 2.0;
             for (n, l) in [t!("Go back"), t!("I watched them")].iter().enumerate() {
                 let lit = self.lit.get(n as u64 + 1);
-                ui::pill(cx, rect(x + n as f32 * (bw + 24.0), r.b() - 140.0, bw, 84.0), l, body(30.0, 700), ui::Pill::Plain, lit);
+                let b = rect(x + n as f32 * (bw + 24.0), r.b() - 140.0, bw, 84.0);
+                cx.spot(b, 1, n);
+                ui::pill(cx, b, l, body(30.0, 700), ui::Pill::Plain, lit);
             }
         }
         cx.g.pop_alpha();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if hit.zone == 0 {
+            return Tap::Done;
+        }
+        self.choice = hit.n;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();

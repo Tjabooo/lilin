@@ -3,6 +3,7 @@
 //! how it's going in one line over the title's picture, and the player takes its place by itself. Back leaves it
 //! getting ready (others may want it too). Same words as public/tv/tv.js getReady and the web's getting-ready.js.
 use super::title::{heading, page_backdrop};
+use crate::pointer::{Hit, Tap};
 use crate::gfx::{hexa, rect, Rect};
 use crate::logic;
 use crate::text::{body, display};
@@ -99,9 +100,17 @@ impl Screen for CamAsk {
         for (n, l) in labels.iter().enumerate() {
             let b = rect(r.x + 56.0, r.y + 270.0 + n as f32 * 112.0, r.w - 112.0, 84.0);
             let lit = self.lit.get(n as u64 + 1);
+            cx.spot(b, 1, n);
             ui::pill(cx, b, l, f, ui::Pill::Plain, lit);
         }
         cx.g.pop_alpha();
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if hit.zone == 0 {
+            return Tap::Done;
+        }
+        self.choice = hit.n;
+        Tap::Ok
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();
@@ -324,7 +333,12 @@ impl Screen for Ready {
         let pf = body(30.0, 700);
         let label = t!("Back");
         let w = ui::pill_w(cx, label, pf, 34.0, 270.0);
-        ui::pill(cx, rect(x, y, w, 78.0), label, pf, ui::Pill::Plain, 1.0);
+        let r = rect(x, y, w, 78.0);
+        cx.spot(r, 1, 0);
+        ui::pill(cx, r, label, pf, ui::Pill::Plain, 1.0);
+    }
+    fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
+        if hit.zone == 0 { Tap::Done } else { Tap::Ok }
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         match k.code {
