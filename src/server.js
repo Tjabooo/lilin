@@ -4435,6 +4435,7 @@ async function travelSource(kind, id, { dub = false, users = null } = {}) {
 // picture. Best effort and never longer than TRAVEL_SUBS_MS: none online, or today's limit used up, means a copy without.
 const TRAVEL_SUBS_MS = 2 * 60_000;
 async function travelSubtitles(source, served, users) {
+  if (!fileExists(served)) return; // deleted since it was asked for: making the copy says so, there's nothing to fetch
   const info = infoFor(served);
   const langs = new Set(users.map((id) => accounts.userById(id)?.settings?.subLang || 'en').filter(subtitles.validLang));
   if (anime.contextForTitle(info.title)) langs.add('en');
