@@ -159,6 +159,27 @@ pub fn pending_text(p: &Pending) -> String {
 // ---------- cards from data ----------
 const MONTHS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_SV: [&str; 12] = ["jan.", "feb.", "mars", "apr.", "maj", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "dec."];
+/// "2027-03-18" as "18 Mar 2027", in the app's language. Anything else: empty.
+pub fn day_text(date: &str) -> String {
+    let month = date.get(5..7).and_then(|m| m.parse::<usize>().ok()).filter(|m| (1..=12).contains(m));
+    let day = date.get(8..10).and_then(|d| d.parse::<u32>().ok());
+    let (Some(m), Some(d), Some(y)) = (month, day, date.get(..4)) else { return String::new() };
+    let sv = crate::i18n::tr("Play") != "Play";
+    alloc::format!("{} {} {}", d, if sv { MONTHS_SV[m - 1] } else { MONTHS_EN[m - 1] }, y)
+}
+/// When a film that isn't out can be expected, from the title page's `release` (src/watchlist.js filmOut). The same
+/// words as the website's comingSoonText.
+pub fn out_when(rel: &Value, today: &str) -> String {
+    let (date, cinema) = (s(rel, "date"), s(rel, "cinema"));
+    let (on, there, expect) = (day_text(date), day_text(cinema), day_text(s(rel, "expect")));
+    match s(rel, "kind") {
+        "digital" if !on.is_empty() && date > today => t!("Out to stream {0}", on),
+        "disc" if !on.is_empty() && date > today => t!("Out on disc {0}", on),
+        _ if !there.is_empty() && cinema > today => t!("In cinemas {0}", there),
+        _ if !there.is_empty() && !expect.is_empty() => t!("In cinemas now · streaming expected around {0}", expect),
+        _ => String::from(t!("Not out to stream or buy yet.")),
+    }
+}
 /// comingsoon: what comes out when ("In cinemas · 21 Nov"), from a Discover title's `soon` (public/tv/tv.js soonSub).
 pub fn soon_sub(soon: &Value) -> String {
     let date = s(soon, "date");
