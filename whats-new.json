@@ -149,6 +149,11 @@
         "kind": "improved",
         "title": "Downloads made for Kobo",
         "text": "Books and comics you download now open in Kobo’s own reader instead of its older one, and books without a cover get the one Lilin shows. Comic pages fill the screen, double pages are split in two, and long strips are cut between panels so far fewer speech bubbles end up in two halves. They still open in other reading apps."
+      },
+      {
+        "kind": "fix",
+        "title": "Scan to sign in, when the app is signed in but the browser isn’t",
+        "text": "On iPhone, the camera opens the QR code in your browser, which has its own sign-in. That page now shows the code to enter in the Lilin app instead, and codes on a computer last five minutes."
       }
     ]
   },

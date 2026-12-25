@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
+import { scannedNote } from '../src/signin-link.js';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { matrix, rows, svg, png } from '../src/qr.js';
@@ -47,6 +48,12 @@ test('the phone is told what kind of device is asking', () => {
   assert.deepEqual(deviceOf('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0'), { browser: 'Edge', os: 'Linux' });
   assert.deepEqual(deviceOf(''), { browser: null, os: null });
   assert.equal(scanLink('https://lilin.example.com/', 'ABC123', 'web'), 'https://lilin.example.com/?signin=ABC123&on=web');
+});
+
+test('a phone browser that isn’t signed in is told where the scanned code goes', () => {
+  assert.match(scannedNote('/?signin=HBN9GS&on=web'), /computer[\s\S]*HBN 9GS/);
+  assert.match(scannedNote('/?signin=HBN9GS&on=tv'), /the TV[\s\S]*HBN 9GS/);
+  for (const next of ['/', '', null, '/?title=1', '/?signin=%3Cb%3E', '/notes?signin=HBN9GS']) assert.equal(scannedNote(next), '');
 });
 
 test('a waiting code can be looked at before approving; a miss counts as a wrong code', () => {
@@ -95,7 +102,7 @@ test('a computer signs in by a QR code a signed-in phone approves', { timeout: 2
     assert.match(page.code, /^[A-HJ-NP-Z2-9]{6}$/);
     assert.equal(page.link, `https://lilin.qr.test/?signin=${page.code}&on=web`);
     assert.match(page.svg, /^<svg /);
-    assert.equal(page.expiresIn, 120);
+    assert.equal(page.expiresIn, 300);
     assert.deepEqual((await call(`/c/qr/poll?id=${page.poll}`)).data, { state: 'waiting' });
 
     const info = (await call(`/api/tv/pair/info?code=${page.code}&on=web`, { email: 'owner@qr.test' })).data;

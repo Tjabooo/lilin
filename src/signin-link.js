@@ -7,7 +7,7 @@
 import { svg as qrSvg, rows as qrRows } from './qr.js';
 import { tr } from './i18n.js';
 
-export const WEB_TTL_MS = 2 * 60_000;
+export const WEB_TTL_MS = 5 * 60_000; // long enough to sign in on the phone first, when its browser isn't yet
 
 // The link inside the QR code.
 export const scanLink = (base, code, on) => `${String(base).replace(/\/+$/, '')}/?signin=${encodeURIComponent(code)}&on=${on}`;
@@ -40,6 +40,19 @@ export function startWeb(pairing, req, base) {
 export function tvExtras(code, base) {
   const link = scanLink(base, code, 'tv');
   return { link, qr: qrRows(link) };
+}
+
+// A phone whose browser isn't signed in lands on /signin with the scanned link as `next`. On iPhone that's the usual
+// case for people who use Lilin from the Home Screen: the camera opens the browser, which has its own sign-in.
+// Say so, with the code to enter in the app instead. '' when `next` isn't a scanned link.
+export function scannedNote(next) {
+  const query = /^\/\?(.*)$/.exec(String(next || ''))?.[1];
+  const asked = new URLSearchParams(query || '');
+  const code = String(asked.get('signin') || '').toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return '';
+  const lead = asked.get('on') === 'tv' ? tr('To sign in the TV, enter this code in the Lilin app:') : tr('To sign in the computer, enter this code in the Lilin app:');
+  return `<div class="si-scan" role="note"><p>${lead}</p><b class="si-scan-code">${code.slice(0, 3)} ${code.slice(3)}</b>
+<p>${tr('It goes under You → Devices and notifications → Sign in another device.')}</p><p>${tr('Or sign in here first. This browser isn’t signed in, even if the app is.')}</p></div>`;
 }
 
 // The left half of the sign-in page on a computer: the QR, what to do, and the countdown. Filled in by the script.

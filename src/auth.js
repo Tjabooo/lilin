@@ -22,7 +22,7 @@
 //
 // 3. gate(): anything but the public paths needs one of those identities.
 import { currentLanguage, tr, translate } from './i18n.js';
-import { signInQrPanel, SIGN_IN_QR_SCRIPT } from './signin-link.js';
+import { scannedNote, signInQrPanel, SIGN_IN_QR_SCRIPT } from './signin-link.js';
 import { IPAD_SCRIPT, APP_SCRIPT } from './device.js';
 import { pagesCssHref } from './asset-versions.js';
 import crypto from 'node:crypto';
@@ -659,7 +659,7 @@ button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;backg
 <p class="si-sync-read"><span><span class="si-off">${tr('Out of phase')}</span><span class="si-on">${tr('Phase locked')}</span></span><span class="si-ratio">${tr('Sync ratio')} <b class="si-off">41.3%</b><b class="si-on">400%</b></span></p></div>
 </header>
 <main class="si-desk"><div class="si-box">
-<h2>${tr('Sign in')}</h2>${message}
+<h2>${tr('Sign in')}</h2>${scannedNote(next)}${message}
 <form method="post" action="${esc(action)}">
 <input type="hidden" name="next" value="${esc(safeNext(next))}">
 <div class="field field-user"><label for="email">${tr('Username')}</label><input id="email" name="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="user-hint" required${typed ? ` value="${esc(typed)}"` : ' autofocus'}><p class="user-hint" id="user-hint">${tr('Used to sign in with an email? Lilin uses usernames now. Your password hasn’t changed.')}</p></div>

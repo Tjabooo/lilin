@@ -1080,5 +1080,9 @@
   "Nobody’s sharing {0} right now": "Ingen delar {0} just nu",
   "Lilin is waiting for it and will tell you the moment it’s here.": "Lilin väntar på den och säger till så fort den är här.",
   "Stopped looking for {0}": "Slutade leta efter {0}",
-  "Nobody has shared a good copy in {0} days. Press Play on it any time to look again.": "Ingen har delat en bra kopia på {0} dagar. Tryck på Spela när du vill för att leta igen."
+  "Nobody has shared a good copy in {0} days. Press Play on it any time to look again.": "Ingen har delat en bra kopia på {0} dagar. Tryck på Spela när du vill för att leta igen.",
+  "To sign in the TV, enter this code in the Lilin app:": "Logga in tv:n genom att ange den här koden i Lilin-appen:",
+  "To sign in the computer, enter this code in the Lilin app:": "Logga in datorn genom att ange den här koden i Lilin-appen:",
+  "It goes under You → Devices and notifications → Sign in another device.": "Den ska in under Du → Enheter och aviseringar → Logga in en annan enhet.",
+  "Or sign in here first. This browser isn’t signed in, even if the app is.": "Eller logga in här först. Den här webbläsaren är inte inloggad, även om appen är det."
 }

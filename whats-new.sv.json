@@ -117,6 +117,10 @@
       "Tidier episode lists": {
         "title": "Prydligare avsnittslistor",
         "text": "Avsnitt som inte har kommit ut än är korta, rena rader i stället för samma bild om och om igen. Nästa avsnitt står på en smal rad ovanför listan, och de små avsnittsmarkeringarna hamnar inte längre ovanpå sina siffror."
+      },
+      "Scan to sign in, when the app is signed in but the browser isn’t": {
+        "title": "Skanna för att logga in, när appen är inloggad men inte webbläsaren",
+        "text": "På iPhone öppnar kameran QR-koden i webbläsaren, som har en egen inloggning. Sidan visar nu koden som du anger i Lilin-appen i stället, och koder på en dator gäller i fem minuter."
       }
     }
   },
