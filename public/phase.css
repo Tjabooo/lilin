@@ -562,9 +562,6 @@ body.bb-trailer-live .ph-behind { opacity: 0; } /* a trailer has no cut-out */
 #sheet .sheet-content > h2.ph-named:has(> img.page-logo) { line-height: normal; }
 #sheet .sheet-content > h2.ph-named > img.page-logo { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 #sheet .sheet-content > h2.ph-named:has(> img.page-logo) > .ph-name { display: none; }
-/* the title-card rule under a logo too */
-#sheet .sheet-content > h2.ph-named:has(> img.page-logo)::after { content: ""; display: block; height: 1px; margin-top: 14px; width: min(100%, 420px);
-  background: linear-gradient(90deg, var(--ph-you) 0 22px, transparent 22px 30px, color-mix(in srgb, currentColor 34%, transparent) 30px); }
 .bb-copy > .bb-rank { height: auto; margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0;
   font: 650 13px/1.2 var(--body); letter-spacing: 0; text-transform: none; color: rgb(255 255 255 / .8); text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
 .bb-rank-bulb { display: none; }
@@ -574,9 +571,6 @@ body.bb-trailer-live .ph-behind { opacity: 0; } /* a trailer has no cut-out */
 .bb-copy .ph-name { width: min(100%, 250px); }
 .bb-copy .bb-logo { max-height: 84px; } /* leaves the wave its room above it on a phone with a notch */
 @media (min-width: 900px) { .bb-copy .ph-name { width: 400px; } .bb-copy .bb-logo { max-height: 140px; } }
-/* the title-card rule: a red tick, a gap, then a hairline */
-#sheet .sheet-content .ph-name::after { content: ""; display: block; height: 1px; margin-top: 14px; width: min(100%, 420px);
-  background: linear-gradient(90deg, var(--ph-you) 0 22px, transparent 22px 30px, color-mix(in srgb, currentColor 34%, transparent) 30px); }
 .bb-meta { justify-content: flex-start; margin-top: 12px; font: 600 13px/1.5 var(--body); color: rgb(255 255 255 / .8); }
 @media (min-width: 600px) { .bb-overview { max-width: 46ch; font-size: 15px; line-height: 1.55; color: rgb(255 255 255 / .8); -webkit-line-clamp: 2; } }
 .bb-actions { justify-content: flex-start; }
@@ -655,11 +649,21 @@ html.ph-hidden .ph-loader .ph-lw > span { animation-play-state: paused; }
 #sheet { transition: transform 200ms var(--ease-out), opacity 120ms linear; transform: translateY(14px); }
 #sheet.open { transform: none; }
 @media (min-width: 900px) { #sheet { transform: translate(-50%, 14px); } #sheet.open { transform: translate(-50%, 0); } }
-/* the backdrop's bottom edge is the locked trace: a wave, with the ribbon riding it */
-#sheet .sheet-hero.ph-wave { clip-path: var(--ph-wave-clip, none); }
-#sheet .sheet-hero.ph-wave .hero-img { -webkit-mask-image: linear-gradient(to bottom, #000 70%, rgb(0 0 0 / .55) 100%); mask-image: linear-gradient(to bottom, #000 70%, rgb(0 0 0 / .55) 100%); }
-.ph-edge { position: relative; height: 0; z-index: 3; pointer-events: none; }
-.ph-edge .ph-ribbon { top: var(--ph-edge-top, -32px); -webkit-mask: none; mask: none; }
+/* the title stands on the picture's faded lower edge, and the wave runs behind it from edge to edge (phase.js titleWave) */
+#sheet .sheet-hero .hero-img { -webkit-mask-image: linear-gradient(#000 50%, transparent 98%); mask-image: linear-gradient(#000 50%, transparent 98%); }
+@media (max-width: 899px) { #sheet .sheet-hero:not(.no-image):not(.is-playing) + .sheet-content { margin-top: -124px; } }
+@media (min-width: 900px) { #sheet .sheet-hero:not(.no-image) > .trailer-btn { bottom: calc(22% + 44px); } } /* above a long name's first line, never on it */
+#sheet .sheet-content > h2.ph-named { position: relative; isolation: isolate; margin-bottom: 20px; }
+.ph-title-wave { position: absolute; z-index: -1; left: var(--x, 0); top: 50%; width: var(--w, 100%); height: var(--h, 90px); margin-top: calc(var(--h, 90px) / -2); pointer-events: none;
+  --m: linear-gradient(90deg, rgb(0 0 0 / .34) var(--n, 30%), #000 calc(var(--n, 30%) + 90px)); -webkit-mask: var(--m); mask: var(--m); } /* quiet behind the logo, clear past it */
+.ph-title-wave .ph-ribbon { top: 0; height: 100%; --ph-lock: var(--text); -webkit-mask: none; mask: none; }
+.ph-title-wave .ph-ribbon path { stroke-width: 1.3; }
+.ph-title-wave .ph-ribbon .rb-l { opacity: .8; }
+/* a thin edge in the page's own dark keeps the lines off the letters, so a hairline logo reads too */
+/* over the picture's lower part, whatever its colour */
+:root:not([data-scheme="light"]) #sheet .sheet-hero:not(.no-image):not(.is-playing) + .sheet-content > .ph-kick { color: rgb(255 255 255 / .92); text-shadow: 0 0 3px rgb(var(--picture-dark) / .9), 0 1px 10px rgb(var(--picture-dark) / .9); }
+:root[data-scheme="light"] #sheet .sheet-hero:not(.no-image):not(.is-playing) + .sheet-content > .ph-kick { color: var(--text); text-shadow: 0 0 3px var(--surface), 0 0 6px var(--surface), 0 0 12px var(--surface); }
+:root:not([data-scheme="light"]) #sheet h2.ph-named > :is(.page-logo, .ph-name) { filter: drop-shadow(0 0 2px rgb(var(--picture-dark) / .9)) drop-shadow(0 0 5px rgb(var(--picture-dark) / .8)) drop-shadow(0 2px 16px rgb(var(--picture-dark) / .5)); }
 #sheet .sheet-content > h2.ph-named { line-height: 0; }
 #sheet .sheet-content .ph-name { color: var(--text); margin: 4px 0 2px; }
 .ph-kick { margin: 0 0 12px; font: 700 11px/1 var(--body); letter-spacing: .22em; text-transform: uppercase; color: var(--text-2); }
@@ -946,8 +950,6 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 .ph-marks b { position: absolute; right: 0; top: -16px; font: 700 11px/1 var(--body); letter-spacing: .12em; color: rgb(255 255 255 / .72); font-variant-numeric: tabular-nums; }
 .ph-marks b:first-child { left: 0; right: auto; }
 @media (min-width: 900px) { .ph-marks { bottom: 18%; } }
-.sheet-hero .ph-marks { top: 64px; bottom: 44px; left: 16px; right: 16px; }
-.sheet-hero .ph-marks b { display: none; }
 /* section numbers on the sheet (Episodes, Cast, Reviews, More like this) and on every settings page */
 #sheet .sheet-content { counter-reset: ph-sec; }
 #sheet .sheet-content :is(.page-section, .page-shelf) h3:first-child, #sheet .sheet-content .shelf-head h3 { counter-increment: ph-sec; }
@@ -1011,8 +1013,6 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 
 /* ================= round 2d ================= */
 /* 1. frames never cross content: the title backdrop's frame stays clear of the close button (top) and the Trailer / theme buttons (bottom) */
-.sheet-hero .ph-marks { top: calc(var(--safe-top) + 72px); bottom: 74px; left: 16px; right: 16px; }
-.sheet-hero.is-playing .ph-marks, .sheet-hero.no-image .ph-marks { display: none; }
 .sheet-hero > :is(button, a) { z-index: 3; }
 
 /* 2. every poster and card: a cut-corner hairline frame, corner brackets, a tiny index; it sharpens on focus.
@@ -1287,8 +1287,6 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 :root:not(.scrolled) body.has-billboard:not(.searching) .top .search { background: none; border: 0; }
 :root:not(.scrolled) body.has-billboard:not(.searching) .top .search input { background: rgb(var(--picture-dark) / .42); border-color: rgb(255 255 255 / .22); }
 /* while a trailer plays in the hero: no wave clip and no ribbon over its controls */
-#sheet .sheet-hero.is-playing.ph-wave { clip-path: none; }
-.sheet-hero.is-playing + .ph-edge { display: none; }
 
 /* ================= profile customisation (uploaded banner, page colours, status, pinned review, numbers) =================
    A profile that picked page colours keeps them in the control panel: the panels stay translucent so the colour shows

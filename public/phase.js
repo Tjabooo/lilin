@@ -207,7 +207,7 @@ function fitAll(boxes, opts) {
     j.lines = j.W ? $$('.ln:not(.sm)', j.box).map((ln) => ({ ln, fi: ln.firstElementChild, sub: ln.classList.contains('sub') })) : [];
     for (const { fi } of j.lines) { fi.style.fontSize = '100px'; fi.style.transform = 'none'; fi.style.marginRight = '0'; }
   }
-  for (const j of jobs) for (const l of j.lines) l.w = (l.fi.getBoundingClientRect().width || 1) / 100;
+  for (const j of jobs) for (const l of j.lines) l.w = (l.fi.offsetWidth || 1) / 100; // layout width: a rect shrinks while the title page zooms open
   return jobs.map((j) => Boolean(j.W) && fitLines(j.box, j.W, j.lines, opts));
 }
 function fitLines(box, W, lines, { max = 110, min = 26, maxH = 220, S = 0.78 } = {}) {
@@ -602,40 +602,26 @@ function enhanceSheet(sheet) {
   }
   const bw = sizeOf(box).w;
   if (box._fitW !== bw && fit(box, wide() ? { max: 132, maxH: 280, min: 30 } : { max: 76, maxH: 140, min: 24 })) box._fitW = bw;
-  // the wave edge + the ribbon that rides it
-  const hero = $('.sheet-hero', sheet);
-  if (hero && !hero.classList.contains('no-image') && !hero.classList.contains('is-playing')) {
-    const { w: W, h: H } = sizeOf(hero);
-    if (W && H && hero.dataset.phW !== `${W}x${H}`) {
-      hero.dataset.phW = `${W}x${H}`;
-      const lam = Math.round(W * 0.62), A = 11, yc = H - 26;
-      const pts = [];
-      for (let i = 24; i >= 0; i--) { const x = (W * i) / 24; pts.push(`${x.toFixed(1)}px ${(yc + A * Math.sin((x / lam) * TAU)).toFixed(1)}px`); }
-      hero.style.setProperty('--ph-wave-clip', `polygon(0px 0px, 100% 0px, ${pts.join(', ')})`);
-      hero.classList.add('ph-wave');
-      let mk = $(':scope > .ph-marks', hero);
-      if (!mk) { mk = deco('div', 'ph-marks'); hero.append(mk); }
-      requestAnimationFrame(() => heroFrame(hero, mk));
-      let edge = hero.nextElementSibling?.classList.contains('ph-edge') ? hero.nextElementSibling : null;
-      if (!edge) { edge = deco('div', 'ph-edge', '<div class="ph-ribbon"></div>'); hero.after(edge); }
-      const rb = $('.ph-ribbon', edge);
-      rb.style.height = `${2 * A + 6}px`;
-      edge.style.setProperty('--ph-edge-top', `${-26 - A - 3}px`);
-      ribbon(rb, { lines: 6, lam, drift: false });
-    }
-  }
+  titleWave(content, h2);
   enhanceEpisodes(sheet);
   return box;
 }
-function heroFrame(hero, mk) {
-  const hr = hero.getBoundingClientRect();
-  let top = 64, bottom = 46;
-  const close = $('#sheet-close');
-  if (close) { const r = close.getBoundingClientRect(); if (r.height) top = Math.max(top, r.bottom - hr.top + 10); }
-  $$(':scope > button, :scope > a', hero).forEach((b) => { const r = b.getBoundingClientRect(); if (r.height && !b.hidden) bottom = Math.max(bottom, hr.bottom - r.top + 10); });
-  mk.style.top = `${Math.round(top)}px`; mk.style.bottom = `${Math.round(bottom)}px`;
-  mk.hidden = hr.height - top - bottom < 90;
-  if (!mk.hidden) frame(mk, { cut: 12, hot: false });
+// The wave runs behind the title from edge to edge, as it runs behind the people on Discover. It follows the title's own
+// height (a flat logo gets a flat wave), so it never crosses the line above or below; every title has one.
+function titleWave(content, h2) {
+  const { w: W } = sizeOf(content), { h: H } = sizeOf(h2), logo = $('img.page-logo', h2);
+  if (!W || !H) return;
+  let wave = $(':scope > .ph-title-wave', h2);
+  if (!wave) { wave = deco('div', 'ph-title-wave', '<div class="ph-ribbon"></div>'); h2.prepend(wave); }
+  const big = wide(), h = Math.round(Math.min(big ? 128 : 96, Math.max(48, H + (big ? 20 : 14)))), past = logo ? Math.min(logo.offsetWidth, W - 100) : Math.round(W * 0.3), size = `${W}x${h}x${past}`;
+  if (wave.dataset.size === size) return;
+  wave.dataset.size = size;
+  wave.style.setProperty('--w', `${W}px`);
+  wave.style.setProperty('--h', `${h}px`);
+  const x = Math.round(parseFloat(getComputedStyle(content).paddingLeft) || 0);
+  wave.style.setProperty('--x', `${-x}px`);
+  wave.style.setProperty('--n', `${x + past}px`);
+  ribbon($('.ph-ribbon', wave), { lines: 9, lam: big ? 420 : 250, drift: false, draw: fan });
 }
 function enhanceEpisodes(sheet) {
   const list = $('.episode-list', sheet);
@@ -691,7 +677,7 @@ function enhanceEpisodes(sheet) {
 function sheetOpened(sheet) {
   const box = enhanceSheet(sheet);
   if (!box) return false;
-  const hero = $('.sheet-hero', sheet), edgeRb = $('.ph-edge .ph-ribbon', sheet)?._rb;
+  const hero = $('.sheet-hero', sheet), titleRb = $('.ph-title-wave .ph-ribbon', sheet)?._rb;
   const facts = $$('.facts li', sheet).filter((li) => /\d/.test(li.textContent)).slice(0, 4);
   const eps = $$('.episode-list > .ep', sheet).slice(0, 6);
   const cells = $$('.ph-cells i', sheet).slice(0, 24);
@@ -701,7 +687,7 @@ function sheetOpened(sheet) {
     cutOn(m, $('.page-tagline', sheet), 3 * F);
     facts.forEach((li, i) => { cutOn(m, li, 3 * F + i * F); if (li.classList.contains('fact-rating')) lamp(m, li, 3 * F + i * F); });
     cutOn(m, $('.title-bar', sheet), 4 * F);
-    lockRibbon(m, edgeRb, 0, 336);
+    lockRibbon(m, titleRb, 0, 336, .8);
     rollcall(m, eps, 4 * F, F);
     cells.forEach((c, i) => m.track(c, 'transform', [[0, 'scale(0)'], [4 * F + i * 10, 'scale(0)'], [4 * F + i * 10, 'scale(.5)'], [5 * F + i * 10, 'scale(.5)'], [5 * F + i * 10, 'scale(1)']]));
     cutOn(m, $('.ph-cd', sheet), 6 * F);
@@ -1121,7 +1107,7 @@ addEventListener('resize', () => {
     fitBillboard();
     queueFade();
     placeWaves();
-    const sheet = $('#sheet.open'); if (sheet) { const h = $('.sheet-hero', sheet); if (h) delete h.dataset.phW; enhanceSheet(sheet); }
+    const sheet = $('#sheet.open'); if (sheet) enhanceSheet(sheet);
   }, 200);
 });
 
