@@ -130,7 +130,6 @@ enum Tab {
     Live,
     Type(usize),
     Docs,
-    Pick,
     Switch,
     Settings,
 }
@@ -400,7 +399,7 @@ impl Discover {
         }
         v.push(Tab::Docs);
         if self.root {
-            v.extend([Tab::Pick, Tab::Switch, Tab::Settings]);
+            v.extend([Tab::Switch, Tab::Settings]);
         }
         v
     }
@@ -594,7 +593,6 @@ impl Discover {
                 }
                 Tab::Type(n) => String::from(ts[*n].1),
                 Tab::Docs => String::from(t!("Documentaries")),
-                Tab::Pick => String::from(t!("Pick for me")),
                 Tab::Switch => String::from(t!("Switch profile")),
                 Tab::Settings => String::from(t!("Settings")),
             })
@@ -722,10 +720,6 @@ impl Screen for Discover {
                     }
                     Tab::Docs => {
                         let s = Docs::new(cx);
-                        cx.push(Box::new(s));
-                    }
-                    Tab::Pick => {
-                        let s = super::pick::Pick::new(cx);
                         cx.push(Box::new(s));
                     }
                     Tab::Settings => {

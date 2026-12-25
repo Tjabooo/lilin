@@ -42,6 +42,11 @@ const DISCLAIMER = /^all characters\b|\b(?:are|is) (?:entirely |purely )?(?:fict
 // Hard-of-hearing subtitles name the credits music: "[closing theme music]", "[end credits song playing]".
 const CREDITS_CUE = /^[[(]\s*(?:closing|end(?:ing)?)\b[^\])]*\b(?:theme|music|song|credits?)\b[^\])]*[\])]$/i;
 const SECS = (h, m, s, ms) => Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(String(ms).padEnd(3, '0')) / 1000;
+// Music notes, [sound cues] and credit lines for the subtitle makers are not dialogue.
+function isDialogue(text) {
+  const words = text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫#*]/g, '').trim();
+  return /\p{L}/u.test(words) && !NOT_DIALOGUE.test(text) && !DISCLAIMER.test(text);
+}
 export function lastDialogueEnd(srt) {
   let last = null;
   for (const block of String(srt || '').replace(/\r/g, '').split(/\n\s*\n/)) {
@@ -49,10 +54,7 @@ export function lastDialogueEnd(srt) {
     const i = lines.findIndex((l) => l.includes('-->'));
     const m = i < 0 ? null : /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/.exec(lines[i]);
     if (!m) continue;
-    const text = lines.slice(i + 1).join(' ').replace(/<[^>]*>|\{[^}]*\}/g, '').trim();
-    // Music notes, [sound cues] and credit lines for the subtitle makers are not dialogue.
-    const words = text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫#*]/g, '').trim();
-    if (!/\p{L}/u.test(words) || NOT_DIALOGUE.test(text) || DISCLAIMER.test(text)) continue;
+    if (!isDialogue(lines.slice(i + 1).join(' ').replace(/<[^>]*>|\{[^}]*\}/g, '').trim())) continue;
     const end = SECS(m[5], m[6], m[7], m[8]);
     if (last == null || end > last) last = end;
   }
@@ -209,6 +211,23 @@ export function introChapter(info) {
   return pick(OPENING_CHAPTER) || pick(INTRO_CHAPTER);
 }
 
+// A film's "Main Titles" chapter is often just its first scene, story and all (The Cat in the Hat: 0-140 s, with the
+// narrator from 74 s), so for a film Skip intro stops before the first spoken line. Someone speaking right from the
+// start of it, or no subtitles to tell by: no button.
+export function filmIntro(intro, srt) {
+  if (!intro || lastDialogueEnd(srt) == null) return null;
+  let end = intro.end;
+  for (const c of cues(srt)) {
+    if (c.end > intro.start && c.start < end && !c.sung && isDialogue(c.text)) end = c.start - 1;
+  }
+  return end - intro.start >= INTRO_MIN ? { start: intro.start, end } : null;
+}
+export async function filmIntroFor(file, sidecar) {
+  const intro = await introFor(file);
+  if (!intro || !sidecar) return null;
+  try { return filmIntro(intro, decodeSubtitle(await fsp.readFile(sidecar))); } catch { return null; }
+}
+
 // The "Previously on…" recap (Skip recap) is found in three ways: a recap chapter, or the opening minutes
 // matching scenes from the episode or two before it (recapFor), with a "Previously on" subtitle line to back
 // a short one up. Like the intro, anything uncertain gives null: no button rather than skipping new scenes.
@@ -252,7 +271,7 @@ function cues(srt) {
     if (!m) continue;
     const text = lines.slice(i + 1).join('\n');
     // Sung lines (the theme song) are in every episode's subtitles: no sign of a recap.
-    out.push({ start: SECS(m[1], m[2], m[3], m[4]), end: SECS(m[5], m[6], m[7], m[8]), words: spokenWords(text), sung: /♪|^\s*#|#\s*$/m.test(text) });
+    out.push({ start: SECS(m[1], m[2], m[3], m[4]), end: SECS(m[5], m[6], m[7], m[8]), text: text.replace(/<[^>]*>|\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim(), words: spokenWords(text), sung: /♪|^\s*#|#\s*$/m.test(text) });
   }
   return out;
 }

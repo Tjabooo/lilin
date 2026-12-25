@@ -69,10 +69,6 @@
         "title": "Min lista och nya avsnitt på TV:n",
         "text": "TV:ns första skärm har nu Min lista och nya avsnitt i serierna du följer. Filmer och serier har en knapp för Min lista på sin sida, och det är samma lista som på webbplatsen."
       },
-      "Pick for me": {
-        "title": "Välj åt mig",
-        "text": "Kan du inte bestämma dig? Välj Välj åt mig högst upp i TV-appen, säg hur mycket tid du har, så får du tre saker som passar."
-      },
       "An Anime tab on the TV": {
         "title": "En anime-flik på TV:n",
         "text": "Tittar du på anime har TV-appen en egen flik för det. Du kan alltid visa den, eller aldrig: då hålls anime borta från de andra raderna på TV:n också. Det finns i Inställningar, under Upptäck."
@@ -116,6 +112,10 @@
       "Lighter on slow TVs": {
         "title": "Lättare för långsamma tv-apparater",
         "text": "Tv-appen laddar färre och mindre bilder medan du bläddrar, och släpper de flesta när en video startar, så att tv:n har mer minne kvar till videon. Den stora bilden högst upp väntar nu tills du stannar på en titel."
+      },
+      "Skip intro on films": {
+        "title": "Hoppa över intro i filmer",
+        "text": "I vissa filmer, som Katten i hatten, hoppade Hoppa över intro även förbi början av berättelsen. Nu stannar den precis innan någon säger något. Det gäller webbplatsen och telefoner också."
       }
     }
   },

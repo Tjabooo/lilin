@@ -148,7 +148,7 @@ import { WatchRooms } from './watch.js';
 import * as social from './social.js';
 import * as tabTaste from './tab-taste.js'; // Discover → Anime / Asian drama from your own history
 import { handleWatchPage } from './watch-page.js';
-import { creditsFor, creditsGuessFor, introFor, introUnchecked, initCredits, knownTimes, recapFor, storedIntro, storedRecap } from './credits.js';
+import { creditsFor, creditsGuessFor, filmIntroFor, introFor, introUnchecked, initCredits, knownTimes, recapFor, storedIntro, storedRecap } from './credits.js';
 import { createThemeMusic } from './theme-music.js'; // theme: theme music on show pages
 import { createLiveTv } from './live-tv.js';
 import { LiveChat } from './live-chat.js'; // livechat
@@ -5849,7 +5849,7 @@ async function creditPeers(file) {
   const items = await scanLibrary();
   const all = libraryCache.all || items || [];
   const here = all.find((i) => samePath(i.full, file));
-  if (!here || here.season == null || here.episode == null) return { siblings: [] };
+  if (!here || here.season == null || here.episode == null) return { siblings: [], film: !!here && here.season == null && here.episode == null };
   const key = shows.showKey(here.title);
   const rank = (i) => Math.abs(i.episode - here.episode) * 2 + (i.episode < here.episode ? 1 : 0);
   const seen = new Set([here.episode]);
@@ -9091,7 +9091,7 @@ async function handleApi(req, res, url) {
     const listed = await sourceFile(m[1], m[2]);
     const file = converter.originalFor(listed) || listed;
     const peers = m[1] === 'lib' ? await creditPeers(file) : { siblings: [] };
-    const intro = (await introFor(file, peers.siblings, { season: peers.season })) || (await aniskipTimes(file))?.intro || null;
+    const intro = (peers.film ? await filmIntroFor(file, subtitles.findSidecar(file, 'en') || subtitles.findSidecar(listed, 'en')) : await introFor(file, peers.siblings, { season: peers.season })) || (await aniskipTimes(file))?.intro || null;
     if (peers.next) creditPeers(peers.next).then((n) => introFor(peers.next, n.siblings, { season: n.season })).catch(() => {});
     return sendJson(res, 200, { intro });
   }
