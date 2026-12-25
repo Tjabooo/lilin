@@ -242,8 +242,8 @@ async function gql(query, variables = {}, { timeout = 25000, source = null } = {
   if (r.ok && body.errors?.length && body.errors.every(gone)) return Object.fromEntries(body.errors.map((e) => [e.path[0], null]));
   if (!r.ok || body.errors?.length) {
     const msg = String(body.errors?.[0]?.message || `HTTP ${r.status}`);
-    if (source) sourceLog.failed(source, msg);
-    else console.warn(`[manga] ${msg.slice(0, 300)}`);
+    // Without a known source it's still counted: a dead source's stack trace came back for every series opened.
+    sourceLog.failed(source || 'series', msg);
     const issue = fail(502, /cloudflare|403|captcha/i.test(msg) ? 'The source is blocking requests right now. Try another source.' : 'The manga source couldn’t be reached.');
     if (/java\/util\/Object|NoSuchMethod|NoClassDefFound/i.test(msg)) issue.providerReason = 'incompatible';
     else if (/429/.test(msg)) issue.providerReason = 'limited';
