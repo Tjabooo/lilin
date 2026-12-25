@@ -121,6 +121,11 @@
     "items": [
       {
         "kind": "fix",
+        "title": "Up next no longer comes too late",
+        "text": "Some episodes, like the second one of Harry Potter, had credits times made for a longer version, so Up next only showed at the very end. Lilin now notices that and shows it when the credits start."
+      },
+      {
+        "kind": "fix",
         "title": "No more magnifying glass when you hold for 2×",
         "text": "On iPhone and iPad, tapping the picture and then holding it could bring up the text magnifier over the video. It stays away now."
       },

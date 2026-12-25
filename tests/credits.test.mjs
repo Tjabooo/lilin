@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { creditsStart, lastDialogueEnd, creditsGuess, creditsGuessFromSrt, longCredits, creditsSongStart, creditsFor, introFor, introChapter, agreeIntro, initCredits, fingerprint, matchEndings, matchOpenings, RATE, HOP,
+import { creditsStart, chapterMarks, lastDialogueEnd, creditsGuess, creditsGuessFromSrt, longCredits, creditsSongStart, creditsFor, introFor, introChapter, agreeIntro, initCredits, fingerprint, matchEndings, matchOpenings, RATE, HOP,
   recapChapter, saysPreviously, recapSpan, matchClips, recapFromSubtitles } from '../src/credits.js';
 
 const info = (title, start = '1900') => ({ format: { duration: '2100' }, chapters: [{ start_time: start, tags: { title } }] });
@@ -23,6 +23,16 @@ test('only explicit ending chapter labels provide credits timing', () => {
   const multi = info('Credits');
   multi.chapters.push({ start_time: '2000', tags: { title: 'End credits' } });
   assert.equal(creditsStart(multi), 1900);
+});
+
+test('chapters made for a longer cut say nothing about the credits', () => {
+  // Harry Potter S01E02: the video ends at 3765 s, its chapters run to 3887 s, and the credits roll from 3594 s.
+  const chapters = (last) => ({ format: { duration: '3765.28' }, chapters: [
+    { start_time: '0', end_time: '3736.315', tags: { title: 'Chapter 1' } },
+    { start_time: '3736.315', end_time: String(last), tags: { title: 'Credits' } }] });
+  assert.equal(creditsStart(chapters(3887.133)), null);
+  assert.deepEqual(chapterMarks(chapters(3887.133)), []);
+  assert.equal(creditsStart(chapters(3766.9)), 3736.315); // rounding
 });
 
 test('chapter probe reads actual media, caches by file identity and degrades gracefully', async (t) => {

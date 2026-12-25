@@ -13,9 +13,14 @@ import { decodeSubtitle } from './subtitle-text.js';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 
+// Chapters that run on well past the end of the file were made for a longer cut (Harry Potter S01E02: chapters to
+// 64:47, the video ends at 62:45), so their times near the end are late here. The other sources find the credits then.
+const CHAPTER_OVERRUN = 10; // seconds; rounding leaves up to a couple
+const otherCut = (info, duration) => info.chapters.some((c) => Math.max(Number(c.start_time) || 0, Number(c.end_time) || 0) > duration + CHAPTER_OVERRUN);
+
 export function creditsStart(info) {
   const duration = Number(info?.format?.duration);
-  if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(info?.chapters)) return null;
+  if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(info?.chapters) || otherCut(info, duration)) return null;
   const matches = info.chapters.filter((chapter) => {
     const title = String(chapter.tags?.title || '').trim().replace(/[_–—-]+/g, ' ').replace(/\s+/g, ' ');
     // Anchored labels avoid opening credits, post-credits scenes and titles mentioning credits.
@@ -135,7 +140,7 @@ export function longCredits(lastLine, duration, marks = []) {
 // Chapter starts in the second half of the file, whatever their titles.
 export function chapterMarks(info) {
   const duration = Number(info?.format?.duration);
-  if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(info?.chapters)) return [];
+  if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(info?.chapters) || otherCut(info, duration)) return [];
   return info.chapters.map((c) => Number(c.start_time)).filter((at) => Number.isFinite(at) && at > duration / 2 && at < duration - 1).sort((a, b) => a - b);
 }
 
@@ -688,7 +693,7 @@ function save() {
   saveTimer.unref?.();
 }
 
-const FACTS = 5; // 2: opening chapters, 3: recap chapters, 4: chapter marks (long film credits), 5: OP beats Intro
+const FACTS = 6; // 2: opening chapters, 3: recap chapters, 4: chapter marks (long film credits), 5: OP beats Intro, 6: chapters of a longer cut
 const probing = new Map();
 async function facts(file) {
   const stat = await fsp.stat(file).catch(() => null);
