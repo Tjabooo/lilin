@@ -117,18 +117,30 @@ pub fn room(cx: &mut Cx) {
 pub fn wordmark(cx: &mut Cx, x: f32, y: f32, size: f32) -> f32 {
     let h = size * 0.82;
     let w = h * 2098.0 / 1016.0;
-    let url = alloc::format!("{}/tv-rs/wordmark.png", cx.server);
+    let url = wordmark_url(cx);
     match cx.picture(&url) {
         Some(p) => {
             let c = paper().alpha(p.fade);
             cx.g.image(p.id, rect(x, y + size * 0.24, w, h), [0.0, 0.0, 1.0, 1.0], 0.0, c);
         }
-        None => {
+        // Typed only when the drawing can't be had at all: while it loads, letters of another shape would flash by.
+        None if cx.im.failed(&url) => {
             let f = display(size, 800);
             cx.tx.draw(&mut cx.g, f, "LILIN", x, y, paper());
         }
+        None => {}
     }
     w
+}
+fn wordmark_url(cx: &Cx) -> alloc::string::String {
+    alloc::format!("{}/tv-rs/wordmark.png", cx.server)
+}
+/// Asked for as the app starts: host.js has it decoded by then and hands it over before the first frame, so the app's
+/// splash takes over from the page's without a change.
+pub fn wordmark_first(cx: &mut Cx) {
+    let url = wordmark_url(cx);
+    cx.picture(&url);
+    cx.im.pump();
 }
 /// A tick, `size` px wide, in the middle of (x, y).
 pub fn tick(cx: &mut Cx, x: f32, y: f32, size: f32, c: Rgba) {
@@ -258,6 +270,52 @@ pub fn cut_button(cx: &mut Cx, r: Rect, label: &str, lit: f32, ticked: bool) {
 /// The line across the screen: a quiet wave that settles flat, in the accent, `half` px each way around `mid`.
 pub fn signal(cx: &mut Cx, mid: f32, half: f32) {
     wave(cx, 0.0, 1920.0, LINE_Y, 15.0, mid, half);
+}
+
+/// Where the splash has its wordmark (y and size, in the middle) and its line: the same as in the shells' pages.
+pub const SPLASH_Y: f32 = 380.0;
+pub const SPLASH_SIZE: f32 = 150.0;
+pub const SPLASH_LINE: f32 = 560.0;
+/// How wide the wordmark comes out at `size`.
+pub fn wordmark_w(size: f32) -> f32 {
+    size * 0.82 * 2098.0 / 1016.0
+}
+/// The splash's line on its way (`e` 0..1) to where `signal` draws it: it sinks, takes the width of what has focus,
+/// and the wave spreads out from it.
+pub fn signal_from_splash(cx: &mut Cx, e: f32, mid: f32, half: f32) {
+    if e >= 1.0 {
+        return signal(cx, mid, half);
+    }
+    let y = SPLASH_LINE + (LINE_Y - SPLASH_LINE) * e;
+    let m = 960.0 + (mid - 960.0) * e;
+    let from = wordmark_w(SPLASH_SIZE) / 2.0 + 40.0;
+    let h = from + (half - from) * e;
+    cx.g.push_alpha(e);
+    wave(cx, 0.0, 1920.0, y, 15.0 * e, m, h);
+    cx.g.pop_alpha();
+    let thick = 3.0 + e;
+    let r = rect(m - h, y - thick / 2.0, h * 2.0, thick);
+    cx.g.glow(r, 1.5, 22.0, bulb().alpha(0.45 * (1.0 - e)));
+    cx.g.fill(r, bulb());
+}
+/// The light that runs along the splash's line while things load. host.js runs the same one on the page's splash
+/// (same clock, same pace), so it carries on without a jump when the app takes over.
+pub fn running_light(cx: &mut Cx, mid: f32, y: f32, w: f32) {
+    const LONG: f32 = 120.0;
+    const PIECES: usize = 24;
+    let at = (cx.now % 1600.0 / 1600.0) as f32;
+    let x0 = mid - w / 2.0;
+    let head = x0 - LONG + (w + LONG) * at;
+    let step = LONG / PIECES as f32;
+    for i in 0..PIECES {
+        let a = (head + i as f32 * step).max(x0);
+        let b = (head + (i + 1) as f32 * step).min(x0 + w);
+        if b > a {
+            let far = libm::fabsf((i as f32 + 0.5) / PIECES as f32 * 2.0 - 1.0);
+            cx.g.fill(rect(a, y - 1.5, b - a, 3.0), paper().alpha(1.0 - far));
+        }
+    }
+    cx.moving = true;
 }
 
 /// A thin progress bar; `None` = nobody knows yet (a stripe moves back and forth).

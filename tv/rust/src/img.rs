@@ -142,7 +142,8 @@ impl Images {
                 p.st = St::Ready;
                 p.w = w;
                 p.h = h;
-                p.ready_at = now;
+                // Here before the first frame (the wordmark): it was on the page's splash already, so no fade.
+                p.ready_at = if self.frame == 0 { now - FADE_MS } else { now };
                 self.bytes += (w * h * 4.0) as f64;
             } else {
                 p.st = St::Failed;

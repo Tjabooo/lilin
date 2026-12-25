@@ -796,6 +796,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
     }
     let boot = if kept { screens::pair::Boot::picked(&mut a.cx) } else { screens::pair::Boot::new(&mut a.cx, None) };
     a.stack.push(Box::new(boot));
+    ui::wordmark_first(&mut a.cx);
     a.settle();
     screens::screensaver::arm(&mut a.cx);
     let mut u = updates::Updates::default();

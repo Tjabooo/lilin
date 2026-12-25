@@ -582,7 +582,11 @@
             return get('reload').catch(function (e) { return retry(n + 1, e); });
           });
         }
-        get('default').catch(function (err) { return retry(0, err); }).then(decode).then(guard(function (pic) {
+        if (url === markUrl && mark) { // decoded before the app started (markReady): on the GPU before the first frame
+          var first = mark;
+          mark = null;
+          Promise.resolve().then(guard(function () { upload(first); }));
+        } else get('default').catch(function (err) { return retry(0, err); }).then(decode).then(guard(function (pic) {
           uploads.push(guard(function () { upload(pic); }));
           if (!frameAsked) uploadOne();
         })).catch(guard(function () {
@@ -793,6 +797,7 @@
     }
 
     function teardown() {
+      stopLight();
       Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); });
       timers = {};
       document.removeEventListener('keydown', onKey, true);
@@ -840,6 +845,34 @@
       return Promise.race([all, new Promise(function (ok) { setTimeout(ok, 4000); })]);
     }
 
+    // The LiLiN wordmark, decoded before the app starts: its first frame replaces the page's splash, which shows the
+    // same one, so it must be there at once (image_load hands it over). Never wait more than 4 s for it either.
+    var markUrl = server + '/tv-rs/wordmark.png', mark = null;
+    function markReady() {
+      var got = fetch(markUrl, { credentials: 'omit' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      }).then(decode).then(function (pic) { mark = pic; }).catch(function () { /* image_load asks again */ });
+      return Promise.race([got, new Promise(function (ok) { setTimeout(ok, 4000); })]);
+    }
+
+    // A light runs along the splash's line while the app loads. The app goes on with it (ui.rs running_light: the same
+    // clock and pace). Only a transform moves, so it stays smooth while the app compiles.
+    var light = null;
+    function runLight() {
+      var line = document.querySelector('#app .shell i');
+      if (!line) return;
+      light = document.createElement('b');
+      light.innerHTML = '<style>@keyframes lilin-light{from{transform:translateX(-120px)}to{transform:translateX(334px)}}</style>';
+      light.style.cssText = 'position:absolute;left:0;top:0;width:120px;height:3px;will-change:transform;'
+        + 'background:linear-gradient(90deg,rgba(239,232,225,0),#EFE8E1,rgba(239,232,225,0));'
+        + 'animation:lilin-light 1.6s linear infinite;animation-delay:-' + Math.round(env.now() % 1600) + 'ms';
+      line.style.overflow = 'hidden';
+      line.appendChild(light);
+    }
+    function stopLight() { if (light && light.parentNode) light.parentNode.removeChild(light); light = null; }
+    runLight();
+
     var v = Date.now();
     Promise.all([
       fetch(server + '/tv-rs/lilin_tv.wasm?v=' + v, { credentials: 'omit' }).then(function (r) {
@@ -847,6 +880,7 @@
         return r.arrayBuffer();
       }),
       fontsReady(),
+      markReady(),
     ]).then(function (r) {
       return WebAssembly.instantiate(r[0], { env: wrapped });
     }).then(function (res) {
@@ -869,9 +903,18 @@
       var b = utf8(server);
       ex.start(give(b), b.length);
       if (failed) return;
+      // The app comes in over the page's splash (the same picture, on the app's own background) from its second frame,
+      // and the page's goes once it's covered. Until then the app keeps its splash up (pair.rs HANDOVER_MS).
+      canvas.style.opacity = '0';
       document.body.appendChild(canvas);
-      // The splash goes once Rust has drawn its first frame.
-      setTimeout(function () { if (app && !failed) { if (!document.body.style.background) pageBack(FLAT); splash = app.innerHTML || splash; opts.splash = splash; app.innerHTML = ''; } }, 300);
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        canvas.style.transition = 'opacity .25s linear';
+        canvas.style.opacity = '1';
+      }); });
+      setTimeout(function () {
+        canvas.style.transition = canvas.style.opacity = '';
+        if (app && !failed) { stopLight(); if (!document.body.style.background) pageBack(FLAT); splash = app.innerHTML || splash; opts.splash = splash; app.innerHTML = ''; }
+      }, 600);
       // A minute without stopping: the next stop starts the wait from the beginning again.
       setTimeout(function () { if (!failed) try { root.sessionStorage.removeItem('lilin:tv-crashes'); } catch (e) { /* blocked */ } }, 60000);
     }).catch(function (e) { giveUp(e && e.message || String(e)); });

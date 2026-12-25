@@ -16,6 +16,10 @@ const STATUS: u32 = 1;
 const READY: u32 = 2;
 const RETRY: u32 = 3;
 const INBOX: u32 = 4;
+const HELD: u32 = 5;
+/// host.js fades the app in over the page's splash: a quick answer waits that long before the splash moves on, or both
+/// would show at once.
+const HANDOVER_MS: f64 = 400.0;
 
 pub struct Boot {
     sid: u32,
@@ -26,12 +30,18 @@ pub struct Boot {
     picked: bool,
     has_me: bool,
     me: Value,
+    /// The app's first screen, taking over from the page's splash: when it was first drawn (0 = not yet).
+    first: Option<f64>,
+    held: Option<Res>,
 }
 impl Boot {
     pub fn new(cx: &mut Cx, note: Option<String>) -> Boot {
         let sid = cx.sid();
         cx.get("/api/status", sid, STATUS);
-        Boot { sid, note: note.unwrap_or_default(), waiting: 0, shown: Ease::at(0.0), picked: false, has_me: false, me: Value::Null }
+        // The app's first screen carries on from the page's splash; later on (a profile picked) it comes in.
+        let first = if cx.im.frame == 0 { Some(0.0) } else { None };
+        let shown = Ease::at(if first.is_some() { 1.0 } else { 0.0 });
+        Boot { sid, note: note.unwrap_or_default(), waiting: 0, shown, picked: false, has_me: false, me: Value::Null, first, held: None }
     }
     pub fn picked(cx: &mut Cx) -> Boot {
         let mut b = Boot::new(cx, None);
@@ -50,7 +60,7 @@ impl Boot {
             if let Some(n) = note {
                 cx.toast(&n);
             }
-            let p = profiles::Picker::new(cx, rest, self.has_me);
+            let p = profiles::Picker::after_splash(cx, rest, self.has_me);
             cx.nav.push(Nav::Reset(Box::new(p)));
         }
     }
@@ -58,10 +68,10 @@ impl Boot {
 fn splash(cx: &mut Cx, note: &str, a: f32) {
     ui::room(cx);
     cx.g.push_alpha(a);
-    let size = 150.0;
-    let w = size * 0.82 * 2098.0 / 1016.0;
-    ui::wordmark(cx, 960.0 - w / 2.0, 380.0, size);
-    ui::signal_line(cx, 960.0, 560.0, w + 80.0, 1.0);
+    let w = ui::wordmark_w(ui::SPLASH_SIZE);
+    ui::wordmark(cx, 960.0 - w / 2.0, ui::SPLASH_Y, ui::SPLASH_SIZE);
+    ui::signal_line(cx, 960.0, ui::SPLASH_LINE, w + 80.0, 1.0);
+    ui::running_light(cx, 960.0, ui::SPLASH_LINE, w + 80.0);
     if !note.is_empty() {
         let lines = cx.tx.wrap(body(32.0, 400), note, 1100.0, 3);
         for (n, l) in lines.iter().enumerate() {
@@ -77,6 +87,9 @@ impl Screen for Boot {
     fn draw(&mut self, cx: &mut Cx) {
         self.shown.set(1.0);
         let a = self.shown.step01(cx, 6.0);
+        if self.first == Some(0.0) {
+            self.first = Some(cx.now);
+        }
         splash(cx, &self.note, a);
     }
     fn key(&mut self, _cx: &mut Cx, _k: Key) -> bool {
@@ -121,6 +134,14 @@ impl Screen for Boot {
                 cx.get("/api/tv/profiles/inbox", self.sid, INBOX);
             }
             INBOX => {
+                if let Some(t0) = self.first.take() {
+                    let left = if t0 > 0.0 { t0 + HANDOVER_MS - cx.now } else { HANDOVER_MS };
+                    if left > 0.0 {
+                        self.held = Some(res);
+                        cx.timer(left, self.sid, HELD);
+                        return;
+                    }
+                }
                 let device = String::from(s(&res.json, "device"));
                 if res.ok() && !device.is_empty() {
                     host::save(profiles::DEVICE_KEY, &device);
@@ -137,7 +158,7 @@ impl Screen for Boot {
                         let p = Pair::new(cx, self.has_me, None);
                         cx.nav.push(Nav::Reset(Box::new(p)));
                     } else {
-                        let p = profiles::Picker::new(cx, list, self.has_me);
+                        let p = profiles::Picker::after_splash(cx, list, self.has_me);
                         cx.nav.push(Nav::Reset(Box::new(p)));
                     }
                     return;
@@ -161,6 +182,11 @@ impl Screen for Boot {
     fn on_timer(&mut self, cx: &mut Cx, tag: u32) {
         if tag == RETRY {
             cx.get("/api/status", self.sid, STATUS);
+        }
+        if tag == HELD {
+            if let Some(res) = self.held.take() {
+                self.on_http(cx, INBOX, res);
+            }
         }
     }
 }

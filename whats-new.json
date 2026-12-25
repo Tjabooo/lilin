@@ -13,6 +13,11 @@
         "kind": "fix",
         "title": "The TV app moves more smoothly",
         "text": "Browsing on slower TVs and Fire TVs could stutter, most of all while the big picture behind the titles changed. The app now draws less than half as much for the same look, so moving around should feel quicker."
+      },
+      {
+        "kind": "fix",
+        "title": "Starting Lilin on the TV looks smoother",
+        "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then the logo glides up to its corner while the line settles under the profile you’re on."
       }
     ],
     "push": false

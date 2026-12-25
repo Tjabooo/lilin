@@ -9,6 +9,10 @@
       "The TV app moves more smoothly": {
         "title": "Tv-appen rör sig mjukare",
         "text": "På långsammare tv-apparater och Fire TV kunde det hacka när du bläddrade, mest när den stora bilden bakom titlarna byttes. Appen ritar nu mindre än hälften så mycket för samma utseende, så det ska kännas snabbare att ta sig runt."
+      },
+      "Starting Lilin on the TV looks smoother": {
+        "title": "Lilin startar mjukare på tv:n",
+        "text": "Logotypen blinkar inte längre till i fel typsnitt medan appen laddar. Nu löper ett ljus längs linjen under den, och sedan glider logotypen upp i sitt hörn medan linjen lägger sig under profilen du står på."
       }
     }
   },

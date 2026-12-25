@@ -121,6 +121,8 @@ fn face(cx: &mut Cx, p: Option<&Profile>, r: Rect, lit: f32) {
                     let uv = img::cover(i.w, i.h, r.w, r.h);
                     cx.g.cut_image(i.id, r, uv, k, ui::WHITE.alpha(i.fade * (0.5 + 0.5 * lit)));
                 }
+                // Their photo is on its way: the bare tile, not a letter that turns into a photo.
+                None if !url.is_empty() && !cx.im.failed(&url) => {}
                 None => {
                     let first: String = p.label().chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
                     let f = display(r.h * 0.42, 500);
@@ -157,13 +159,37 @@ pub struct Picker {
     shown: Ease,
     /// Where the line lies flat: the middle and half the width of what has focus (None until the first frame).
     flat: Option<(Ease, Ease)>,
+    /// Coming from the splash: when that began (0 = with the next frame), None once it's done.
+    intro: Option<f64>,
 }
+/// How long the splash takes to become this screen.
+const INTRO_MS: f64 = 700.0;
 impl Picker {
+    /// Right after the splash, which turns into this screen: its wordmark goes up to the corner, its line sinks to
+    /// under the focus, and the rest comes in around them.
+    pub fn after_splash(cx: &mut Cx, list: Vec<Profile>, home_ok: bool) -> Picker {
+        let mut p = Picker::new(cx, list, home_ok);
+        p.intro = Some(0.0);
+        p.shown = Ease::at(1.0);
+        p
+    }
+    /// How far along that is, 0..1 (by the clock, so a slow TV takes no longer over it).
+    fn arrived(&mut self, cx: &mut Cx) -> f32 {
+        let Some(t0) = self.intro else { return 1.0 };
+        let t0 = if t0 > 0.0 { t0 } else { cx.now };
+        let t = (cx.now - t0) / INTRO_MS;
+        self.intro = if t < 1.0 { Some(t0) } else { None };
+        if t >= 1.0 {
+            return 1.0;
+        }
+        cx.moving = true;
+        ui::smooth(0.0, 1.0, t as f32)
+    }
     pub fn new(cx: &mut Cx, list: Vec<Profile>, home_ok: bool) -> Picker {
         let sid = cx.sid();
         let current = cx.token().unwrap_or_default();
         let at = list.iter().position(|p| p.token == current).unwrap_or(0);
-        Picker { sid, list, at: Some(at), foot: 0, managing: false, confirm: None, home_ok, over: false, last: at, lit: Lit::default(), shown: Ease::at(0.0), flat: None }
+        Picker { sid, list, at: Some(at), foot: 0, managing: false, confirm: None, home_ok, over: false, last: at, lit: Lit::default(), shown: Ease::at(0.0), flat: None, intro: None }
     }
     /// Switch profile: Who's watching? over the app, so Back returns to it unchanged.
     pub fn switching(cx: &mut Cx, list: Vec<Profile>) -> Picker {
@@ -221,9 +247,13 @@ impl Screen for Picker {
     fn draw(&mut self, cx: &mut Cx) {
         cx.g.fill(SCREEN, ui::deep());
         self.shown.set(1.0);
+        let e = self.arrived(cx);
         let a = self.shown.step01(cx, 7.0);
         cx.g.push_alpha(a);
-        ui::wordmark(cx, ui::EDGE, 62.0, 46.0);
+        let size = ui::SPLASH_SIZE + (46.0 - ui::SPLASH_SIZE) * e;
+        let x = 960.0 - ui::wordmark_w(ui::SPLASH_SIZE) / 2.0;
+        ui::wordmark(cx, x + (ui::EDGE - x) * e, ui::SPLASH_Y + (62.0 - ui::SPLASH_Y) * e, size);
+        cx.g.push_alpha(ui::smooth(0.72, 1.0, e));
         let title = if self.managing { t!("Manage profiles") } else { t!("Who’s watching?") };
         cx.tx.draw_center(&mut cx.g, display(64.0, 700), title, 960.0, 242.0, ui::paper());
 
@@ -284,7 +314,8 @@ impl Screen for Picker {
         mid.set(focus.0);
         half.set(focus.1);
         let (mid, half) = (mid.step(cx, 14.0), half.step(cx, 14.0));
-        ui::signal(cx, mid, half);
+        cx.g.pop_alpha();
+        ui::signal_from_splash(cx, e, mid, half);
         cx.g.pop_alpha();
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {

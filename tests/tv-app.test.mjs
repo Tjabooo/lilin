@@ -59,3 +59,11 @@ test('Rust TV app survives a lost WebGL context (Fire TV drops them under memory
   // Text lines are read back from their canvas: it must stay in memory, not on the GPU.
   assert.match(host, /getContext\('2d', \{ willReadFrequently: true \}\)/);
 });
+
+test('The TV splash keeps its logo: the wordmark is there before the first frame, never typed in another font meanwhile', () => {
+  const host = read('public/tv-rs/host.js');
+  assert.match(host, /fontsReady\(\),\s*markReady\(\),/);
+  assert.match(host, /url === markUrl && mark[\s\S]*?upload\(first\)/, 'past the one-picture-a-frame queue');
+  assert.match(read('tv/rust/src/lib.rs'), /ui::wordmark_first\(&mut a\.cx\)/);
+  assert.match(read('tv/rust/src/ui.rs'), /None if cx\.im\.failed\(&url\) => \{[^}]*"LILIN"/);
+});
