@@ -16,7 +16,11 @@
       },
       "The TV app is easier to read": {
         "title": "Tv-appen är lättare att läsa",
-        "text": "Flikarna och texten på titelsidorna syns bättre över ansikten och ljusa bilder. Fortsätt titta visar alltid hur mycket som är kvar, beskrivningar slutar på ett helt ord, och tipsen längst ner i spelaren stämmer med knapparna när menyn är öppen. I ljusa teman försvinner vita titellogotyper inte längre mot sidan."
+        "text": "Flikarna och texten på titelsidorna syns bättre över ansikten och ljusa bilder. Fortsätt titta visar alltid hur mycket som är kvar (i timmar när det är långt), beskrivningar slutar på ett helt ord, och tipsen längst ner i spelaren stämmer med knapparna när menyn är öppen. I ljusa teman försvinner vita titellogotyper inte längre mot sidan."
+      },
+      "Smaller fixes in the TV app": {
+        "title": "Mindre fixar i tv-appen",
+        "text": "När du väljer en stämning visas nu en titel ur den högst upp. En series sida visar hur långa avsnitten brukar vara och räknar bara säsonger som har kommit ut. Anime börjar med sina engelska undertexter om du aldrig valt språk, precis som på webben, och de förblir av när du har stängt av dem. Repliker på ett annat språk, och skyltar, visas nu även med undertexterna av."
       }
     }
   },

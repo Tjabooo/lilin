@@ -23,6 +23,8 @@ window.LilinTvStrings = {
   'S{0} E{1}': 'S{0} A{1}',
   '{0} and {1}': '{0} och {1}',
   '{0} min left': '{0} min kvar',
+  '{0} h left': '{0} h kvar',
+  '{0} h {1} min left': '{0} h {1} min kvar',
   'All': 'Alla',
   'Already in your library. Smart Download will avoid duplicates.': 'Finns redan i ditt bibliotek. Lilin lägger inte till dubbletter.',
   'Audio': 'Ljud',

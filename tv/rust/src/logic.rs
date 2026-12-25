@@ -177,7 +177,12 @@ pub fn episode_label(x: &Value) -> String {
 }
 pub fn minutes_left(p: &Value) -> String {
     let left = (f(p, "duration").unwrap_or(0.0) - f(p, "time").unwrap_or(0.0)) / 60.0;
-    t!("{0} min left", (libm::ceil(left).max(1.0) as i64).to_string())
+    let mins = libm::ceil(left).max(1.0) as i64;
+    match (mins / 60, mins % 60) {
+        (0, m) => t!("{0} min left", m.to_string()),
+        (h, 0) => t!("{0} h left", h.to_string()),
+        (h, m) => t!("{0} h {1} min left", h.to_string(), m.to_string()),
+    }
 }
 
 pub fn progress_ref(x: &Value) -> String {

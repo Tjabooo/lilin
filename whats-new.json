@@ -22,7 +22,12 @@
       {
         "kind": "improved",
         "title": "The TV app is easier to read",
-        "text": "Tabs and the text on title pages stand out better over faces and bright pictures. Continue watching always shows how much is left, descriptions end on a whole word, and the hints at the bottom of the player match the buttons while its menu is open. In light themes, white title logos no longer disappear into the page."
+        "text": "Tabs and the text on title pages stand out better over faces and bright pictures. Continue watching always shows how much is left (in hours when it’s long), descriptions end on a whole word, and the hints at the bottom of the player match the buttons while its menu is open. In light themes, white title logos no longer disappear into the page."
+      },
+      {
+        "kind": "fix",
+        "title": "Smaller fixes in the TV app",
+        "text": "Choosing a mood now shows a title from that mood at the top. A show’s page gives its usual episode length and only counts seasons that are out. Anime starts with its English subtitles if you’ve never picked a language, as on the website, and they stay off once you turn them off. Lines in another language, and signs, now show even with subtitles off."
       }
     ],
     "push": false

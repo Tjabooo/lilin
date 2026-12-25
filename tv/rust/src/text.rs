@@ -162,7 +162,8 @@ impl Text {
             }
         }
         let end = if lo < chars.len() { chars[lo].0 } else { s.len() };
-        let mut t = String::from(s[..end].trim_end());
+        // "Goodbye, Mrs…", not "Mrs.…".
+        let mut t = String::from(s[..end].trim_end_matches([' ', '.', ',']));
         t.push('…');
         if self.fits.len() > 600 {
             self.fits.clear();

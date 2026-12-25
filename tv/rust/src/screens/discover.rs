@@ -20,6 +20,8 @@ const LIB: u32 = 4;
 const BUILD_T: u32 = 5;
 const AGAIN_T: u32 = 6;
 
+/// + the mood's place in the row: its titles, for the hero.
+const VIBE_HERO: u32 = 900;
 const SEE_ROW: u32 = 1000;
 const GENRE_TILE: u32 = 2000;
 const GENRE_ALL: u32 = 3000;
@@ -160,6 +162,8 @@ pub struct Discover {
     home: Option<Value>,
     /// vibes: the Moods (/api/vibes), for this tab
     vibes: Vec<Value>,
+    /// Moods whose titles have been asked for (ask_mood).
+    moods_asked: Vec<String>,
     /// The app's first screen (play first, no library): Continue watching on top, Live TV and Switch account in the bar.
     root: bool,
     /// Live TV in the bar (off when the server has LIVE_TV=off).
@@ -183,6 +187,7 @@ impl Discover {
             waiting: 0,
             home: None,
             vibes: Vec::new(),
+            moods_asked: Vec::new(),
             root: false,
             live: true,
         };
@@ -258,6 +263,7 @@ impl Discover {
     }
     fn load(&mut self, cx: &mut Cx) {
         self.rows.set(Vec::new());
+        self.moods_asked.clear();
         self.loading = true;
         self.empty = None;
         self.home = None;
@@ -345,6 +351,33 @@ impl Discover {
                 Tab::Switch => String::from(t!("Switch profile")),
             })
             .collect()
+    }
+    /// A mood has the focus: its titles are asked for once, so the hero can show one of them.
+    fn ask_mood(&mut self, cx: &mut Cx) {
+        let Some(id) = self.rows.current().filter(|c| c.hero.is_none()).and_then(|c| c.key.strip_prefix("vibe:")).map(String::from) else { return };
+        let Some(n) = self.vibes.iter().position(|v| s(v, "id") == id) else { return };
+        if self.at_top || n >= (SEE_ROW - VIBE_HERO) as usize || self.moods_asked.contains(&id) {
+            return;
+        }
+        cx.get(&alloc::format!("/api/vibes/{}", crate::util::enc(&id)), self.sid, VIBE_HERO + n as u32);
+        self.moods_asked.push(id);
+    }
+    /// The first of the mood's titles (of this tab's kind) with a picture goes behind its tile.
+    fn mood_hero(&mut self, cx: &mut Cx, tag: u32, res: &Res) {
+        if !res.ok() {
+            // Asked again the next time it has the focus.
+            let id = self.vibes.get((tag - VIBE_HERO) as usize).map(|v| String::from(s(v, "id"))).unwrap_or_default();
+            self.moods_asked.retain(|x| *x != id);
+            return;
+        }
+        let ty = self.ty;
+        let Some(t) = arr(&res.json, "results").iter().find(|t| (ty == "all" || s(t, "type") == ty) && !s(t, "backdrop").is_empty()) else { return };
+        let key = alloc::format!("vibe:{}", s(&res.json, "id"));
+        for c in self.rows.rows.iter_mut().flat_map(|r| r.cards.iter_mut()).filter(|c| c.key == key) {
+            c.hero = Some(t.clone());
+            c.back = String::from(s(t, "backdrop"));
+        }
+        cx.redraw();
     }
     fn local(&mut self, cx: &mut Cx, tag: u32) {
         let gs = self.genres(cx);
@@ -482,10 +515,15 @@ impl Screen for Discover {
             _ => return false,
         }
         self.rows.update(cx, self.sid);
+        self.ask_mood(cx);
         true
     }
     fn on_http(&mut self, cx: &mut Cx, tag: u32, res: Res) {
         if self.rows.on_page(cx, self.sid, tag, &res) {
+            return;
+        }
+        if (VIBE_HERO..SEE_ROW).contains(&tag) {
+            self.mood_hero(cx, tag, &res);
             return;
         }
         if tag & 0xfff == HOME {
