@@ -140,11 +140,15 @@ body {
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--room); pointer-events: none; }
 /* Phones: iOS smears whatever scrolls under the status bar into a blur (ebi 12-16 "really annoying"). A solid strip in the
    page colour under the clock leaves it nothing to smear, and the header turns solid instead of glass once the page
-   scrolls. The home billboard keeps its full-bleed top until you scroll; the player stays black. */
+   scrolls. The player stays black. */
 @media (max-width: 899px) {
-  html::after { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 9000; pointer-events: none; background: var(--velvet); }
-  html:not(.scrolled):not(.bk-lock):not(.mg-lock):has(> body.has-billboard:not(.searching):not(:has(#sheet:not([hidden]))))::after { display: none; }
-  html:has(> body.in-player)::after { background: #000; }
+  /* A real element, not html::after: iOS blurs the top ~40 px of the app (logo included) unless a fixed, full-width box in one
+     solid colour sits under the clock, and it finds that box by hit-testing. A pseudo-element of <html> answers as <html>,
+     which isn't fixed, so the blur stayed (WebKit's LocalFrameView::fixedContainerEdges). Always there, never display: none. */
+  .status-edge { position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 9000; pointer-events: none; background: var(--velvet); }
+  body.in-player > .status-edge { background: #000; }
+  html:not(:has(.status-edge))::after { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 9000; pointer-events: none; background: var(--velvet); } /* kept.html, kept-book.html */
+  html:not(:has(.status-edge)):has(> body.in-player)::after { background: #000; }
   body .top::before { background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none; } /* body: has to beat the glass on .top::before further down */
 }
 /* Firefox (html.no-glass, set in index.html): every backdrop blur is re-rendered on scroll and under moving video, which made
