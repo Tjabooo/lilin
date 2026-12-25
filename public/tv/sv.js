@@ -465,4 +465,6 @@ window.LilinTvStrings = {
   '{0} has the remote.': '{0} har fjärrkontrollen.',
   '{0} is watching': '{0} tittar',
   '{0} starts it {1}': '{0} startar {1}',
+  'Can’t reach Lilin. Check this TV’s internet connection.': 'Kan inte nå Lilin. Kontrollera tv:ns internetanslutning.',
+  'Press OK to try again.': 'Tryck OK för att försöka igen.',
 };

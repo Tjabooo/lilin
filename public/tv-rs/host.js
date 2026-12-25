@@ -414,6 +414,14 @@
     // ---------- AVPlay ----------
     var av = root.webapis && root.webapis.avplay;
     var avObject = null;
+    // Samsung's own screensaver comes on during a video too unless the app says otherwise: off while it plays, back on
+    // when it's paused or closed. (LG and Android see for themselves that a video is playing.)
+    function saver(on) {
+      try {
+        var c = root.webapis.appcommon, S = c.AppCommonScreenSaverState;
+        c.setScreenSaver(on ? S.SCREEN_SAVER_ON : S.SCREEN_SAVER_OFF, function () {}, function () {});
+      } catch (e) { /* not a Samsung */ }
+    }
 
     // ---------- the WebAssembly instance ----------
     var inst = null, mem = null, ex = null;
@@ -694,21 +702,22 @@
           onbufferingstart: function () { ev(1)(); },
           onbufferingcomplete: function () { ev(2)(); },
           oncurrentplaytime: function (ms) { ev(3, ms)(); },
-          onstreamcompleted: function () { ev(4)(); },
+          onstreamcompleted: function () { saver(true); ev(4)(); },
           onerror: function (e) { ev(5, 0, String(e))(); },
           onevent: function () {},
         });
         av.prepareAsync(function () { ev(6, av.getDuration())(); }, function (e) { ev(7, 0, String(e && (e.message || e.name) || e))(); });
         return 1;
       }),
-      av_play: function () { try { av.play(); return 1; } catch (e) { return 0; } },
-      av_pause: function () { try { av.pause(); return 1; } catch (e) { return 0; } },
+      av_play: function () { try { av.play(); saver(false); return 1; } catch (e) { return 0; } },
+      av_pause: function () { try { av.pause(); saver(true); return 1; } catch (e) { return 0; } },
       av_seek: function (ms) {
         var ev = function (k, s) { return guard(function () { var b = utf8(s || ''); ex.av_event(k, 0, give(b), b.length); }); };
         try { av.seekTo(Math.floor(ms), function () { ev(8)(); }, function (e) { ev(9, String(e && (e.message || e.name) || e))(); }); return 1; } catch (e) { return 0; }
       },
       av_time: function () { try { return av.getCurrentTime(); } catch (e) { return -1; } },
       av_close: function () {
+        saver(true);
         try { av.stop(); } catch (e) { /* already */ }
         try { av.close(); } catch (e) { /* already */ }
         if (avObject && avObject.parentNode) avObject.parentNode.removeChild(avObject);

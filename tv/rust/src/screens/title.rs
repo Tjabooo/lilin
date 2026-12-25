@@ -21,6 +21,8 @@ const FOLLOW_T: u32 = 7;
 const FOLLOWED: u32 = 8;
 const COPIES: u32 = 9;
 const EP_T: u32 = 10;
+/// No connection when the seasons were asked for: again.
+const SEASONS_T: u32 = 19;
 const REVIEWS: u32 = 11;
 /// Is it on My list; and the answer to putting it there or taking it off.
 const LISTED: u32 = 12;
@@ -259,8 +261,8 @@ impl TitleScreen {
         let mut lib_eps = Vec::new();
         let mut start = None;
         if let Some(Mine::Show(show_id)) = &mine {
-            let watched: Value = crate::host::load(crate::WATCHED_KEY).and_then(|w| serde_json::from_str(&w).ok()).unwrap_or(Value::Null);
             let ls = crate::logic::show_seasons(&cx.state.library, show_id);
+            let watched = crate::watched(cx, &ls);
             for se in &ls {
                 for e in &se.episodes {
                     if let Some(n) = f(e, "episode") {
@@ -1487,9 +1489,13 @@ impl Screen for TitleScreen {
                 if !res.ok() {
                     self.seasons_note = t!("Couldn’t load seasons: {0}", res.error());
                     self.seasons_err = true;
+                    if res.status == 0 {
+                        cx.timer(10_000.0, self.sid, SEASONS_T); // the connection comes back: so does the Play button
+                    }
                     self.at_seasons = false;
                     self.find_go(cx);
                 } else {
+                    self.seasons_err = false;
                     let all = arr(&res.json, "seasons");
                     let mut list: Vec<Value> = all.iter().filter(|x| !b(x, "upcoming")).cloned().collect();
                     if list.is_empty() {
@@ -1593,6 +1599,7 @@ impl Screen for TitleScreen {
             return;
         }
         match tag {
+            SEASONS_T => cx.get(&alloc::format!("/api/tv/{}/seasons", crate::util::enc(&self.tid)), self.sid, SEASONS),
             // What's on its way, while this page is the one showing (not under a playing film for hours).
             FOLLOW_T if cx.top != self.sid => self.follow = cx.timer(5000.0, self.sid, FOLLOW_T),
             FOLLOW_T => cx.load_pending(Some((self.sid, FOLLOWED))),

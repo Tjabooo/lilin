@@ -826,16 +826,7 @@ impl Screen for LivePlayer {
         if let Some(sp) = self.spinner.clone().filter(|_| !self.failed) {
             ui::hold_on(cx, 500.0, &sp, true);
         } else if let Some(sp) = self.spinner.clone() {
-            let fnt = body(32.0, 400);
-            let lines = cx.tx.wrap(fnt, &sp, 1100.0, 3);
-            let w = lines.iter().map(|l| cx.tx.width(fnt, l)).fold(0.0f32, f32::max) + 72.0;
-            let h = lines.len() as f32 * 42.0 + 40.0;
-            let r = rect(960.0 - w / 2.0, 540.0 - h / 2.0, w, h);
-            cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
-            cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
-            for (n, l) in lines.iter().enumerate() {
-                cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
-            }
+            super::controls::stopped(cx, 540.0, &sp);
         }
     }
     fn tap(&mut self, _cx: &mut Cx, hit: Hit) -> Tap {
@@ -913,6 +904,15 @@ impl Screen for LivePlayer {
                     self.show_banner(cx, false);
                 } else {
                     cx.get(&alloc::format!("/api/subs/langs?kind=lib&id={}", crate::util::enc(&self.media_id)), self.sid, MENU_LANGS);
+                }
+            }
+            key::ENTER | key::PLAYPAUSE | key::PLAY if self.failed => {
+                self.failed = false;
+                self.spinner = Some(String::from(t!("Tuning in…")));
+                if self.room.is_null() {
+                    self.tune(cx);
+                } else {
+                    self.open_media(cx);
                 }
             }
             key::ENTER => self.show_banner(cx, false),
@@ -1101,7 +1101,7 @@ impl Screen for LivePlayer {
             5 | 7 => {
                 self.opening = false;
                 self.failed = true;
-                self.spinner = Some(alloc::format!("{} {}", t!("This video can’t play on the TV."), text));
+                self.spinner = Some(super::player::fail_words(text));
             }
             6 => {
                 // The video took a moment to open: seek to where the channel is now, ahead by what the last seek took.

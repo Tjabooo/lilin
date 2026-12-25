@@ -491,16 +491,7 @@ impl Screen for RoomPlayer {
         if let Some(sp) = self.spinner.clone().filter(|_| !self.failed) {
             ui::hold_on(cx, 440.0, &sp, true);
         } else if let Some(sp) = self.spinner.clone() {
-            let fnt = body(32.0, 400);
-            let lines = cx.tx.wrap(fnt, &sp, 1100.0, 3);
-            let w = lines.iter().map(|l| cx.tx.width(fnt, l)).fold(0.0f32, f32::max) + 72.0;
-            let h = lines.len() as f32 * 42.0 + 40.0;
-            let r = rect(960.0 - w / 2.0, 480.0 - h / 2.0, w, h);
-            cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
-            cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
-            for (n, l) in lines.iter().enumerate() {
-                cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
-            }
+            super::controls::stopped(cx, 480.0, &sp);
         }
     }
     fn tap(&mut self, cx: &mut Cx, hit: Hit) -> Tap {
@@ -558,9 +549,15 @@ impl Screen for RoomPlayer {
         }
         if self.failed || self.room.is_null() {
             match k.code {
-                key::ENTER if self.failed && !self.room.is_null() => {
+                key::ENTER | key::PLAYPAUSE | key::PLAY if self.failed => {
                     self.tries = 0;
-                    self.open(cx);
+                    if self.room.is_null() {
+                        self.failed = false; // never got in: ask again
+                        self.spinner = Some(String::from(t!("Loading…")));
+                        self.join(cx);
+                    } else {
+                        self.open(cx);
+                    }
                 }
                 key::BACK | key::STOP => self.leave_room(cx),
                 _ => {}
@@ -794,7 +791,7 @@ impl Screen for RoomPlayer {
                 if self.tries <= 3 {
                     self.open(cx); // a fresh link, back at the room's place
                 } else {
-                    self.fail(cx, alloc::format!("{} {}", t!("This video can’t play on the TV."), text));
+                    self.fail(cx, super::player::fail_words(text));
                 }
             }
             6 => {

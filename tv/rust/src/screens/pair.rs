@@ -164,6 +164,7 @@ impl Screen for Boot {
                     }
                     return;
                 }
+                cx.forget_person();
                 cx.state.me = core::mem::take(&mut self.me);
                 self.waiting = 2;
                 cx.load_library(Some((self.sid, READY)));

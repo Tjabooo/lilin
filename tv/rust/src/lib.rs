@@ -306,7 +306,26 @@ struct Join {
 }
 
 pub const TOKEN_KEY: &str = "lilin:tv-session";
-pub const WATCHED_KEY: &str = "lilin:tv-watched";
+/// What this person finished on this TV. (One list for the whole TV until 2026-12-25: a show then opened where somebody
+/// else had got to. That list is left alone: nobody can say whose it was.)
+pub fn watched_key(cx: &Cx) -> String {
+    alloc::format!("lilin:tv-watched:{}", util::id(&cx.state.me, "id"))
+}
+/// The same as `logic::start_episode` wants it, with the server's own "last finished" for this person on top.
+pub fn watched(cx: &Cx, seasons: &[logic::Season]) -> Value {
+    let mut all: Value = host::load(&watched_key(cx)).and_then(|w| serde_json::from_str(&w).ok()).filter(|w: &Value| w.is_object()).unwrap_or(Value::Object(Default::default()));
+    for e in seasons.iter().flat_map(|s| s.episodes.iter()) {
+        let Some(fin) = logic::title_key(e).and_then(|k| cx.state.finished.get(k.as_str())).filter(|x| x.is_object()) else { continue };
+        if util::i(fin, "season") == util::i(e, "season") && util::i(fin, "episode") == util::i(e, "episode") {
+            let r = logic::progress_ref(e);
+            let at = util::f(fin, "at").unwrap_or(0.0);
+            if all.get(r.as_str()).and_then(|v| v.as_f64()).unwrap_or(0.0) < at {
+                all[r.as_str()] = Value::from(at);
+            }
+        }
+    }
+    all
+}
 
 pub struct Cx {
     pub server: String,
@@ -436,6 +455,22 @@ impl Cx {
         self.timers.insert(id, Route::App(job, 0));
         host::timer(id, ms);
         id
+    }
+    /// Somebody else is in: nothing of the last person's stays, not even an answer still on its way (with no connection
+    /// the new one never came, and the old resume points stood there under the new name).
+    pub fn forget_person(&mut self) {
+        self.reqs.retain(|_, r| !matches!(r, Route::App(AppJob::Library | AppJob::Progress | AppJob::Downloads, _)));
+        let st = &mut self.state;
+        for v in [&mut st.progress, &mut st.continue_hidden, &mut st.seen, &mut st.finished] {
+            *v = Value::Object(Default::default());
+        }
+        st.doze = Value::Null;
+        st.library.clear();
+        st.shows.clear();
+        st.pending.clear();
+        st.live.sub_lang = None;
+        self.upgraded.clear();
+        self.touch = None;
     }
     /// Library, resume points and downloads; `then` hears about it when all three are in.
     pub fn load_library(&mut self, then: Option<(u32, u32)>) {

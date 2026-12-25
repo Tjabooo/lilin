@@ -10,7 +10,7 @@ use crate::sleep::{self, Sleep};
 use crate::text::{body, display};
 use crate::ui::{self, Ease, Lit};
 use crate::util::{arr, f, i, s};
-use crate::{key, t, Cx, Key, Nav, Res, Screen, WATCHED_KEY};
+use crate::{key, t, Cx, Key, Nav, Res, Screen, watched_key};
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -68,6 +68,9 @@ const SHARPER_T: u32 = 28;
 /// Still watching?: nobody answered for a minute.
 const ASK_T: u32 = 36;
 const ASK_SECONDS: f64 = 60.0;
+/// No connection: is Lilin back? (lost)
+const LOST_T: u32 = 38;
+const LOST: u32 = 39;
 
 /// While the credits card shows, the picture sits here (16:9, right of the card).
 const CREDITS_RECT: (f32, f32, f32, f32) = (1000.0, 210.0, 824.0, 464.0);
@@ -373,7 +376,9 @@ pub struct Player {
     menu_moved: bool,
     sheet: Ease,
     menu_lit: Lit,
-    timers: [u32; 5],
+    timers: [u32; 6],
+    /// No connection: how many more times it looks for Lilin by itself (lost).
+    lost_asks: u32,
     stream: String,
     buffering_since: f64,
     moved_at: f64,
@@ -553,7 +558,8 @@ impl Player {
             menu_moved: false,
             sheet: Ease::default(),
             menu_lit: Lit::default(),
-            timers: [0; 5],
+            timers: [0; 6],
+            lost_asks: 0,
             stream,
             buffering_since: 0.0,
             moved_at: 0.0,
@@ -799,11 +805,11 @@ impl Player {
             }
         }
         if done {
-            let mut watched: Value = host::load(WATCHED_KEY).and_then(|w| serde_json::from_str(&w).ok()).unwrap_or(Value::Object(Default::default()));
+            let mut watched: Value = host::load(&watched_key(cx)).and_then(|w| serde_json::from_str(&w).ok()).unwrap_or(Value::Object(Default::default()));
             if let Value::Object(m) = &mut watched {
                 m.insert(key.clone(), Value::from(wall));
             }
-            host::save(WATCHED_KEY, &serde_json::to_string(&watched).unwrap_or_default());
+            host::save(&watched_key(cx), &serde_json::to_string(&watched).unwrap_or_default());
             // The show's page goes on from here at once (title.rs Go), before the server's list is read again.
             if let (Some(k), Some(se), Some(ep), Value::Object(m)) = (logic::title_key(&self.f), i(&self.f, "season"), i(&self.f, "episode"), &mut cx.state.finished) {
                 m.insert(k, serde_json::json!({ "season": se, "episode": ep.max(i(&self.f, "episodeEnd").unwrap_or(0)), "at": wall }));
@@ -1270,8 +1276,25 @@ impl Player {
         self.spinner = Some(fail_words(msg));
         cx.redraw();
     }
+    /// Lilin doesn't answer at all (asked three times): said right away, with OK to try again, instead of minutes of
+    /// "Reconnecting…". Meanwhile the app looks for the way back itself, for ten minutes.
+    fn lost(&mut self, cx: &mut Cx) {
+        self.fail(cx, "no connection");
+        self.spinner = Some(String::from(t!("Can’t reach Lilin. Check this TV’s internet connection.")));
+        self.lost_asks = 60;
+        self.look_again(cx);
+    }
+    fn look_again(&mut self, cx: &mut Cx) {
+        if self.failed && self.lost_asks > 0 {
+            self.lost_asks -= 1;
+            cx.cancel(self.timers[5]);
+            self.timers[5] = cx.timer(10_000.0, self.sid, LOST_T);
+        }
+    }
     /// OK on the error: the same spot again, on a fresh link.
     fn retry(&mut self, cx: &mut Cx) {
+        self.lost_asks = 0;
+        cx.cancel(self.timers[5]);
         self.failed = false;
         self.health.again();
         self.health.broke(host::time());
@@ -2078,7 +2101,7 @@ fn channels_name(n: i64) -> String {
 
 /// The error card's words: the player's own error codes (ExoPlayer's ERROR_CODE_…, Samsung's PLAYER_ERROR_…) say what
 /// went wrong in plain words, with the code kept for whoever helps; anything else is the server's own sentence.
-fn fail_words(msg: &str) -> String {
+pub fn fail_words(msg: &str) -> String {
     let msg = msg.trim();
     if msg.is_empty() {
         return String::from(t!("This video can’t play on the TV."));
@@ -2320,20 +2343,7 @@ impl Screen for Player {
                 ui::hold_on(cx, 490.0, &sp, true);
             }
         } else if let Some(sp) = self.spinner.clone() {
-            let f = body(32.0, 400);
-            let hf = body(26.0, 700);
-            let hint = t!("OK: try again   ·   Back: leave");
-            let lines = cx.tx.wrap(f, &sp, 1100.0, 3);
-            let least = cx.tx.width(hf, hint);
-            let w = lines.iter().map(|l| cx.tx.width(f, l)).fold(least, f32::max) + 72.0;
-            let h = lines.len() as f32 * 42.0 + 96.0;
-            let r = rect(960.0 - w / 2.0, 540.0 - h / 2.0, w, h);
-            cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
-            cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
-            for (n, l) in lines.iter().enumerate() {
-                cx.tx.draw_center(&mut cx.g, f, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
-            }
-            cx.tx.draw_center(&mut cx.g, hf, hint, 960.0, r.b() - 20.0 - hf.line(), ui::dust());
+            controls::stopped(cx, 540.0, &sp);
         }
     }
     fn tap(&mut self, cx: &mut Cx, hit: Hit) -> Tap {
@@ -2748,13 +2758,23 @@ impl Screen for Player {
                     if self.want_audio.is_empty() {
                         self.want_audio = String::from(s(&res.json, "preferAudio"));
                     }
+                } else if res.status == 0 {
+                    self.lost(cx);
+                    return;
                 } else if matches!(res.status, 403 | 404 | 410) || self.stream.is_empty() {
                     let e = res.error();
                     self.fail(cx, &e);
                     return;
                 }
-                // Anything else (the server restarting, no answer): the link it had.
+                // Anything else (the server restarting): the link it had.
                 self.reopen_now(cx);
+            }
+            PART_CHECK if res.status == 0 => self.lost(cx),
+            LOST => {
+                if !self.failed || self.lost_asks == 0 {
+                    return;
+                }
+                if res.ok() { self.retry(cx) } else { self.look_again(cx) }
             }
             PART_CHECK => {
                 if res.ok() {
@@ -2779,6 +2799,7 @@ impl Screen for Player {
                     self.part_fresh(cx);
                 }
             }
+            PART_FRESH if res.status == 0 => self.lost(cx),
             PART_FRESH => {
                 if res.ok() && crate::util::b(&res.json, "ready") && !s(&res.json, "url").is_empty() {
                     for k in ["url", "adaptiveUrl"] {
@@ -2819,6 +2840,10 @@ impl Screen for Player {
                 }
             }
             ADAPT_LINK => {
+                if res.status == 0 {
+                    self.lost(cx);
+                    return;
+                }
                 // No adaptive stream: back to the file it was playing.
                 if res.ok() && !s(&res.json, "url").is_empty() {
                     self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
@@ -2831,6 +2856,12 @@ impl Screen for Player {
             LINK => {
                 // Something else is on its way or playing already: a late answer doesn't start the video over.
                 if self.adaptive || self.reopening || !self.stream.is_empty() {
+                    return;
+                }
+                if res.status == 0 {
+                    self.open_at = self.start_at;
+                    self.time = self.start_at;
+                    self.lost(cx);
                     return;
                 }
                 if !res.ok() {
@@ -3121,6 +3152,7 @@ impl Screen for Player {
             REST_T => cx.redraw(),
             ASK_T => self.unanswered(cx),
             DOZE => cx.get("/api/me/doze", self.sid, DOZE),
+            LOST_T => cx.get("/api/status", self.sid, LOST),
             SONG_T => self.ask_song(cx),
             SHARPER_T => {
                 self.sharper_polls += 1;

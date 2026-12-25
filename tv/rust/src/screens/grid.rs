@@ -40,6 +40,8 @@ pub struct GridScreen {
     last: bool,
     busy: bool,
     note: String,
+    /// Nothing came: OK asks again.
+    failed: bool,
     at_top: bool,
     ci: usize,
     lit: Lit,
@@ -81,6 +83,7 @@ impl GridScreen {
             last: false,
             busy: false,
             note: String::new(),
+            failed: false,
             at_top: false,
             ci: 0,
             lit: Lit::default(),
@@ -93,6 +96,7 @@ impl GridScreen {
         self.page = 0;
         self.last = false;
         self.busy = false;
+        self.failed = false;
         self.grid.clear();
         self.note = String::from(t!("Loading…"));
         self.more(cx);
@@ -203,6 +207,7 @@ impl Screen for GridScreen {
             return true;
         }
         match k.code {
+            key::ENTER if self.failed => self.reload(cx),
             key::ENTER => {
                 if let Some(c) = self.grid.current().cloned() {
                     browse::open(cx, &c);
@@ -226,8 +231,14 @@ impl Screen for GridScreen {
         }
         self.busy = false;
         if !res.ok() {
-            self.last = true;
-            self.note = res.error();
+            if self.grid.cards.is_empty() {
+                self.last = true;
+                self.failed = true;
+                self.at_top = false; // OK tries again
+                self.note = alloc::format!("{}. {}", res.error().trim_end_matches('.'), t!("Press OK to try again."));
+            } else {
+                cx.toast(&res.error()); // what's here stays; the next step down asks again
+            }
             cx.redraw();
             return;
         }

@@ -2,12 +2,11 @@
 use super::title::{page_backdrop, strip};
 use crate::pointer::{Hit, Tap};
 use crate::gfx::rect;
-use crate::host;
 use crate::logic::{self, Pending};
 use crate::text::{body, display};
 use crate::ui::{self, Ease, Lit};
 use crate::util::{f, id, s};
-use crate::{key, t, Cx, Key, Res, Screen, WATCHED_KEY};
+use crate::{key, t, Cx, Key, Res, Screen};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use serde_json::Value;
@@ -49,9 +48,9 @@ impl ShowScreen {
         let sid = cx.sid();
         let show_id = String::from(s(&show, "id"));
         let seasons = seasons_of(cx, &show_id);
-        let watched: Value = host::load(WATCHED_KEY).and_then(|w| serde_json::from_str(&w).ok()).unwrap_or(Value::Null);
         let (si, ei) = {
             let ls = logic::show_seasons(&cx.state.library, &show_id);
+            let watched = crate::watched(cx, &ls);
             logic::start_episode(&ls, &cx.state.progress, &watched)
         };
         let tm = id(&show, "tmdbId");

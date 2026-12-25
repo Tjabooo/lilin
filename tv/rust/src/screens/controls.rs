@@ -502,3 +502,20 @@ impl Stride {
         if ahead { s } else { -s }
     }
 }
+
+/// The video stopped for good: why, and that OK tries again. `mid`: the card's middle.
+pub fn stopped(cx: &mut Cx, mid: f32, words: &str) {
+    let (f, hf) = (body(32.0, 400), body(26.0, 700));
+    let hint = t!("OK: try again   ·   Back: leave");
+    let lines = cx.tx.wrap(f, words, 1100.0, 3);
+    let least = cx.tx.width(hf, hint);
+    let w = lines.iter().map(|l| cx.tx.width(f, l)).fold(least, f32::max) + 72.0;
+    let h = lines.len() as f32 * 42.0 + 96.0;
+    let r = rect(960.0 - w / 2.0, mid - h / 2.0, w, h);
+    cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
+    cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
+    for (n, l) in lines.iter().enumerate() {
+        cx.tx.draw_center(&mut cx.g, f, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
+    }
+    cx.tx.draw_center(&mut cx.g, hf, hint, 960.0, r.b() - 20.0 - hf.line(), ui::dust());
+}

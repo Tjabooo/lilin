@@ -560,11 +560,14 @@ impl Discover {
         if rows_in.is_empty() {
             let err = s(&home, "error");
             self.empty = Some(if !err.is_empty() {
-                (String::from(t!("Discover is unavailable")), String::from(err))
+                (String::from(t!("Discover is unavailable")), alloc::format!("{}. {}", err.trim_end_matches('.'), t!("Press OK to try again.")))
             } else {
                 (String::from(t!("Nothing to discover right now")), String::from(t!("Check that TMDB is configured on the Lilin server.")))
             });
-            self.at_top = true;
+            if !self.at_top {
+                self.at_top = true;
+                self.ti = self.type_tab(); // OK there tries again
+            }
             cx.redraw();
             return;
         }
@@ -767,7 +770,7 @@ impl Screen for Discover {
                     }
                     Tab::Type(n) => {
                         let ty = tab_types()[n].0;
-                        if ty != self.ty {
+                        if ty != self.ty || (self.empty.is_some() && !self.loading) {
                             self.ty = ty;
                             self.load(cx);
                         }
@@ -942,6 +945,8 @@ pub struct Docs {
     lit: Lit,
     loading: bool,
     empty: Option<(String, String)>,
+    /// The page didn't come: OK asks again.
+    failed: bool,
     cats: Vec<Value>,
     /// (category, title) for each row's See all.
     sources: Vec<(Value, String)>,
@@ -951,7 +956,7 @@ impl Docs {
     pub fn new(cx: &mut Cx) -> Docs {
         let sid = cx.sid();
         cx.get("/api/docs/home", sid, HOME);
-        Docs { sid, rows: Rows::new(0.0, 40.0, display(32.0, 500)), at_top: false, hero: Hero::default(), lit: Lit::default(), loading: true, empty: None, cats: Vec::new(), sources: Vec::new() }
+        Docs { sid, rows: Rows::new(0.0, 40.0, display(32.0, 500)), at_top: false, hero: Hero::default(), lit: Lit::default(), loading: true, empty: None, failed: false, cats: Vec::new(), sources: Vec::new() }
     }
     fn row_for(&mut self, cx: &mut Cx, c: &Value, title: &str, items: Option<&[Value]>) -> Row {
         let svt = s(c, "source") == "svt";
@@ -1040,6 +1045,12 @@ impl Screen for Docs {
             }
             key::LEFT => self.rows.side(-1),
             key::RIGHT => self.rows.side(1),
+            key::ENTER if self.failed => {
+                self.failed = false;
+                self.empty = None;
+                self.loading = true;
+                cx.get("/api/docs/home", self.sid, HOME);
+            }
             key::ENTER => {
                 if let Some(c) = self.rows.current().cloned() {
                     if !browse::open(cx, &c) {
@@ -1069,8 +1080,9 @@ impl Screen for Docs {
         }
         self.loading = false;
         if !res.ok() {
-            self.empty = Some((String::from(t!("Couldn’t load documentaries")), res.error()));
-            self.at_top = true;
+            self.empty = Some((String::from(t!("Couldn’t load documentaries")), alloc::format!("{}. {}", res.error().trim_end_matches('.'), t!("Press OK to try again."))));
+            self.failed = true;
+            self.at_top = false;
             cx.redraw();
             return;
         }
