@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-25-hero-wave",
+    "date": "2026-12-25",
+    "title": "A calmer top on Discover",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "The wave now goes behind the people",
+        "text": "The lines on the big pictures at the top of Discover used to run straight across people’s faces. Now they pass behind them, and the small labels and ruler marks are gone. If a title’s picture doesn’t suit it, Lilin tries the title’s other pictures."
+      }
+    ]
+  },
+  {
     "id": "2026-12-25-spoilers-off",
     "date": "2026-12-25",
     "title": "Spoilers are shown unless you hide them",
@@ -100,6 +112,11 @@
         "kind": "fix",
         "title": "Smaller fixes in the TV app",
         "text": "Choosing a mood now shows a title from that mood at the top. A show’s page gives its usual episode length and only counts seasons that are out. Anime starts with its English subtitles if you’ve never picked a language, as on the website, and they stay off once you turn them off. Lines in another language, and signs, now show even with subtitles off."
+      },
+      {
+        "kind": "improved",
+        "title": "Who’s watching? has a new look",
+        "text": "The screen where you choose a profile on the TV is calmer and easier to read, and a line under the row shows who you’re about to pick. The buttons are where they were. Settings, Add a profile and the TV’s sign-in screen match it. The TV gets it the next time Lilin starts or updates itself."
       }
     ],
     "push": false
@@ -113,18 +130,6 @@
         "kind": "fix",
         "title": "AirPlay no longer drops when a download finishes",
         "text": "If you started a video while it was still downloading and sent it to a TV, Lilin could switch to the finished file and cut the TV off. Now it stays on the TV, and offers full quality once you’re back on your phone. The AirPlay button also no longer goes missing when you open another video."
-      }
-    ]
-  },
-  {
-    "id": "2026-12-25-tv-who",
-    "date": "2026-12-25",
-    "title": "A new Who’s watching? on TV",
-    "items": [
-      {
-        "kind": "improved",
-        "title": "Who’s watching? has a new look",
-        "text": "The screen where you choose a profile on the TV is calmer and easier to read, and a line under the row shows who you’re about to pick. The buttons are where they were. Settings, Add a profile and the TV’s sign-in screen match it. The TV gets it the next time Lilin starts or updates itself."
       }
     ]
   },

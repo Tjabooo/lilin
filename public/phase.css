@@ -514,7 +514,36 @@ html.ph .view { animation: none; }
 .billboard { --ph-lock: var(--on-image); --ph-film: var(--ph-support-pic); --ph-you: var(--ph-accent-pic); }
 /* light presets: the picture fades into the page only below the row of names, which stays white on dark */
 :root[data-scheme="light"] .bb-art { --bb-fade: 5%; }
-.billboard .ph-ribbon { top: var(--ph-rb-top, 46%); transition: transform var(--d-2) var(--ease-out); }
+/* the wave and its frame pass behind the people: the layer is masked with the picture's background (hero-cutouts.js on
+   the server, phase.js behind()), laid over the picture exactly as .bb-img is, and moves with it */
+.ph-behind { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity var(--d-3) var(--ease-out);
+  -webkit-mask: var(--cut) 50% 30% / cover no-repeat; mask: var(--cut) 50% 30% / cover no-repeat; }
+.ph-behind.is-ready { opacity: 1; }
+.ph-behind.is-flat, body.bb-trailer-live .ph-behind { opacity: 0; } /* no room above the words; a trailer has no cut-out */
+.ph-behind .ph-marks { bottom: auto; }
+/* the picture zooms out slowly and the cut-out with it; the frame inside holds still, in line with the words */
+.ph-hold { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+@keyframes ph-hold { from { transform: scale(calc(1 / 1.06)); } to { transform: scale(1); } }
+.ph-behind .ph-frame { color: rgb(255 255 255 / .7); }
+.ph-behind .ph-ribbon { top: 20%; height: 60%; left: 1px; right: 1px; -webkit-mask: none; mask: none; }
+.ph-behind .ph-ribbon path { stroke-width: 1.4; }
+.ph-behind .ph-ribbon .rb-l { opacity: .85; }
+.bb-slide:not(.is-active) .ph-behind .rb-drift, .billboard.is-off .rb-drift { animation-play-state: paused; }
+/* a white picture: dark lines, and none under the words' own shade */
+.ph-behind.is-dark { --ph-lock: #1b1236; }
+.ph-behind.is-dark .ph-frame { color: rgb(27 18 54 / .7); }
+@media (min-width: 900px) {
+  .ph-behind.is-dark .ph-marks { -webkit-mask: linear-gradient(90deg, transparent 26%, #000 44%); mask: linear-gradient(90deg, transparent 26%, #000 44%); }
+  .bb-slide.is-active .ph-behind { animation: drift 24s var(--ease-in-out) both; }
+  .bb-slide.is-active .ph-hold { animation: ph-hold 24s var(--ease-in-out) both; }
+}
+@supports (view-timeline: --bb block) and (animation-range: exit-crossing) {
+  .ph-behind { animation: bb-sink linear both; animation-timeline: --bb; animation-range: exit-crossing; }
+  @media (min-width: 900px) {
+    .bb-slide.is-active .ph-behind { animation: drift 24s var(--ease-in-out) both, bb-sink linear both; animation-timeline: auto, --bb; animation-range: normal, exit-crossing; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .ph-behind, .ph-hold { animation: none !important; translate: none !important; } }
 .bb-copy { align-items: flex-start; text-align: left; }
 .bb-copy.ph-has-name > .bb-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .bb-copy .ph-name { margin: 10px 0 0; color: var(--on-image); text-shadow: 0 2px 24px rgb(0 0 0 / .35); }
@@ -527,15 +556,21 @@ html.ph .view { animation: none; }
 #sheet .sheet-content > h2.ph-named > img.page-logo { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 #sheet .sheet-content > h2.ph-named:has(> img.page-logo) > .ph-name { display: none; }
 /* the title-card rule under a logo too */
-.bb-copy > .bb-title:has(> .bb-logo)::after, #sheet .sheet-content > h2.ph-named:has(> img.page-logo)::after { content: ""; display: block; height: 1px; margin-top: 14px; width: min(100%, 420px);
+#sheet .sheet-content > h2.ph-named:has(> img.page-logo)::after { content: ""; display: block; height: 1px; margin-top: 14px; width: min(100%, 420px);
   background: linear-gradient(90deg, var(--ph-you) 0 22px, transparent 22px 30px, color-mix(in srgb, currentColor 34%, transparent) 30px); }
-.bb-rank { height: auto; padding: 0; background: none; box-shadow: none; border-radius: 0; gap: 9px;
-  font: 700 11px/1 var(--body); letter-spacing: .22em; text-transform: uppercase; color: rgb(255 255 255 / .8); text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
-.bb-rank-bulb { width: 6px; height: 6px; box-shadow: none; }
+.bb-copy > .bb-rank { height: auto; margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0;
+  font: 650 13px/1.2 var(--body); letter-spacing: 0; text-transform: none; color: rgb(255 255 255 / .8); text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
+.bb-rank-bulb { display: none; }
+/* phones: the words stay low, so the picture and its wave keep the room */
+@media (max-width: 899px) { .bb-rank { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+/* one size of name and logo for every title, so the frame above them keeps its height */
+.bb-copy .ph-name { width: min(100%, 250px); }
+.bb-copy .bb-logo { max-height: 96px; }
+@media (min-width: 900px) { .bb-copy .ph-name { width: 400px; } .bb-copy .bb-logo { max-height: 140px; } }
 /* the title-card rule: a red tick, a gap, then a hairline */
-.bb-copy .ph-name::after, #sheet .sheet-content .ph-name::after { content: ""; display: block; height: 1px; margin-top: 14px; width: min(100%, 420px);
+#sheet .sheet-content .ph-name::after { content: ""; display: block; height: 1px; margin-top: 14px; width: min(100%, 420px);
   background: linear-gradient(90deg, var(--ph-you) 0 22px, transparent 22px 30px, color-mix(in srgb, currentColor 34%, transparent) 30px); }
-.bb-meta { justify-content: flex-start; margin-top: 12px; font: 650 11px/1.5 var(--body); letter-spacing: .15em; text-transform: uppercase; color: rgb(255 255 255 / .76); }
+.bb-meta { justify-content: flex-start; margin-top: 12px; font: 600 13px/1.5 var(--body); color: rgb(255 255 255 / .8); }
 @media (min-width: 600px) { .bb-overview { max-width: 46ch; font-size: 15px; line-height: 1.55; color: rgb(255 255 255 / .8); -webkit-line-clamp: 2; } }
 .bb-actions { justify-content: flex-start; }
 .btn-glass { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .28); }
@@ -876,7 +911,6 @@ html.ph-hidden .live-mark { animation-play-state: paused; }
 /* ---------- reduced motion: no loops; phase.js already lands every moment in its end state ---------- */
 @media (prefers-reduced-motion: reduce) {
   .ph-ribbon.is-drift .rb-drift, .live-mark, .ph-loader .ph-lw > span { animation: none; }
-  .billboard .ph-ribbon { transition: none; }
 }
 html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-loader .ph-lw > span { animation: none; }
 
@@ -941,8 +975,6 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
   background-repeat: no-repeat; }
 .ph-boot .b-top { position: absolute; left: 22px; right: 22px; top: calc(48px + var(--safe-top)); display: flex; justify-content: space-between;
   font: 650 11px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); font-variant-numeric: tabular-nums; }
-/* the billboard's kicker moves into the alignment marks (shelf name + a measured index), the rank pill goes */
-.billboard.ph-marked .bb-rank { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ph-q em { display: none; }
 
 /* ---------- Fleming pass (round 2c): hairline panels with cut corners, tick rulers, micro-labels, one accent ---------- */
@@ -971,14 +1003,7 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 .ph-boot .b-win small:nth-of-type(2) { top: 12px; bottom: auto; }
 
 /* ================= round 2d ================= */
-/* 1. frames never cross content: the billboard window ends above the copy (phase.js measures it per slide);
-      the title backdrop's frame stays clear of the close button (top) and the Trailer / theme buttons (bottom) */
-.billboard .ph-marks { bottom: auto; height: var(--ph-mk-h, 0px); }
-.billboard.ph-no-window .ph-marks { display: none; }
-/* the shelf's name and the count sit on small dark plates, so they read on any poster */
-.billboard .ph-marks b { top: 8px; padding: 6px 8px; font-size: 11px; letter-spacing: .14em; color: #fff; background: rgb(12 9 20 / .66); }
-.billboard .ph-marks b:nth-of-type(1) { left: 8px; }
-.billboard .ph-marks b:nth-of-type(2) { right: 8px; }
+/* 1. frames never cross content: the title backdrop's frame stays clear of the close button (top) and the Trailer / theme buttons (bottom) */
 .sheet-hero .ph-marks { top: calc(var(--safe-top) + 72px); bottom: 74px; left: 16px; right: 16px; }
 .sheet-hero.is-playing .ph-marks, .sheet-hero.no-image .ph-marks { display: none; }
 .sheet-hero > :is(button, a) { z-index: 3; }

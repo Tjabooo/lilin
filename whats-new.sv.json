@@ -1,4 +1,13 @@
 {
+  "2026-12-25-hero-wave": {
+    "title": "En lugnare topp på Upptäck",
+    "items": {
+      "The wave now goes behind the people": {
+        "title": "Vågen går nu bakom personerna",
+        "text": "Linjerna på de stora bilderna högst upp på Upptäck gick förut rakt över folks ansikten. Nu går de bakom dem, och de små etiketterna och linjalstrecken är borta. Passar inte bilden provar Lilin titelns andra bilder."
+      }
+    }
+  },
   "2026-12-25-spoilers-off": {
     "title": "Spoilers visas om du inte döljer dem",
     "items": {
@@ -76,6 +85,10 @@
       "Smaller fixes in the TV app": {
         "title": "Mindre fixar i tv-appen",
         "text": "När du väljer en stämning visas nu en titel ur den högst upp. En series sida visar hur långa avsnitten brukar vara och räknar bara säsonger som har kommit ut. Anime börjar med sina engelska undertexter om du aldrig valt språk, precis som på webben, och de förblir av när du har stängt av dem. Repliker på ett annat språk, och skyltar, visas nu även med undertexterna av."
+      },
+      "Who’s watching? has a new look": {
+        "title": "Vem tittar? har fått ett nytt utseende",
+        "text": "Skärmen där du väljer profil på tv:n är lugnare och lättare att läsa, och en linje under raden visar vem du är på väg att välja. Knapparna sitter där de satt. Inställningar, Lägg till en profil och tv:ns inloggning har samma utseende. Tv:n får det nästa gång Lilin startar eller uppdaterar sig."
       }
     }
   },
@@ -85,15 +98,6 @@
       "AirPlay no longer drops when a download finishes": {
         "title": "AirPlay bryts inte längre när en nedladdning blir klar",
         "text": "Om du startade en video medan den laddades ner och skickade den till en tv kunde Lilin byta till den färdiga filen och koppla bort tv:n. Nu är den kvar på tv:n, och full kvalitet erbjuds när du är tillbaka på mobilen. AirPlay-knappen försvinner inte heller längre när du öppnar en ny video."
-      }
-    }
-  },
-  "2026-12-25-tv-who": {
-    "title": "Nya Vem tittar? på tv:n",
-    "items": {
-      "Who’s watching? has a new look": {
-        "title": "Vem tittar? har fått ett nytt utseende",
-        "text": "Skärmen där du väljer profil på tv:n är lugnare och lättare att läsa, och en linje under raden visar vem du är på väg att välja. Knapparna sitter där de satt. Inställningar, Lägg till en profil och tv:ns inloggning har samma utseende. Tv:n får det nästa gång Lilin startar eller uppdaterar sig."
       }
     }
   },

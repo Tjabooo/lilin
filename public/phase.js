@@ -111,13 +111,19 @@ function rope(w, h, lam, n) {
   }
   return s;
 }
+// one strand of fine lines that fan out between the crests (the billboard's wave)
+function fan(w, h, lam, n) {
+  let s = '';
+  for (let i = 0; i < n; i++) s += `<path d="${sine(w, lam, h / 2 - 2, i * 0.13, h / 2, 5)}" stroke-opacity="${(1 - i * 0.065).toFixed(2)}"/>`;
+  return s;
+}
 // E1: three layers of the same rope: you (red), the film (mint), and the locked one (bone)
-function ribbon(host, { lines = 8, lam, drift = true } = {}) {
+function ribbon(host, { lines = 8, lam, drift = true, draw = rope } = {}) {
   const W = Math.max(200, host.clientWidth || innerWidth), H = host.clientHeight || 64;
   const L = Math.round(lam || Math.max(150, W * 0.46));
   host.style.setProperty('--lambda', `${L}px`);
   host.style.setProperty('--drift-dur', `${(L / Math.max(6, W * 0.02)).toFixed(1)}s`);
-  const layer = (cls) => `<div class="rb-layer ${cls}"><svg viewBox="0 0 ${W + L} ${H}" preserveAspectRatio="none">${rope(W + L, H, L, lines)}</svg></div>`;
+  const layer = (cls) => `<div class="rb-layer ${cls}"><svg viewBox="0 0 ${W + L} ${H}" preserveAspectRatio="none">${draw(W + L, H, L, lines)}</svg></div>`;
   host.innerHTML = `<div class="rb-drift">${layer('rb-a')}${layer('rb-b')}${layer('rb-l')}</div>`;
   host.classList.toggle('is-drift', drift);
   host._rb = { lam: L, a: $('.rb-a', host), b: $('.rb-b', host), l: $('.rb-l', host), w: W };
@@ -385,15 +391,12 @@ function enhanceBillboard(bb) {
     $('.bb-title', copy).after(box);
     copy.classList.add('ph-has-name');
   });
-  // the ribbon across the picture, above the active title; one black frame layer for the swap
-  const rb = deco('div', 'ph-ribbon');
-  bb.append(rb);
+  // the wave and its frame, behind the people in each picture; one black frame layer for the swap
+  slides.forEach(behind);
   BB.black = deco('div', 'ph-black');
   bb.append(BB.black);
-  BB.marks = deco('div', 'ph-marks', '<b></b><b></b>');
-  BB.marks.firstChild.textContent = (bb.getAttribute('aria-label') || T('Trending this week')).toUpperCase();
-  bb.append(BB.marks);
-  bb.classList.add('ph-marked');
+  const label = bb.getAttribute('aria-label');
+  if (label && label !== T('Trending this week')) $$('.bb-rank', bb).forEach((k) => { k.textContent = label; });
   // A4 slate queue: the bulbs become the next titles in small type (the buttons keep their labels)
   $$('.bb-bulb', bb).forEach((btn, i) => {
     const t = slides[i]?._title;
@@ -406,11 +409,14 @@ function enhanceBillboard(bb) {
   queueFade();
   D.fonts?.ready.then(queueFade);
   fitBillboard();
-  BB.rb = ribbon(rb, { lines: 8 });
-  placeRibbon();
-  D.fonts?.ready.then(placeRibbon);
-  rb._onView = (v) => { BB.visible = v; hairline(); };
-  watch(rb);
+  placeWaves();
+  D.fonts?.ready.then(placeWaves);
+  if ('ResizeObserver' in window) { // a logo that lands late, or longer words, moves the room above them
+    const ro = new ResizeObserver((es) => es.forEach((e) => placeWave(e.target.closest('.bb-slide'))));
+    slides.forEach((x) => { const c = x._phLayer && $('.bb-copy', x); if (c) ro.observe(c); });
+  }
+  bb._onView = (v) => { BB.visible = v; hairline(); };
+  watch(bb);
   // the black-frame swap for programmatic changes (auto-advance, the queue): billboard.js scrolls the track
   const scrollTo = track.scrollTo.bind(track);
   track.scrollTo = (opts) => {
@@ -440,30 +446,59 @@ function fitBillboard() {
   const bb = BB.root;
   if (!bb) return;
   const w = wide();
-  fitAll($$('.bb-copy .ph-name', bb), w ? { max: 150, maxH: 250, min: 34 } : { max: 72, maxH: 128, min: 24 });
+  fitAll($$('.bb-copy .ph-name', bb), w ? { max: 110, maxH: 118, min: 30 } : { max: 60, maxH: 84, min: 22 });
 }
-function placeRibbon() {
-  const bb = BB.root, slide = $('.bb-slide.is-active', bb) || $('.bb-slide', bb);
-  const copy = slide && $('.bb-copy', slide);
-  if (!copy) return;
-  const copyTop = copy.getBoundingClientRect().top - bb.getBoundingClientRect().top;
-  const top = copyTop - (wide() ? 96 : 70), mkTop = BB.marks?.offsetTop;
-  bb.style.setProperty('--ph-rb-top', `${Math.max(wide() ? 130 : 70, top)}px`);
-  if (BB.marks) {
-    const h = Math.round(copyTop - 16 - mkTop);
-    bb.classList.toggle('ph-no-window', h < 90);
-    bb.style.setProperty('--ph-mk-h', `${Math.max(0, h)}px`);
-    if (h >= 90) requestAnimationFrame(() => frame(BB.marks, { cut: 14 }));
-  }
+// The wave passes behind the people: its layer is masked with the background of its picture (item.cut, made by the
+// server's hero-cutouts.js). No cut-out, no wave: it never crosses a face.
+function behind(slide) {
+  const cut = slide._title?.cut, art = $('.bb-art', slide);
+  if (!cut?.src || !art) return;
+  const layer = deco('div', `ph-behind${cut.dark ? ' is-dark' : ''}`, '<div class="ph-hold"><div class="ph-marks"><div class="ph-ribbon"></div></div></div>');
+  layer.style.setProperty('--cut', `url("${cut.src}")`);
+  $('.bb-img', art).after(layer);
+  slide._phLayer = layer;
+  const mask = new Image();
+  mask.onload = () => layer.classList.add('is-ready');
+  mask.src = cut.src;
+}
+// the window between the header and the words, and the wave in the middle of it
+function placeWave(slide) {
+  const layer = slide._phLayer, copy = $('.bb-copy', slide);
+  if (!layer || !copy) return;
+  const w = wide(), mk = $('.ph-marks', layer), rb = $('.ph-ribbon', mk);
+  const h = Math.round(copy.getBoundingClientRect().top - slide.getBoundingClientRect().top - (w ? 22 : 14) - mk.offsetTop);
+  const size = `${slide.clientWidth}x${h}`;
+  layer.classList.toggle('is-flat', h < 90);
+  if (h < 90 || layer._size === size) return;
+  layer._size = size;
+  mk.style.height = `${h}px`;
+  frame(mk, { cut: w ? 26 : 16, ticks: false, hot: false });
+  slide._phRb = ribbon(rb, { lines: 9, lam: w ? Math.max(380, slide.clientWidth * 0.33) : 230, draw: fan });
+  if (slide.classList.contains('is-active')) BB.rb = slide._phRb;
+}
+function placeWaves() {
+  const slides = BB.root ? $$('.bb-slide', BB.root) : [];
+  slides.forEach(placeWave);
+  BB.rb = (slides.find((s) => s.classList.contains('is-active')) || slides[0])?._phRb || null;
+}
+// the picture's slow drift starts when its slide does: keep the wave's mask on the same clock
+function sameClock(slide) {
+  const layer = slide._phLayer;
+  const of = (e, name) => e?.getAnimations?.().find((a) => a.animationName === name);
+  const at = layer && of($('.bb-img', slide), 'drift')?.startTime;
+  if (at == null) return;
+  for (const a of [of(layer, 'drift'), of(layer.firstChild, 'ph-hold')]) if (a) a.startTime = at;
 }
 function arrive(slide, first = false) {
-  placeRibbon();
+  placeWave(slide);
+  BB.rb = slide._phRb || null;
+  requestAnimationFrame(() => sameClock(slide));
   const box = $('.ph-name', slide);
   moment('arrive', first ? 420 : 300, (m) => {
     press(m, box, 0);
     const meta = [$('.bb-rank', slide), $('.bb-meta', slide)];
     meta.forEach((x) => cutOn(m, x, 2 * F));
-    lockRibbon(m, BB.rb, 0, first ? 336 : 252);
+    lockRibbon(m, BB.rb, 0, first ? 336 : 252, 0.85);
   });
   hairline();
 }
@@ -471,7 +506,7 @@ function arrive(slide, first = false) {
 function swap(track, from, to, doScroll) {
   BB.swapping = true;
   let scrolled = false;
-  const go = () => { if (!scrolled) { scrolled = true; doScroll(); placeRibbon(); } };
+  const go = () => { if (!scrolled) { scrolled = true; doScroll(); placeWave(to); BB.rb = to._phRb || null; } };
   moment('swap', 420, (m) => {
     m.track($('.bb-copy', from), 'opacity', [[0, 1], [210, 0], [211, 1]]);
     m.track(BB.black, 'opacity', [[0, 0], [210, 0], [210, 1], [210 + F, 1], [210 + F, 0]]);
@@ -479,14 +514,12 @@ function swap(track, from, to, doScroll) {
     press(m, $('.ph-name', to), at);
     [$('.bb-rank', to), $('.bb-meta', to), $('.bb-overview', to), $('.bb-actions', to)].forEach((x) => cutOn(m, x, at + F));
     m.track($('.bb-img', to), 'opacity', [[0, 0], [at, 0], [at, 1]]);
-    lockRibbon(m, BB.rb, 0.01, 420);
+    lockRibbon(m, to._phRb, 0.01, 420, 0.85);
     m.tick((t) => { if (t >= 210) go(); });
     m.then(() => { go(); BB.swapping = false; });
   });
 }
 function queueTo(i) {
-  const n = BB.root ? $$('.bb-slide', BB.root).length : 0;
-  if (BB.marks && n) BB.marks.lastChild.textContent = `${pad2(i + 1)} / ${pad2(n)}`;
   const bulbs = BB.root && $('.bb-bulbs', BB.root);
   const btn = bulbs && $$('.bb-bulb', bulbs)[i];
   if (!btn) return;
@@ -1101,7 +1134,7 @@ addEventListener('resize', () => {
   resizeT = setTimeout(() => {
     fitBillboard();
     queueFade();
-    if (BB.root) { BB.rb = ribbon($('.ph-ribbon', BB.root), { lines: 8 }); placeRibbon(); }
+    placeWaves();
     const sheet = $('#sheet.open'); if (sheet) { const h = $('.sheet-hero', sheet); if (h) delete h.dataset.phW; enhanceSheet(sheet); }
   }, 200);
 });

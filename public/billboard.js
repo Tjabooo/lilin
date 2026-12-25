@@ -186,7 +186,6 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
     // pictures (a CSS variable on the banner restyled all of it every frame); style.css gives them their own layer.
     // Phones too (Oliver 2026-11-18): the art clips the shifted picture, so the gap it leaves stays above the screen.
     let shiftFrame = 0, shiftLast = 0;
-    const pictures = slideEls.map((s) => s.querySelector('.bb-img'));
     const shift = () => {
       shiftFrame = 0;
       const r = root.getBoundingClientRect();
@@ -194,7 +193,7 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
       if (y === shiftLast) return;
       shiftLast = y;
       const t = y ? `0 ${y}px` : '';
-      for (const p of pictures) p.style.translate = t;
+      for (const p of root.querySelectorAll('.bb-img, .ph-behind')) p.style.translate = t; // .ph-behind: the wave behind the people (phase.js)
       if (frame) frame.style.translate = t;
     };
     const onPageScroll = () => { if (!shiftFrame && !reduced()) shiftFrame = requestAnimationFrame(shift); };
