@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-25-spoilers-off",
+    "date": "2026-12-25",
+    "title": "Spoilers are shown unless you hide them",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Spoilers are no longer hidden unless you want it",
+        "text": "Pictures and descriptions of episodes you haven’t got to yet now show on the website unless you hide them. If you want them hidden, go to Settings → Watching → “Hide spoilers for episodes you haven’t seen”. If you had chosen to hide episode names too, that stays as it was."
+      }
+    ]
+  },
+  {
     "id": "2026-12-25-tv-more",
     "date": "2026-12-25",
     "title": "More to do in Lilin on TV",

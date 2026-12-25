@@ -1,4 +1,13 @@
 {
+  "2026-12-25-spoilers-off": {
+    "title": "Spoilers visas om du inte döljer dem",
+    "items": {
+      "Spoilers are no longer hidden unless you want it": {
+        "title": "Spoilers döljs bara om du vill det",
+        "text": "Bilder och beskrivningar för avsnitt du inte har kommit till visas nu på webbplatsen om du inte döljer dem. Vill du ha dem dolda går du till Inställningar → Uppspelning → ”Dölj spoilers för avsnitt du inte har sett”. Hade du valt att dölja även avsnittens namn är det kvar som det var."
+      }
+    }
+  },
   "2026-12-25-tv-more": {
     "title": "Mer att göra i Lilin på tv:n",
     "items": {

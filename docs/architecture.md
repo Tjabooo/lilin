@@ -143,7 +143,7 @@ In a show you've started, episodes past your next one keep their picture and des
 - **The line** (`shieldFor`): everything up to the furthest regular-season episode you've finished shows; the one after it (`nextAfter`: the next number, or the next season's first after a finale, passing over filler when Skip filler is on) is your next episode and stays fully visible; an episode you're partway through shows too; everything later is hidden. A show with nothing watched hides nothing, and specials never are. A file holding two episodes counts both. When a season's length isn't known yet, the next season's first episode stays hidden until it is.
 - **Where**: the episode list (picture blurred from TMDB's smallest size so the sharp one isn't fetched, a "Hidden until you get there" note in the description's place with the same height, guest credits left out), the Episode ratings grid's labels (names only, and only at the "names too" level), quote-search results (the line, the frame and the other times), and Continue watching / Up next when they'd show an episode past your next one (a gap in what's on the server).
 - **Showing one**: the first press on a hidden picture or note shows that episode instead of playing it; the next press plays. Kept for the visit in `sessionStorage` (`lilin:spoilers-shown`).
-- **Setting** (Settings → Watching, per account, `spoilers`): `on` pictures and descriptions (the default), `titles` episode names too, `off`. Reviews' own "Contains spoilers" mark is separate and untouched.
+- **Setting** (Settings → Watching, per account, `spoilers`): `off` (the default since 2026-12-25), `on` pictures and descriptions, `titles` episode names too. Reviews' own "Contains spoilers" mark is separate and untouched.
 
 ## Last time
 
