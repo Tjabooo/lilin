@@ -2,10 +2,10 @@
 //! TV session, and the app asks who's watching when it starts. The list lives in localStorage (PROFILES_KEY);
 //! the server can hand over profiles someone added for this TV (/api/tv/profiles/inbox, src/tv-profiles.js).
 //! The profile in use is the one whose token is in TOKEN_KEY ("home" = the shared Home network account).
-use crate::gfx::{rect, Rect, Rgba, SCREEN};
+use crate::gfx::{rect, Rect, SCREEN};
 use crate::host;
 use crate::img;
-use crate::text::{display, Font};
+use crate::text::display;
 use crate::ui::{self, Ease, Lit};
 use crate::util::{i, s};
 use crate::{key, t, Cx, Key, Nav, Screen, TOKEN_KEY};
@@ -104,18 +104,9 @@ pub fn note_current(token: &str, me: &Value, incoming: &[Value]) -> Vec<Profile>
     list
 }
 
-// The look (ebi's pick, 2026-12): quiet. Cut corners, thin edges, no glow; the accent is only on the line under the
-// row, which waves and lies flat below whatever has focus.
 /// How far in a tile's corners are cut, as a part of its size.
 const CUT: f32 = 0.11;
-/// The line, between the names and the buttons.
-const LINE_Y: f32 = 802.0;
-const FOOT: Rect = rect(0.0, 860.0, 0.0, 74.0);
 
-/// An edge in the text's colour, `a` strong. Not see-through: it hides the steps of the slanted edge under it.
-fn edge(a: f32) -> Rgba {
-    ui::deep().mix(ui::paper(), a)
-}
 /// Someone's tile: their photo or their initial; a plus for Add profile.
 fn face(cx: &mut Cx, p: Option<&Profile>, r: Rect, lit: f32) {
     let k = libm::roundf(r.w * CUT);
@@ -144,33 +135,8 @@ fn face(cx: &mut Cx, p: Option<&Profile>, r: Rect, lit: f32) {
             cx.g.fill(rect(mx - 1.5, my + 1.5, 3.0, l - 1.5), ink);
         }
     }
-    cx.g.cut_ring(r, k, 2.0, edge(0.2 + 0.4 * lit));
+    cx.g.cut_ring(r, k, 2.0, ui::edge(0.2 + 0.4 * lit));
 }
-/// A button under the row, in the tiles' shape.
-fn button(cx: &mut Cx, r: Rect, label: &str, lit: f32) {
-    cx.g.cut(r, 14.0, ui::deep().mix(ui::curtain(), 0.4 + 0.6 * lit));
-    cx.g.cut_ring(r, 14.0, 2.0, edge(0.2 + 0.4 * lit));
-    let f = foot_font(lit > 0.5);
-    cx.tx.draw_center(&mut cx.g, f, label, r.x + r.w / 2.0, r.y + (r.h - f.line()) / 2.0, ui::dust().mix(ui::paper(), lit));
-}
-fn foot_font(lit: bool) -> Font {
-    display(30.0, if lit { 700 } else { 500 })
-}
-/// The line across the screen: a quiet wave that settles flat, in the accent, `half` px each way around `mid`.
-fn signal(cx: &mut Cx, mid: f32, half: f32) {
-    let step = 10.0;
-    let flat = half + 16.0;
-    let pts: Vec<(f32, f32)> = (0..=192)
-        .map(|i| {
-            let x = i as f32 * step;
-            let amp = 15.0 * ui::smooth(flat, flat + 190.0, libm::fabsf(x - mid));
-            (x, LINE_Y + amp * libm::sinf((x - mid * 0.2) / 30.0))
-        })
-        .collect();
-    cx.g.stroke(&pts, 2.0, edge(0.2));
-    cx.g.fill(rect(mid - half, LINE_Y - 2.0, half * 2.0, 4.0), ui::bulb());
-}
-
 pub struct Picker {
     sid: u32,
     list: Vec<Profile>,
@@ -285,7 +251,7 @@ impl Screen for Picker {
                 // A remove badge on the corner: OK removes.
                 let b = rect(r.r() - 33.0, r.y - 21.0, 54.0, 54.0);
                 cx.g.cut(b, 10.0, ui::curtain().mix(ui::paper(), lit));
-                cx.g.cut_ring(b, 10.0, 2.0, edge(0.2 + 0.8 * lit));
+                cx.g.cut_ring(b, 10.0, 2.0, ui::edge(0.2 + 0.8 * lit));
                 let (mx, my, d) = (b.x + 27.0, b.y + 27.0, 10.0);
                 let ink = ui::dust().mix(ui::deep(), lit);
                 cx.g.stroke(&[(mx - d, my - d), (mx + d, my + d)], 3.0, ink);
@@ -305,10 +271,10 @@ impl Screen for Picker {
         }
         // Manage profiles and this TV's Settings (the screensaver: screens/screensaver.rs), side by side; or Done.
         let labels: &[&str] = if self.managing { &[t!("Done")] } else { &[t!("Manage profiles"), t!("Settings")] };
-        let widths: Vec<f32> = labels.iter().map(|l| libm::roundf(ui::pill_w(cx, l, foot_font(true), 34.0, 220.0))).collect();
+        let widths: Vec<f32> = labels.iter().map(|l| libm::roundf(ui::pill_w(cx, l, ui::cut_font(true), 34.0, 220.0))).collect();
         let mut x = libm::roundf(960.0 - (widths.iter().sum::<f32>() + 24.0 * (labels.len() as f32 - 1.0)) / 2.0);
         for (i, (label, w)) in labels.iter().zip(&widths).enumerate() {
-            button(cx, rect(x, FOOT.y, *w, FOOT.h), label, self.lit.get(1 + i as u64));
+            ui::cut_button(cx, rect(x, ui::FOOT_Y, *w, ui::FOOT_H), label, self.lit.get(1 + i as u64), false);
             if self.at.is_none() && (self.managing || self.foot == i) {
                 focus = (x + w / 2.0, w / 2.0);
             }
@@ -318,7 +284,7 @@ impl Screen for Picker {
         mid.set(focus.0);
         half.set(focus.1);
         let (mid, half) = (mid.step(cx, 14.0), half.step(cx, 14.0));
-        signal(cx, mid, half);
+        ui::signal(cx, mid, half);
         cx.g.pop_alpha();
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {

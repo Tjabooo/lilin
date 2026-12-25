@@ -1,6 +1,6 @@
 //! Starting up and signing the TV in: a QR code to scan with a signed-in phone, or a code typed on the phone
 //! (You › Devices and notifications), or the shared Home network account.
-use crate::gfx::{hexa, rect};
+use crate::gfx::{hexa, rect, SCREEN};
 use crate::host;
 use crate::text::{body, display, Font};
 use crate::ui::{self, Ease};
@@ -186,6 +186,8 @@ pub struct Pair {
     alive: bool,
     lit: Ease,
     shown: Ease,
+    /// Where the line lies flat (the middle, half the width).
+    flat: Option<(Ease, Ease)>,
 }
 impl Pair {
     pub fn new(cx: &mut Cx, home: bool, note: Option<String>) -> Pair {
@@ -204,6 +206,7 @@ impl Pair {
             alive: true,
             lit: Ease::at(0.0),
             shown: Ease::at(0.0),
+            flat: None,
         };
         p.new_code(cx);
         p
@@ -214,18 +217,20 @@ impl Pair {
         p.adding = true;
         p
     }
-    /// The QR code on a white card on the right, lit like the code boxes.
+    /// The QR code on a white card on the right.
     fn draw_qr(&mut self, cx: &mut Cx) {
         let size = 440.0;
-        let card = rect(1920.0 - ui::EDGE - size, 300.0, size, size);
-        ui::shadow(cx, card, 32.0, 50.0, 0.45);
-        cx.g.glow(card, 32.0, 46.0, ui::bulb().alpha(0.28));
-        cx.g.round(card, 32.0, hexa(0xFFFFFF, 1.0));
-        cx.g.ring(card, 32.0, 2.0, ui::bulb().alpha(0.4));
-        let n = self.qr.len();
-        if n == 0 {
+        let card = rect(1920.0 - ui::EDGE - size, 262.0, size, size);
+        if self.qr.is_empty() {
+            // Still on its way: a quiet box, not a big white one.
+            cx.g.cut(card, 28.0, ui::deep().mix(ui::curtain(), 0.8));
+            cx.g.cut_ring(card, 28.0, 2.0, ui::edge(0.2));
             return;
         }
+        // A small cut: the code needs its white margin.
+        cx.g.cut(card, 28.0, hexa(0xFFFFFF, 1.0));
+        cx.g.cut_ring(card, 28.0, 2.0, hexa(0xFFFFFF, 1.0));
+        let n = self.qr.len();
         // Whole pixels per module (crisp edges), quiet zone inside the card's padding.
         let m = libm::floor(((size - 56.0) / n as f32) as f64) as f32;
         let x0 = libm::round((card.x + (size - m * n as f32) / 2.0) as f64) as f32;
@@ -245,8 +250,7 @@ impl Pair {
                 cx.g.fill(rect(x0 + start as f32 * m, y0 + y as f32 * m, (x - start) as f32 * m, m), ink);
             }
         }
-        let cap = body(28.0, 700);
-        cx.tx.draw_center(&mut cx.g, cap, t!("Scan with your phone"), card.x + size / 2.0, card.b() + 30.0, ui::paper());
+        cx.tx.draw_center(&mut cx.g, display(30.0, 700), t!("Scan with your phone"), card.x + size / 2.0, card.b() + 20.0, ui::paper());
     }
     fn new_code(&mut self, cx: &mut Cx) {
         if self.alive {
@@ -287,60 +291,66 @@ impl Screen for Pair {
         self.sid
     }
     fn draw(&mut self, cx: &mut Cx) {
-        ui::room(cx);
+        // The look of Who's watching? (ui::cut_button and ui::signal).
+        cx.g.fill(SCREEN, ui::deep());
         self.shown.set(1.0);
         let a = self.shown.step01(cx, 7.0);
         cx.g.push_alpha(a);
-        // A warm pool of light behind the code.
-        cx.g.light(rect(-300.0, 380.0, 1700.0, 700.0), ui::seat().alpha(0.55));
-        ui::wordmark(cx, ui::EDGE, 112.0, 46.0);
-        let h1 = display(84.0, 800);
-        cx.tx.draw(&mut cx.g, h1, if self.adding { t!("Add a profile") } else { t!("Sign in this TV") }, ui::EDGE - 4.0, 196.0, ui::paper());
-        let step = body(38.0, 400);
-        let bold = body(38.0, 700);
-        let num = display(38.0, 800);
-        rich(cx, ui::EDGE, 330.0, &[("1  ", num, ui::bulb()), (t!("Scan the QR code with your phone’s camera,"), step, ui::dust())]);
-        rich(cx, ui::EDGE, 388.0, &[("2  ", num, ui::bulb()), (t!("or enter this code in Lilin under "), step, ui::dust()), (t!("You › Devices"), bold, ui::paper()), (":", step, ui::dust())]);
+        ui::wordmark(cx, ui::EDGE, 62.0, 46.0);
+        cx.tx.draw(&mut cx.g, display(64.0, 700), if self.adding { t!("Add a profile") } else { t!("Sign in this TV") }, ui::EDGE - 3.0, 242.0, ui::paper());
+        let step = display(36.0, 500);
+        let bold = display(36.0, 700);
+        for (n, y) in [("1", 352.0), ("2", 406.0)] {
+            cx.tx.draw(&mut cx.g, bold, n, ui::EDGE, y, ui::paper());
+        }
+        rich(cx, ui::EDGE + 44.0, 352.0, &[(t!("Scan the QR code with your phone’s camera,"), step, ui::dust())]);
+        rich(cx, ui::EDGE + 44.0, 406.0, &[(t!("or enter this code in Lilin under "), step, ui::dust()), (t!("You › Devices"), bold, ui::paper()), (":", step, ui::dust())]);
         self.draw_qr(cx);
-        // The code: lit letters in little lilin boxes.
         let mut x = ui::EDGE;
-        let y = 480.0;
+        let y = 494.0;
         let chars: Vec<char> = self.code.chars().collect();
         let n = if chars.is_empty() { 6 } else { chars.len() };
         for i in 0..n {
             if i == 3 {
                 x += 40.0;
             }
-            let r = rect(x, y, 128.0, 170.0);
-            ui::shadow(cx, r, 20.0, 40.0, 0.35);
-            cx.g.round_v(r, 20.0, ui::seat(), ui::curtain());
-            cx.g.ring(r, 20.0, 2.0, ui::bulb().alpha(0.28));
-            cx.g.ring(rect(r.x + 2.0, r.y + 2.0, r.w - 4.0, 2.0), 0.0, 1.0, hexa(0xFFFFFF, 0.06));
+            let r = rect(x, y, 128.0, 160.0);
+            cx.g.cut(r, 16.0, ui::deep().mix(ui::curtain(), 0.8));
+            cx.g.cut_ring(r, 16.0, 2.0, ui::edge(0.2));
             if let Some(c) = chars.get(i) {
-                let f = display(104.0, 800).glow();
+                let f = display(96.0, 700);
                 let mut b = [0u8; 4];
                 let s = c.encode_utf8(&mut b);
-                cx.tx.draw_center(&mut cx.g, f, s, r.x + 64.0, r.y + (170.0 - f.line()) / 2.0, ui::bulb());
+                cx.tx.draw_center(&mut cx.g, f, s, r.x + 64.0, r.y + (r.h - f.line()) / 2.0, ui::paper());
             } else {
+                // The code is on its way: a short flat line walks through the boxes.
                 let ph = ((cx.now / 300.0) as usize + i) % n;
-                let lit = if ph == 0 { 1.0 } else { 0.3 };
-                cx.g.round(rect(r.x + 58.0, r.y + 79.0, 12.0, 12.0), 6.0, ui::bulb().alpha(lit));
+                cx.g.fill(rect(r.x + 48.0, r.y + 78.0, 32.0, 3.0), ui::dust().alpha(if ph == 0 { 1.0 } else { 0.3 }));
                 cx.ambient = true;
             }
             x += 128.0 + 16.0;
         }
-        let note = body(30.0, 400);
-        cx.tx.draw_fit(&mut cx.g, note, &self.note, ui::EDGE, 690.0, 1180.0, ui::dust());
+        cx.tx.draw_fit(&mut cx.g, display(28.0, 500), &self.note, ui::EDGE, 682.0, 1180.0, ui::dust());
+        // The line lies flat under the QR code (what to do here), or by the button once that has focus.
+        let mut focus = (1920.0 - ui::EDGE - 220.0, 220.0);
         if self.home {
             self.lit.set(if self.home_on { 1.0 } else { 0.0 });
             let lit = self.lit.step01(cx, 16.0);
-            let hint = body(26.0, 400);
-            cx.tx.draw(&mut cx.g, hint, t!("No account? Press Down for"), ui::EDGE, 790.0, ui::dust());
-            let f = body(30.0, 700);
+            let f = display(28.0, 500);
+            let hw = cx.tx.draw(&mut cx.g, f, t!("No account? Press Down for"), ui::EDGE, ui::FOOT_Y + (ui::FOOT_H - f.line()) / 2.0, ui::dust());
             let label = t!("Use the shared Home network account");
-            let w = ui::pill_w(cx, label, f, 34.0, 200.0);
-            ui::pill(cx, rect(ui::EDGE, 840.0, w, 74.0), label, f, ui::Pill::Quiet, lit);
+            let w = libm::roundf(ui::pill_w(cx, label, ui::cut_font(true), 34.0, 220.0));
+            let r = rect(libm::roundf(ui::EDGE + hw + 28.0), ui::FOOT_Y, w, ui::FOOT_H);
+            ui::cut_button(cx, r, label, lit, false);
+            if self.home_on {
+                focus = (r.x + w / 2.0, w / 2.0);
+            }
         }
+        let (mid, half) = self.flat.get_or_insert((Ease::at(focus.0), Ease::at(focus.1)));
+        mid.set(focus.0);
+        half.set(focus.1);
+        let (mid, half) = (mid.step(cx, 14.0), half.step(cx, 14.0));
+        ui::signal(cx, mid, half);
         cx.g.pop_alpha();
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {

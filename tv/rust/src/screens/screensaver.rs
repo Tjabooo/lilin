@@ -543,14 +543,16 @@ impl Screen for Settings {
         cx.g.fill(SCREEN, ui::deep().alpha(0.9 * a));
         cx.g.push_alpha(a);
         let r = rect(460.0, 122.0 + 20.0 * (1.0 - a), 1000.0, 836.0);
-        ui::shadow(cx, r, 30.0, 100.0, 0.6);
-        cx.g.round_v(r, 30.0, ui::seat(), ui::curtain());
-        cx.g.ring(r, 30.0, 2.0, ui::hair());
-        let x = r.x + 56.0;
-        cx.tx.draw(&mut cx.g, display(44.0, 800), t!("Settings"), x, r.y + 48.0, ui::paper());
-        cx.tx.draw(&mut cx.g, body(30.0, 700), t!("Screensaver"), x, r.y + 140.0, ui::paper());
-        cx.tx.para(&mut cx.g, body(26.0, 400), t!("When this TV sits on a menu, it shows pictures from the library. OK opens the title; any other button takes you back."),
-            x, r.y + 190.0, r.w - 112.0, 3, 36.0, ui::dust());
+        // The look of Who's watching?, which it opens over (ui::cut_button).
+        cx.g.cut(r, 40.0, ui::deep().mix(ui::curtain(), 0.6));
+        cx.g.cut_ring(r, 40.0, 2.0, ui::edge(0.2));
+        let x = r.x + 64.0;
+        let inner = r.w - 128.0;
+        let (head, text) = (display(32.0, 700), display(26.0, 500));
+        cx.tx.draw(&mut cx.g, display(48.0, 700), t!("Settings"), x, r.y + 48.0, ui::paper());
+        cx.tx.draw(&mut cx.g, head, t!("Screensaver"), x, r.y + 144.0, ui::paper());
+        cx.tx.para(&mut cx.g, text, t!("When this TV sits on a menu, it shows pictures from the library. OK opens the title; any other button takes you back."),
+            x, r.y + 194.0, inner, 3, 36.0, ui::dust());
         let saved = match minutes() {
             0 => 0,
             15 => 2,
@@ -559,30 +561,31 @@ impl Screen for Settings {
         let labels = [String::from(t!("Off")), t!("{0} min", "5"), t!("{0} min", "15")];
         self.lit.focus(if self.row == 0 { self.col as u64 + 1 } else { 9 + self.row as u64 });
         self.lit.step(cx);
-        let f = body(30.0, 700);
-        let mut cx_x = x;
+        let f = ui::cut_font(true);
+        let button = |cx: &mut Cx, x: f32, y: f32, w: f32, label: &str, lit: f32, ticked: bool| {
+            let r = rect(x, r.y + y, libm::roundf(w), ui::FOOT_H);
+            ui::cut_button(cx, r, label, lit, ticked);
+            // The accent's line, under what has focus.
+            cx.g.fill(rect(r.x, r.b() + 10.0, r.w, 4.0), ui::bulb().alpha(lit));
+        };
         for (n, l) in labels.iter().enumerate() {
-            let w = ui::pill_w(cx, l, f, 34.0, 170.0);
-            let kind = if n == saved { ui::Pill::Primary } else { ui::Pill::Quiet };
-            ui::pill(cx, rect(cx_x, r.y + 330.0, w, 76.0), l, f, kind, self.lit.get(n as u64 + 1));
-            cx_x += w + 20.0;
+            button(cx, x + n as f32 * 200.0, 322.0, 180.0, l, self.lit.get(n as u64 + 1), n == saved);
         }
         let tl = t!("Try it now");
         let w = ui::pill_w(cx, tl, f, 34.0, 220.0);
-        ui::pill(cx, rect(x, r.y + 470.0, w, 76.0), tl, f, ui::Pill::Quiet, self.lit.get(10));
+        button(cx, x, 440.0, w, tl, self.lit.get(10), false);
 
-        cx.g.fill(rect(x, r.y + 584.0, r.w - 112.0, 2.0), ui::hair());
-        cx.tx.draw(&mut cx.g, body(30.0, 700), t!("Updates"), x, r.y + 612.0, ui::paper());
-        cx.tx.para(&mut cx.g, body(26.0, 400), t!("Lilin updates itself while nobody is using it."), x, r.y + 660.0, r.w - 112.0, 1, 36.0, ui::dust());
+        cx.g.fill(rect(x, r.y + 572.0, inner, 2.0), ui::edge(0.2));
+        cx.tx.draw(&mut cx.g, head, t!("Updates"), x, r.y + 604.0, ui::paper());
+        cx.tx.para(&mut cx.g, text, t!("Lilin updates itself while nobody is using it."), x, r.y + 654.0, inner, 1, 36.0, ui::dust());
         let ul = t!("Check for updates");
         let w = ui::pill_w(cx, ul, f, 34.0, 220.0);
-        ui::pill(cx, rect(x, r.y + 716.0, w, 76.0), ul, f, ui::Pill::Quiet, self.lit.get(11));
+        button(cx, x, 712.0, w, ul, self.lit.get(11), false);
         if !self.status.is_empty() {
-            let sf = body(26.0, 500);
             let sx = x + w + 30.0;
-            let max = r.r() - 56.0 - sx;
-            let n = cx.tx.wrap(sf, &self.status, max, 3).len() as f32;
-            cx.tx.para(&mut cx.g, sf, &self.status, sx, r.y + 754.0 - n * 17.0, max, 3, 34.0, ui::paper());
+            let max = r.r() - 64.0 - sx;
+            let n = cx.tx.wrap(text, &self.status, max, 3).len() as f32;
+            cx.tx.para(&mut cx.g, text, &self.status, sx, r.y + 749.0 - n * 17.0, max, 3, 34.0, ui::paper());
         }
         cx.g.pop_alpha();
     }

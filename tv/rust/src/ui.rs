@@ -239,6 +239,48 @@ pub fn pill_w(cx: &mut Cx, label: &str, f: Font, pad: f32, min: f32) -> f32 {
     (cx.tx.width(f, label) + pad * 2.0).max(min)
 }
 
+// The quiet look of the screens around Who's watching? (ebi's pick, 2026-12): cut corners, thin edges, no glow. The
+// accent is only on a line, which lies flat by whatever has focus.
+/// Where the line across the screen runs, and the row of buttons under it.
+pub const LINE_Y: f32 = 802.0;
+pub const FOOT_Y: f32 = 860.0;
+pub const FOOT_H: f32 = 74.0;
+
+/// An edge in the text's colour, `a` strong. Not see-through: it hides the steps of the slanted edge under it.
+pub fn edge(a: f32) -> Rgba {
+    deep().mix(paper(), a)
+}
+pub fn cut_font(lit: bool) -> Font {
+    display(30.0, if lit { 700 } else { 500 })
+}
+/// A button with cut corners, brighter with focus (lit 0..1). `ticked`: the choice in force, among several.
+pub fn cut_button(cx: &mut Cx, r: Rect, label: &str, lit: f32, ticked: bool) {
+    cx.g.cut(r, 14.0, deep().mix(curtain(), 0.4 + 0.6 * lit));
+    cx.g.cut_ring(r, 14.0, 2.0, edge(0.2 + 0.4 * lit));
+    let f = cut_font(lit > 0.5);
+    let c = dust().mix(paper(), if ticked { 1.0 } else { lit });
+    let (w, tick) = (cx.tx.width(f, label), if ticked { 38.0 } else { 0.0 });
+    let (x, y) = (r.x + (r.w - w - tick) / 2.0, r.y + r.h / 2.0);
+    if ticked {
+        cx.g.stroke(&[(x, y + 1.0), (x + 8.0, y + 9.0)], 3.0, c);
+        cx.g.stroke(&[(x + 7.0, y + 9.0), (x + 23.0, y - 8.0)], 3.0, c);
+    }
+    cx.tx.draw(&mut cx.g, f, label, x + tick, y - f.line() / 2.0, c);
+}
+/// The line across the screen: a quiet wave that settles flat, in the accent, `half` px each way around `mid`.
+pub fn signal(cx: &mut Cx, mid: f32, half: f32) {
+    let flat = half + 16.0;
+    let pts: alloc::vec::Vec<(f32, f32)> = (0..=192)
+        .map(|i| {
+            let x = i as f32 * 10.0;
+            let amp = 15.0 * smooth(flat, flat + 190.0, libm::fabsf(x - mid));
+            (x, LINE_Y + amp * libm::sinf((x - mid * 0.2) / 30.0))
+        })
+        .collect();
+    cx.g.stroke(&pts, 2.0, edge(0.2));
+    cx.g.fill(rect(mid - half, LINE_Y - 2.0, half * 2.0, 4.0), bulb());
+}
+
 /// A thin progress bar; `None` = nobody knows yet (a stripe moves back and forth).
 pub fn bar(cx: &mut Cx, r: Rect, p: Option<f32>, track: Rgba) {
     cx.g.round(r, r.h / 2.0, track);
