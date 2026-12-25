@@ -1302,7 +1302,6 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* PHASE LOCK's corner numbers (01, 02 …) step aside where the corner already says something: under the MANHWA tag they
    read "0 MANHWA", and beside "#2" they said 01 */
 :root[data-skin="phase"] .mg-grid > * .mg-cover:has(> .mg-kind)::before,
-:root[data-skin="phase"] .os-rail > li .os-art:has(> .os-corner.rank) .os-cover::before { content: none; }
 /* Series page on a tablet: a cover the size of the words beside it, from the same line down (it sat small at the bottom). */
 @media (min-width: 600px) and (max-width: 1099px) { .mg-s-hero { align-items: start; } .mg-s-hero .mg-cover-lg { width: clamp(150px, 24vw, 210px); } }
 /* A series that didn't load: the framed card keeps the page's margin */

@@ -447,3 +447,11 @@ test('what’s on the server can be asked for on top of the limit, so a busy acc
   assert.equal(count({ here: 8 }), 8);
   assert.equal(plan.rankFits([...here, ...own], { minutes: 45, here: 8 }).length, 16 + 8);
 });
+
+test('the row skips what Continue watching already shows, unless nothing else is left', () => {
+  const items = [{ key: 'tv:87739' }, { key: 'movie:603' }, { key: 'tv:1399' }];
+  assert.deepEqual(plan.withoutRepeats(items, new Set(['tv:87739', 'movie:603'])).map((i) => i.key), ['tv:1399']);
+  assert.equal(plan.withoutRepeats(items, new Set(items.map((i) => i.key))).length, 3);
+  assert.equal(plan.withoutRepeats(items, undefined).length, 3);
+  assert.deepEqual(plan.withoutRepeats(null, new Set()), []);
+});

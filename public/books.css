@@ -1146,7 +1146,6 @@ body:has(.bk-tts:not([hidden])) .toast { bottom: calc(var(--safe-bottom) + 100px
 /* next best of the week, pinned to the card's floor (the card is as tall as the Top 10 beside it) */
 .bk-lead { container-type: inline-size; }
 .bk .bk-lead .bk-kicker { color: color-mix(in srgb, var(--text) 55%, var(--text-2)); } /* on the card's tint */
-.bk-lead { counter-increment: ph-read; } .bk-lead .bk-block-title { counter-increment: none; } /* PHASE LOCK numbers the headings; a container walls its own count off, so the card counts for its heading */
 .bk-lead-more { margin-top: auto; padding-top: var(--s4); }
 .bk-lead-more > .bk-kicker { margin: 0 0 10px; padding-top: var(--s3); border-top: 1px solid var(--hairline); }
 .bk-lead-more-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }

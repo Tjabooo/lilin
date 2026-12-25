@@ -114,6 +114,8 @@
   --info: #1F5FBF;
   --heart: #C2334D;
 }
+/* Phones: three whole posters and a peek at the fourth; the soft edge covers only the peek (ebi 12-25) */
+@media (max-width: 599px) { :root { --row-poster: max(92px, calc((100vw - var(--gutter) - 3 * var(--s3) - 30px) / 3)); } }
 @media (min-width: 600px) { :root { --poster-w: 140px; --row-poster: 150px; --row-wide: 300px; --head-h: 64px; } }
 @media (min-width: 900px) { :root { --poster-w: 160px; --row-poster: 172px; --row-wide: 340px; --head-h: 72px; --tabs-h: 0px; } }
 @media (min-width: 1600px) { :root { --poster-w: 200px; --row-poster: 212px; --row-wide: 420px; --head-h: 84px; --r-md: 16px; } }
@@ -756,6 +758,8 @@ main {
 .shelf-items::-webkit-scrollbar { display: none; }
 /* Soft edges (app.js carousel): a row fades out on a side with more to scroll, instead of a hard cut. */
 .shelf-items { --fade-w: calc(var(--gutter) + 28px); --fade-l: 0px; --fade-r: 0px; }
+@media (max-width: 599px) { .shelf-items { --fade-w: 30px; } }
+@media (max-width: 599px) { .shelf-items .title-card .popular-why > span:last-child { white-space: normal; } } /* "7 people watched" stays whole on a narrow poster */
 .shelf-items.fade-start { --fade-l: var(--fade-w); }
 .shelf-items.fade-end { --fade-r: var(--fade-w); }
 .shelf-items:is(.fade-start, .fade-end) {

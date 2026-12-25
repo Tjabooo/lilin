@@ -1747,9 +1747,27 @@ function carousel(title, list, seeAll = null, cls = '') {
       h('div', { class: 'carousel-controls' }, seeAll, prev, next)), list);
   observer = new ResizeObserver(later);
   observer.observe(list);
+  loadAhead(list);
   if (!cls) searchCtrl?.signal.addEventListener('abort', () => observer.disconnect(), { once: true }); // Discover rows
   later();
   return section;
+}
+
+// A row's first pictures are fetched while it's still a few screens away, and a row that's being swiped keeps some
+// ready. Left to the browser, a lazy picture in a row it's skipping (content-visibility) waited until the row was
+// on screen, so scrolling fast met empty boxes (ebi 12-25).
+const AHEAD = 8;
+const wake = (list, from = 0) => { for (const li of [...list.children].slice(from, from + AHEAD)) for (const img of li.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager'; };
+let aheadSeen = null;
+function loadAhead(list) {
+  if (!globalThis.IntersectionObserver) return;
+  aheadSeen ||= new IntersectionObserver((seen) => { for (const e of seen) if (e.isIntersecting) { aheadSeen.unobserve(e.target); wake(e.target); } }, { rootMargin: '0px 0px 2400px 0px' });
+  aheadSeen.observe(list);
+  let from = 0;
+  list.addEventListener('scroll', () => {
+    const w = list.firstElementChild?.offsetWidth, first = w ? Math.floor(list.scrollLeft / w) : 0;
+    if (first >= from) { from = first + 4; wake(list, first); }
+  }, { passive: true });
 }
 
 // Layout reads for many rows in one frame: every row measured first, then every row changed. Measure, change,
@@ -5579,7 +5597,13 @@ const timePlanUi = createTimePlanUi({ h, icon, api, carousel, wideArt, episodeLa
   play: (x, opener) => playTitle({ t: { type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop },
     ...(x.type === 'tv' ? { season: x.season, episode: x.episode } : {}) }, opener),
   fileFor: (x) => { const show = state.libraryShows.find((s) => Number(s.tmdbId) === Number(x.id)); return show ? [...state.library, ...state.server].find((f) => f.show === show.id && f.season === x.season && f.episode === x.episode) || null : null; },
-  seenCount: (id) => state.seen?.[`tv:${id}`]?.length || 0 });
+  seenCount: (id) => state.seen?.[`tv:${id}`]?.length || 0,
+  // What Continue watching shows on this tab, as `tv:1399` / `movie:603`; nothing when that row is hidden (Customize home).
+  continuing: () => {
+    if (state.me?.settings?.home?.[disc.type]?.hidden?.includes('continue')) return new Set();
+    const ids = new Map(state.libraryShows.map((s) => [s.id, s.tmdbId]));
+    return new Set(continueItems(state.library.filter(homeType), homeType).map(({ f }) => (f.season != null || f.show ? `tv:${ids.get(f.show) ?? f.tmdbId}` : `movie:${f.tmdbId}`)));
+  } });
 // Time-of-day Discover: a warm morning row and look, a dark late-night one (daypart.js).
 // taste: You → Your taste (taste.js). Saved quietly; For you reads it from state.me on its next draw.
 const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => tasteOf(state.me),
