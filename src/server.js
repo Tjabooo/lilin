@@ -513,7 +513,7 @@ setInterval(runUpdatePushes, 120000).unref();
 // The preview switch (preview.js): a second web app this browser can opt into at /preview.
 const PREVIEW_DIR = preview.previewDir();
 const androidTv = createAndroidTv({ port: () => PORT }); // the Android TV app's install page and file (tv/android)
-const tvVersion = createTvVersion({ dir: path.join(PUBLIC_DIR, 'tv-rs'), android: androidTv.app });
+const tvVersion = createTvVersion({ dir: path.join(PUBLIC_DIR, 'tv-rs'), android: androidTv.app, file: path.join(DATA_DIR, '.lilin-tv-update.json') });
 const webBuildFor = (req) => (preview.inPreview(req, PREVIEW_DIR) ? preview.previewBuild(PREVIEW_DIR) : WEB_BUILD);
 screenTime.initScreenTime({ dataDir: DATA_DIR });
 clips.initClips({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, getEncoder: () => converter.converterStatus().encoder });
@@ -7223,6 +7223,12 @@ async function handleApi(req, res, url) {
     activity.record(req, action === 'wake' ? 'wake' : 'restart', r.detail);
     return sendJson(res, 200, { ok: true, message: r.message });
   }
+  // Update now for every TV app (tv-version.js): they start over with the newest version once they aren't playing.
+  if (p === '/api/tv/update' && req.method === 'POST') {
+    if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can update the TVs.');
+    if (!tvVersion.push()) throw new HttpError(503, 'The TV app isn’t on the server right now. Try again in a minute.');
+    return sendJson(res, 200, { ok: true });
+  }
   // Owner popups (notices.js): shown once to everyone but restricted people the next time they open Lilin.
   if (p === '/api/notices' || p.startsWith('/api/notices/')) {
     // Shared TV screens only need the recipient's next message, never the owner's list or composer.
@@ -9563,6 +9569,7 @@ async function handleRequest(req, res) {
         || /^\/api\/editor\/(projects(?:\/[a-f0-9]{12}(?:\/(?:delete|render|render\/cancel))?)?|audio(?:\/[a-f0-9]{12}\/delete)?|uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?)$/.test(url.pathname) // editor
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || /^\/api\/waits(?:\/[a-f0-9]{10}\/cancel)?$/.test(url.pathname) // Get it when it's out (waits.js)
+        || url.pathname === '/api/tv/update' // House → Server rules → Update the TVs
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)

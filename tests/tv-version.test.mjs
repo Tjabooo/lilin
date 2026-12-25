@@ -25,7 +25,24 @@ test('the TV app’s version changes with either of its files, and only then', (
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('Update now counts for the version it was pressed for, and survives a restart', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvversion-'));
+  const file = path.join(dir, 'update.json');
+  const write = (f, s, at) => { fs.writeFileSync(path.join(dir, f), s); fs.utimesSync(path.join(dir, f), at, at); };
+  const version = createTvVersion({ dir, file });
+  assert.equal(version.push(), false); // no TV app on the server
+  write('host.js', 'a', 1000); write('lilin_tv.wasm', 'b', 1000);
+  assert.equal(version().now, undefined);
+  assert.equal(version.push(), true);
+  assert.equal(version().now, true);
+  assert.equal(createTvVersion({ dir, file })().now, true);
+  write('lilin_tv.wasm', 'c', 2000); // a later version: TVs take it when nobody is using them, as usual
+  assert.equal(version().now, undefined);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('a TV may ask for the version before anyone signed it in', () => {
   assert.ok(gatewayAllows('/api/tv/version'));
   assert.ok(!gatewayAllows('/api/tv/version/x'));
+  assert.ok(!gatewayAllows('/api/tv/update')); // the button is only on the website
 });

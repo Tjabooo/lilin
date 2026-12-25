@@ -207,6 +207,8 @@
  "Only the server’s owner can use the editor.": "Bara serverns ägare kan använda redigeraren.",
  "Only the server’s owner can see the house.": "Bara serverns ägare kan se huset.",
  "Only the server’s owner can turn machines on.": "Bara serverns ägare kan slå på datorer.",
+  "Only the server’s owner can update the TVs.": "Bara serverns ägare kan uppdatera TV-apparaterna.",
+  "The TV app isn’t on the server right now. Try again in a minute.": "TV-appen finns inte på servern just nu. Försök igen om en minut.",
  "Only whoever planned this party can cancel it.": "Bara den som planerade tittarkvällen kan ställa in den.",
  "Open Lilin": "Öppna Lilin",
  "OpenSubtitles didn’t return a download link.": "OpenSubtitles gav ingen nedladdningslänk.",

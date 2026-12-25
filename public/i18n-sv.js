@@ -149,6 +149,10 @@ export default {
   // House › Server rules revamp (app.js ownerSettings, notices.js ownerCard)
   "Announcements": "Meddelanden",
   "Announcements, new people, clean-up": "Meddelanden, nya personer, städning",
+  "Update now": "Uppdatera nu",
+  "Update the TVs": "Uppdatera TV-apparaterna",
+  "Every TV with Lilin open gets the newest version within about a minute. One that’s playing something waits until it’s done.": "Alla TV-apparater som har Lilin öppet får den nyaste versionen inom ungefär en minut. Spelas något väntar den tills det är klart.",
+  "The TVs are updating": "TV-apparaterna uppdateras",
   "New people": "Nya personer",
   "What someone starts with the first time they sign in. You can change it for each person in People.": "Det här får någon när de loggar in första gången. Du kan ändra det för varje person under Personer.",
   "Otherwise they can only add what’s already on the server, until you allow them in People.": "Annars kan de bara lägga till det som redan finns på servern, tills du tillåter dem under Personer.",

@@ -2,11 +2,18 @@
 //! pauses it), so an old version could stay for days. This asks which version the server has now and starts over with
 //! it, on the same profile, when nobody is using the TV: back from Home or standby, or a menu or the screensaver left
 //! alone. Never during a video. Settings has Check for updates for right now (screens/screensaver.rs).
+//! An owner can also tell every TV to update now (House → Server rules → Update the TVs): the server's answer then says
+//! `now`, and a menu starts over as soon as nobody has pressed anything for a few seconds.
 use crate::util::{i, s};
 use crate::{host, AppJob, Cx, Res, Route};
 use alloc::string::{String, ToString};
 
-const TICK: f64 = 10.0 * 60_000.0;
+/// How often a menu asks, so an owner's Update now reaches it within a minute.
+const ASK: f64 = 60_000.0;
+/// How often it looks whether it's time to ask: soon after a video, or once the remote is put down.
+const TICK: f64 = 10_000.0;
+/// Update now waits this long after the last press.
+const SETTLE: f64 = 5_000.0;
 /// A menu nobody touched for this long may start over.
 const IDLE: f64 = 15.0 * 60_000.0;
 /// Away for longer than this: starting over doesn't lose anyone's place. Shorter, only the first screen does.
@@ -22,6 +29,9 @@ pub struct Updates {
     /// Back on screen, not checked yet: when, and how long it was away.
     back: Option<(f64, f64)>,
     request: u32,
+    asked_at: f64,
+    /// The server said "now", but someone was busy with the remote or a video: ask again at the next look.
+    due: bool,
 }
 
 /// Starts over with the server's version. `keep`: straight in as the same profile, not Who's watching?.
@@ -47,6 +57,8 @@ impl Updates {
         cx.app_timer(TICK, AppJob::UpdateTick);
     }
     fn ask(&mut self, cx: &mut Cx) {
+        self.asked_at = host::time();
+        self.due = false;
         cx.reqs.remove(&self.request);
         self.request = cx.request("GET", "/api/tv/version", None, Route::App(AppJob::Update, 0));
     }
@@ -57,8 +69,12 @@ impl Updates {
     }
     pub fn tick(&mut self, cx: &mut Cx, calm: bool) {
         cx.app_timer(TICK, AppJob::UpdateTick);
-        if self.running.is_empty() || (calm && !cx.hidden && cx.now - cx.idle.from >= IDLE) {
-            self.ask(cx);
+        let now = host::time(); // cx.now is the last frame's, and a still menu draws none
+        let wait = if self.due { SETTLE } else { ASK };
+        if self.running.is_empty() || calm {
+            if !cx.hidden && now - self.asked_at >= wait && (!self.due || now - cx.idle.from >= SETTLE) {
+                self.ask(cx);
+            }
         }
     }
     pub fn visible(&mut self, cx: &mut Cx, hidden: bool) {
@@ -79,12 +95,25 @@ impl Updates {
             }
             return;
         }
-        if !self.newer(r) || !calm || cx.hidden {
+        if !self.newer(r) {
+            return;
+        }
+        let forced = r.json.get("now").and_then(|v| v.as_bool()).unwrap_or(false);
+        if !calm || cx.hidden {
+            self.due = forced;
+            return;
+        }
+        if forced {
+            if host::time() - cx.idle.from >= SETTLE {
+                restart(!picker, true);
+            } else {
+                self.due = true;
+            }
             return;
         }
         // Someone already pressed something since they came back: they're using it, so it waits.
         let returned = back.is_some_and(|(at, away)| cx.idle.from <= at && (first || away >= AWAY));
-        if returned || cx.now - cx.idle.from >= IDLE {
+        if returned || host::time() - cx.idle.from >= IDLE {
             restart(!picker, false);
         }
     }

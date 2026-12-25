@@ -50,7 +50,7 @@ export const PLACES = [
   { id: 'people', route: 'house/people', syn: syn(['who may sign in', 'users', 'members', 'permissions', 'restrict', 'can download', 'access'], ['personer', 'användare', 'behörigheter', 'begränsa', 'åtkomst']) },
   { id: 'storage', route: 'house/storage', syn: syn(['who downloaded what', 'disk space', 'space', 'files', 'delete downloads', 'server downloads'], ['lagring', 'vem laddade ner vad', 'diskutrymme', 'utrymme', 'filer', 'radera nedladdningar']) },
   { id: 'idea-inbox', route: 'house/ideas', syn: syn(['feedback', 'ideas', 'idea inbox', 'scout', 'suggestions', 'bugs'], ['feedback', 'idéer', 'förslag', 'buggar', 'inkorg']) },
-  { id: 'rules', route: 'house/rules', syn: syn(['clean-up', 'cleanup', 'auto-delete', 'staying signed in', 'colours for new people'], ['serverregler', 'städning', 'radera automatiskt', 'förbli inloggad']) },
+  { id: 'rules', route: 'house/rules', syn: syn(['clean-up', 'cleanup', 'auto-delete', 'staying signed in', 'colours for new people', 'update the tvs', 'tv update'], ['serverregler', 'uppdatera tv', 'städning', 'radera automatiskt', 'förbli inloggad']) },
   { id: 'screen-time', route: 'house/screen-time', syn: syn(['screentime', 'usage', 'apps'], ['skärmtid', 'appar', 'användning']) },
   // actions: open something over the page
   { id: 'whats-new', action: 'whats-new', label: 'What’s new', who: (me, s) => Boolean(s?.whatsNew), syn: syn(['updates', 'release notes', 'changelog'], ['nyheter', 'uppdateringar']) },
