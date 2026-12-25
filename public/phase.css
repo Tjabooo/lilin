@@ -1504,7 +1504,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
     clip-path: polygon(0 0, calc(100% + 1px) 0, calc(100% + 1px) calc(100% - var(--bi) - var(--c) - 1px), calc(100% - var(--c) - 1px) calc(100% - var(--bi) + 1px), calc(100% + 1px) calc(100% - var(--bi) + 1px), calc(100% + 1px) 100%, 0 100%, 0 calc(var(--bi) + var(--c)), var(--c) var(--bi), 0 var(--bi)); }
   :root:root .dc-line .chip:not(.player *) { border: solid transparent; border-width: 5px 0; background-clip: padding-box;
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px - var(--c)), calc(100% - var(--c)) calc(100% - 5px), 100% calc(100% - 5px), 100% 100%, 0 100%, 0 calc(5px + var(--c)), var(--c) 5px, 0 5px); }
-  #discover-body .fit-shelf .shelf-head:has(> .ph-cell) .fit-lengths { margin-block: 5px -5px; }
+  #discover-body .fit-shelf .shelf-head:has(> .ph-cell) .fit-lengths { margin-block: -5px; }
 }
 
 /* ================= the ⋯ on Continue watching: a readout over a numbered command list ================= */
@@ -2080,8 +2080,11 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   #discover-body :is(.shelf:not(.vibes-shelf), .row-slot) + .shelf { margin-top: 0; }
   #discover-body .shelf:not(.vibes-shelf) { padding-bottom: 9px; }
   #discover-body .vibes-shelf { padding: 14px 0 9px; }
-  #discover-body .billboard { margin-bottom: 16px; }
-  #discover-body .discover-controls { margin-bottom: 16px; }
+  #discover-body .billboard { margin-bottom: 6px; }
+  #discover-body .discover-controls { margin-bottom: 8px; }
+  /* a heading holds on to its row (ebi 12-25, second pass): small line, title and pictures read as one block */
+  #discover-body .shelf-head:has(> .ph-cell) { margin-bottom: 6px; }
+  #discover-body .fit-shelf .shelf-head:has(> .ph-cell) { margin-bottom: 10px; } /* its time switch stands between */
 }
 /* Discover on phones, round 2j (ebi 12-25, from her screen recording). Desktop keeps the grey panels and captions. */
 @media (max-width: 899px) {
@@ -2108,7 +2111,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   /* her pick, heading 1: one line. "Because you watched" moves up to the small line; the heading still says it to screen readers */
   .ph-cell:has(.lead) .n { display: none; }
   .ph-cell .lead { display: inline; }
-  #discover-body .shelf-head:has(> .ph-cell) h3 { font-size: 25px; line-height: 1.12; letter-spacing: -.02em; margin-top: 6px; padding-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #discover-body .shelf-head:has(> .ph-cell) h3 { font-size: 25px; line-height: 1.12; letter-spacing: -.02em; margin-top: 1px; padding-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #discover-body .vibes-shelf .shelf-head h3 { font-size: 25px; letter-spacing: -.02em; }
   #discover-body .shelf-head .ph-cell ~ h3 .shelf-lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* SEE ALL is an arrow in a cut-corner cell; the words stay for screen readers, the tap area is 44 px */
