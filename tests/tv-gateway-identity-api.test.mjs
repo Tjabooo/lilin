@@ -46,4 +46,15 @@ test('an identity header typed by the visitor means nothing through the TV gatew
   }
   // What a TV may do before it has signed in still works.
   assert.equal((await get('/c/tv/api/health', asOwner)).status, 200);
+
+  // The TV app's Settings: only what a TV may change is taken, and it's saved to the account.
+  const set = (route, body, headers = asOwner) => fetch(`http://127.0.0.1:${port}${route}`, { method: 'POST', headers: { ...viaCloudflare, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const saved = await set('/api/tv/settings', { tvAnime: 'off', name: 'Someone else' });
+  assert.equal(saved.status, 200);
+  const { me } = await saved.json();
+  assert.equal(me.settings.tvAnime, 'off');
+  assert.notEqual(me.name, 'Someone else');
+  assert.equal((await set('/api/tv/settings', { name: 'Someone else' })).status, 400);
+  assert.equal((await (await set('/api/tv/settings', { tvAnime: 'sideways' })).json()).me.settings.tvAnime, 'off');
+  assert.equal((await set('/c/tv/api/tv/settings', { tvAnime: 'on' })).status, 401);
 });
