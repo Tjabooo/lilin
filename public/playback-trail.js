@@ -7,7 +7,6 @@
 //   chop    the device dropped frames (choppy picture)      crawl   it played slower than it should, without stopping
 //   resume  back from a pause of a minute or more           switch  another quality or a fresh connection, and why
 //   net     the connection went away, came back or changed  hls     the live stream had trouble loading a piece
-//   speed   the picture stood still as the speed changed (hold for 2×; iOS does this by itself, WebKit bug 163433)
 //   error   the video element gave up                       reconnect  "Reconnecting…" came up
 // No timer: the picture is looked at when the video reports its own time (timeupdate).
 export const TRAIL_MAX = 40;
@@ -19,9 +18,6 @@ const CHOP_FRAMES = 12;
 const CRAWL_SHARE = 0.8;
 const CHOP_SPLIT_MS = 60_000;    // choppy for minutes: an event a minute, so each one meets the server's own log
 const LONG_PAUSE_MS = 60_000;
-const RATE_WATCH_MS = 1200;      // after a change of speed the frames are watched this long
-const RATE_GAP_MS = 100;         // no new frame for this long counts as standing still (24 fps: one every 42 ms)
-const RATE_STEP = 0.25;          // a room's tiny corrections of the speed aren't changes anyone sees
 const SAME_MS = 10_000;          // the same trouble again within this counts up instead of filling the list
 const round = (v, by = 1) => Math.round(v * by) / by;
 
@@ -43,7 +39,7 @@ function frames(video) {
 // now(): milliseconds on the wall clock (it keeps counting while a laptop sleeps). type(): what plays ("original", "1080"…).
 export function createTrail({ video, now, opened = now(), type = () => 'original', nav = globalThis.navigator, hidden = () => document.hidden }) {
   let list = [], n = 0, version = 0;
-  let stall = null, pausedAt = 0, resumedAt = 0, pauseMs = 0, seekAt = 0, win = null, run = null, quietUntil = 0, rateWas = video.playbackRate || 1, rateRun = 0;
+  let stall = null, pausedAt = 0, resumedAt = 0, pauseMs = 0, seekAt = 0, win = null, run = null, quietUntil = 0;
 
   function around() {
     const at = now(), c = nav?.connection;
@@ -111,24 +107,9 @@ export function createTrail({ video, now, opened = now(), type = () => 'original
     },
     seeked() { endStall('seek'); seekAt = now(); settle(); },
     settle,
-    // The speed changed: the longest time without a new frame right after it. A window with two speeds in it says
-    // nothing about slow playback (a hold for 2× read as "played at 50%"), so that one starts over.
-    // what: how a hold for 2× treated the sound (player-qol.js try-out); then smooth changes are written down too.
-    rated(what = null) {
-      const rate = video.playbackRate, big = Math.abs(rate - rateWas) >= RATE_STEP;
-      rateWas = rate; win = null;
-      if (!big || !(rate > 0) || video.paused || !video.requestVideoFrameCallback) return;
-      const mine = ++rateRun, from = now(), data = { ...around(), rate, ...(what && { what }) };
-      let last = from, gap = 0;
-      const frame = () => {
-        if (mine !== rateRun || video.paused || video.seeking || hidden()) return;
-        const at = now();
-        gap = Math.max(gap, at - last); last = at;
-        if (at - from < RATE_WATCH_MS) video.requestVideoFrameCallback(frame);
-        else if (what || gap >= RATE_GAP_MS) add('speed', { ms: Math.round(gap), ...data }, { at: from });
-      };
-      video.requestVideoFrameCallback(frame);
-    },
+    // The speed changed: a window with two speeds in it says nothing about slow playback (a hold for 2× read as "played
+    // at 50%"), so it starts over. (iOS stands still 0.25-0.5 s at every change, sound or not: WebKit bug 163433.)
+    rated() { win = null; },
     note(k, data = {}, same = null) { return add(k, { ...data, ...around() }, { same }); },
     // The picture itself: frames dropped and seconds played against the clock, over windows of five seconds.
     look() {

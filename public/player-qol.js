@@ -57,40 +57,15 @@ export function holdStep(state, event, rate) {
 const PRESSABLE = 'button, a, input, select, textarea, [role="button"]';
 const HOLD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg>';
 
-// Try-out (settings.tryout = 'hold-quiet', for one account at a time): does iOS still freeze for a moment at a change of
-// speed when there is no sound to re-time? Holds take turns: muted, the sound track off, and as always. The way is left on
-// the video (data-hold), so the trail writes it next to how long the picture stood still (tools/why-lag.mjs).
-export const QUIET_WAYS = ['muted', 'track', 'sound'];
-export function createQuiet(video) {
-  let n = 0, back = null;
-  return {
-    active: () => Boolean(back),
-    on() {
-      if (back || video.muted) return;
-      let way = QUIET_WAYS[n++ % QUIET_WAYS.length];
-      if (way === 'track') {
-        const tracks = [...(video.audioTracks || [])].filter((t) => t.enabled);
-        try { for (const t of tracks) t.enabled = false; } catch { /* read-only */ }
-        if (tracks.length && tracks.every((t) => !t.enabled)) back = () => { for (const t of tracks) try { t.enabled = true; } catch { /* its video is gone */ } };
-        else way = 'muted';
-      }
-      if (way === 'muted') { video.muted = true; back = () => { video.muted = false; }; }
-      if (video.dataset) video.dataset.hold = way;
-    },
-    off() { const f = back; back = null; f?.(); },
-  };
-}
-
 // deps: stage (the picture's box), host (the player: gets .is-hold), can() → a hold may start now (playing, not in a
 // room…), onTap() → Space was tapped, not held. The app asks swallowClick() / busy() so a hold never also counts as a
 // tap, a click or a long-press, and hands Space to spaceDown().
-export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap = () => {}, now = () => Date.now(), quietTry = () => false,
+export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap = () => {}, now = () => Date.now(),
   doc = globalThis.document, win = globalThis.window, ios = Boolean(globalThis.CSS?.supports?.('-webkit-touch-callout', 'none')) }) {
   let state = { held: false, prev: null };
   let pending = null; // { kind: 'pointer' | 'key', timer, id, x, y }
   let how = null; // what is holding it: 'pointer' or 'key'
   let swallowUntil = 0;
-  const quiet = createQuiet(video);
   const pill = h('div', { class: 'hold-pill', 'aria-hidden': 'true' }, h('span', {}, '2×'));
   pill.append(svg(h, HOLD_ICON));
   stage.append(pill);
@@ -104,9 +79,8 @@ export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap
   function begin(kind) {
     pending = null;
     if (!can()) return;
-    if (ios && quietTry()) quiet.on();
     apply('start');
-    if (!state.held) { quiet.off(); return; }
+    if (!state.held) return;
     how = kind;
     // The pill sits just inside the top of the picture (a phone held upright has the picture mid-screen), below the title bar.
     const pic = pictureBox(video.getBoundingClientRect(), video.videoWidth, video.videoHeight, stage.getBoundingClientRect());
@@ -116,7 +90,6 @@ export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap
   function end() {
     if (!state.held) return false;
     apply('end');
-    quiet.off();
     how = null;
     host.classList.remove('is-hold');
     return true;
@@ -184,12 +157,11 @@ export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) cancel(); });
   for (const ev of ['pause', 'ended']) video.addEventListener(ev, cancel);
   video.addEventListener('ratechange', () => apply('rate'));
-  video.addEventListener('emptied', () => { clearPending(); apply('reset'); quiet.off(); delete video.dataset?.hold; how = null; host.classList.remove('is-hold'); });
+  video.addEventListener('emptied', () => { clearPending(); apply('reset'); how = null; host.classList.remove('is-hold'); });
 
   return {
     spaceDown, cancel,
     active: () => state.held,
-    quiet: () => quiet.active(), // silent only because of the hold: not the viewer's own Mute
     // A press that is (or is about to be) a hold: the long-press menu and Stats for nerds stay out of its way.
     busy: () => pending?.kind === 'pointer' || how === 'pointer',
     // True once for the click that ends a hold.

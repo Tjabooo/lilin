@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as accounts from '../src/accounts.js';
 import sv from '../public/i18n-sv.js';
 import {
-  HOLD_RATE, HOLD_MS, holdStep, createHoldSpeed, createQuiet,
+  HOLD_RATE, HOLD_MS, holdStep, createHoldSpeed,
   episodeMap, mapLabel, segmentAt, legendOf, mapSummary, createSeekMap, MAP_MIN, AFTER_MIN,
   pictureBox, AMBIENT, averageColor, edgeColors, colorsDiffer, ambientBars, ambientBackground, createAmbient,
 } from '../public/player-qol.js';
@@ -86,14 +86,14 @@ test('hold for 2×: never left at 2× when something else takes the speed over m
   assert.deepEqual(holdStep({ held: false, prev: 1 }, 'start', 2).state, { held: true, prev: 1 });
 });
 
-function holdRig(t, { can = () => true, ios = false, quietTry } = {}) {
+function holdRig(t, { can = () => true, ios = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const video = fakeVideo(), stage = el('div'), host = el('div'), doc = el('document'), win = el('window');
   win.innerWidth = 400;
   win.MouseEvent = class { constructor(type, init) { Object.assign(this, init, { type }); } };
   const taps = [];
   let clock = 1000;
-  const hold = createHoldSpeed({ h, video, stage, host, can, onTap: () => taps.push('tap'), now: () => clock, doc, win, ios, quietTry });
+  const hold = createHoldSpeed({ h, video, stage, host, can, onTap: () => taps.push('tap'), now: () => clock, doc, win, ios });
   return { video, stage, host, doc, win, taps, hold, later: (ms) => { clock += ms; t.mock.timers.tick(ms); } };
 }
 const press = (over = {}) => ({ isPrimary: true, button: 0, pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100, target: { closest: () => null }, ...over });
@@ -146,37 +146,6 @@ test('hold for 2× on iOS: the touch is refused (no magnifier), a tap still clic
   assert.equal(touch(80, { pressable: true }).refused, false, 'buttons keep their own taps');
   assert.equal(touch(80, { x: 5 }).refused, false, 'the edge stays the phone’s swipe back');
   assert.equal(clicks.length, 2);
-});
-
-test('hold for 2×, the quiet try-out: muted, track off and as always take turns, and the sound always comes back', () => {
-  const tracks = [{ enabled: true }, { enabled: false }];
-  const video = { muted: false, audioTracks: tracks, dataset: {} }, quiet = createQuiet(video);
-  const seen = [];
-  for (let i = 0; i < 4; i++) {
-    quiet.on();
-    seen.push([video.dataset.hold, video.muted, tracks[0].enabled, quiet.active()]);
-    quiet.off(); quiet.off();
-    assert.deepEqual([video.muted, tracks[0].enabled, tracks[1].enabled, quiet.active()], [false, true, false, false]);
-  }
-  assert.deepEqual(seen, [['muted', true, true, true], ['track', false, false, true], ['sound', false, true, false], ['muted', true, true, true]]);
-  video.muted = true; quiet.on(); quiet.off();
-  assert.equal(video.muted, true, 'someone who muted it themselves stays muted');
-  const bare = { muted: false, dataset: {} }, q = createQuiet(bare);
-  q.on(); q.off(); q.on();
-  assert.equal(bare.muted, true, 'no track to switch off: muted instead');
-});
-
-test('hold for 2×: the quiet try-out ends with the hold, a pause or another video, and is off for everyone else', (t) => {
-  const { video, stage, win, hold, later } = holdRig(t, { ios: true, quietTry: () => true });
-  video.muted = false; video.dataset = {};
-  for (const stop of [() => win.emit('pointerup', press()), () => { video.emit('pause'); win.emit('pointerup', press()); }, () => { video.emit('emptied'); win.emit('pointerup', press()); }]) {
-    for (let i = 0; i < 3; i++) {
-      stage.emit('pointerdown', press()); later(HOLD_MS.touch + 10);
-      assert.equal(video.playbackRate, 2);
-      stop();
-      assert.deepEqual([video.playbackRate, video.muted, hold.quiet()], [1, false, false]);
-    }
-  }
 });
 
 test('hold for 2×: a tap, a drift, a button or a paused video never start it', (t) => {

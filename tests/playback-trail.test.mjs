@@ -49,22 +49,11 @@ test('a picture that runs slow without stopping is a crawl; smooth playback leav
   assert.equal(t.trail.list().at(-1).k, 'crawl');
 });
 
-test('a change of speed: how long the picture stood still, and no false "played slowly"', () => {
+test('a hold for 2× is not "played slowly"', () => {
   const t = setup();
-  let next = null;
-  t.video.requestVideoFrameCallback = (fn) => { next = fn; };
-  const frames = (...gaps) => { for (const ms of gaps) { t.wait(ms); const fn = next; next = null; fn?.(); } };
-  const to = (rate) => { t.video.playbackRate = rate; t.trail.rated(); };
-  t.trail.started(900); t.play(20);
-  to(2); frames(280, ...Array(30).fill(40));
-  const e = t.trail.list().at(-1);
-  assert.deepEqual([e.k, e.ms, e.rate], ['speed', 280, 2]);
-  assert.match(trailLines(cleanTrail([e]), { startedAt: 0 })[0], /stood still 280 ms as the speed went to 2×/);
-  to(1); frames(...Array(40).fill(40));
-  to(1.05); frames(500, 900);
-  assert.equal(t.trail.list().filter((x) => x.k === 'speed').length, 1, 'a smooth change and a tiny one leave nothing');
-  to(1); t.play(4); to(2); t.play(6, { speed: 2 });
-  assert.equal(t.trail.list().filter((x) => x.k === 'crawl').length, 0);
+  t.trail.started(900); t.play(20.25);
+  t.play(4); t.video.playbackRate = 2; t.trail.rated(); t.play(6, { speed: 2 });
+  assert.equal(t.trail.list().length, 1);
 });
 
 test('a freeze after a long pause says so', () => {
