@@ -1,4 +1,13 @@
 {
+  "2026-12-25-tv-look": {
+    "title": "Nytt utseende för Lilin på tv:n",
+    "items": {
+      "The whole TV app has a new look": {
+        "title": "Hela tv-appen har fått ett nytt utseende",
+        "text": "Upptäck, titelsidorna, sökningen och spelaren ser nu ut som Vem tittar?: lugnare färger, snedskurna hörn och en linje som visar var du är. Det du står på lyser upp och resten tar ett steg tillbaka. Allt sitter där det satt och fjärrkontrollen fungerar likadant. Tv:n får det nästa gång Lilin startar eller uppdaterar sig."
+      }
+    }
+  },
   "2026-12-25-airplay-stays": {
     "title": "AirPlay-fixar",
     "items": {

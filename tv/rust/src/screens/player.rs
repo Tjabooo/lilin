@@ -146,24 +146,17 @@ impl Screen for Resume {
         cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), ui::deep().alpha(0.9 * a));
         cx.g.push_alpha(a);
         let r = rect(500.0, 330.0 + 20.0 * (1.0 - a), 920.0, 420.0);
-        ui::shadow(cx, r, 30.0, 100.0, 0.6);
-        cx.g.round_v(r, 30.0, ui::seat(), ui::curtain());
-        cx.g.ring(r, 30.0, 2.0, ui::hair());
+        ui::panel(cx, r);
         let title = if crate::util::has(&self.f, "season") { episode_line(&self.f) } else { file_title(cx, &self.f) };
-        cx.tx.draw_fit(&mut cx.g, display(46.0, 800), &title, r.x + 56.0, r.y + 52.0, r.w - 112.0, ui::paper());
+        cx.tx.draw_fit(&mut cx.g, display(46.0, 700), &title, r.x + 56.0, r.y + 52.0, r.w - 112.0, ui::paper());
         self.lit.focus(self.choice as u64 + 1);
         self.lit.step(cx);
         let labels = [t!("Resume from {0}", logic::fmt_time(self.at)), String::from(t!("Start over"))];
         let f = body(32.0, 700);
         for (n, l) in labels.iter().enumerate() {
-            let b = rect(r.x + 56.0, r.y + 150.0 + n as f32 * 108.0, r.w - 112.0, 92.0);
+            let b = rect(r.x + 56.0, r.y + 150.0 + n as f32 * 112.0, r.w - 112.0, 84.0);
             let lit = self.lit.get(n as u64 + 1);
-            cx.g.pill(b, ui::paper().alpha(0.08).mix(ui::bulb(), lit));
-            if lit > 0.0 {
-                cx.g.glow(b, 46.0, 40.0, ui::bulb().alpha(0.35 * lit));
-                cx.g.pill(b, ui::paper().alpha(0.08).mix(ui::bulb(), lit));
-            }
-            cx.tx.draw(&mut cx.g, f, l, b.x + 34.0, b.y + (92.0 - f.line()) / 2.0, ui::paper().mix(ui::on_bulb(), lit));
+            ui::pill(cx, b, l, f, ui::Pill::Plain, lit);
         }
         cx.g.pop_alpha();
     }
@@ -1261,7 +1254,7 @@ impl Screen for Player {
             cx.g.hgrad(full, &[(0.0, hexa(0x0A0508, 0.78)), (0.6, hexa(0x0A0508, 0.35)), (1.0, hexa(0x0A0508, 0.2))]);
             let x = ui::EDGE;
             let mut y = 1080.0 - 120.0 - 380.0;
-            cx.tx.draw(&mut cx.g, body(24.0, 700), &crate::util::lower(t!("Paused")).to_uppercase(), x, y, ui::bulb());
+            cx.tx.draw(&mut cx.g, body(28.0, 500), t!("Paused"), x, y, ui::dust());
             y += 48.0;
             let name = file_title(cx, &self.f);
             let logo = self.logo.clone();
@@ -1278,8 +1271,7 @@ impl Screen for Player {
             // A scene during or after the credits: one quiet line, the bulb's mark in front.
             let note = crate::stinger::scene_note(self.stinger);
             if !note.is_empty() {
-                cx.g.round(rect(x, y + 9.0, 4.0, 22.0), 2.0, ui::bulb());
-                cx.tx.draw(&mut cx.g, body(28.0, 700), note, x + 20.0, y, ui::paper().alpha(0.86));
+                cx.tx.draw(&mut cx.g, body(28.0, 500), note, x, y, ui::dust());
             }
             return;
         }
@@ -1301,19 +1293,24 @@ impl Screen for Player {
             }
             let by = y + tf.line() + 24.0;
             let bar = rect(ui::EDGE, by, 1920.0 - 2.0 * ui::EDGE, 10.0);
-            cx.g.round(bar, 5.0, ui::paper().alpha(0.22));
+            // Played: a flat line in the accent. To come: the wave, rising from it.
+            let mid = by + 5.0;
+            let fw = if self.duration > 0.0 { (bar.w * (shown_t / self.duration) as f32).clamp(0.0, bar.w) } else { 0.0 };
+            let x0 = bar.x + fw;
+            let n = libm::ceilf((bar.r() - x0) / 8.0).max(1.0) as usize;
+            let pts: Vec<(f32, f32)> = (0..=n)
+                .map(|i| {
+                    let px = x0 + (bar.r() - x0) * i as f32 / n as f32;
+                    (px, mid + 6.0 * ui::smooth(8.0, 130.0, px - x0) * ui::smooth(0.0, 60.0, bar.r() - px) * libm::sinf((px - bar.x) / 22.0))
+                })
+                .collect();
+            cx.g.stroke(&pts, 3.0, ui::paper().alpha(0.42));
+            if fw > 0.0 {
+                cx.g.fill(rect(bar.x, mid - 2.5, fw, 5.0), ui::bulb());
+            }
             if self.duration > 0.0 {
-                let fw = (bar.w * (shown_t / self.duration) as f32).clamp(0.0, bar.w);
-                if fw > 0.0 {
-                    let fill = rect(bar.x, bar.y, fw.max(10.0), 10.0);
-                    cx.g.glow(fill, 5.0, 16.0, ui::bulb().alpha(0.5));
-                    cx.g.round(fill, 5.0, ui::bulb());
-                }
-                if self.seek_target.is_some() {
-                    let knob = rect(bar.x + fw - 12.0, by - 7.0, 24.0, 24.0);
-                    cx.g.glow(knob, 12.0, 20.0, ui::bulb().alpha(0.6));
-                    cx.g.round(knob, 12.0, ui::paper());
-                }
+                let tall = if self.seek_target.is_some() { 34.0 } else { 22.0 };
+                cx.g.fill(rect(x0 - 2.5, mid - tall / 2.0, 5.0, tall), ui::paper());
             }
             let ty = by + 10.0 + 14.0;
             let nf = body(28.0, 400);
@@ -1322,7 +1319,7 @@ impl Screen for Player {
                 cx.tx.draw_right(&mut cx.g, nf, &logic::fmt_time(self.duration), 1920.0 - ui::EDGE, ty, ui::dust());
             }
             if !self.playing && !self.ended {
-                cx.tx.draw_center(&mut cx.g, body(28.0, 700), t!("Paused"), 960.0, ty, ui::bulb());
+                cx.tx.draw_center(&mut cx.g, body(28.0, 700), t!("Paused"), 960.0, ty, ui::paper());
             }
             let hy = ty + nf.line() + 18.0;
             let hf = body(24.0, 400);
@@ -1341,7 +1338,7 @@ impl Screen for Player {
         if !self.shown_cues().is_empty() {
             let text = logic::cue_text(self.shown_cues(), self.time);
             if !text.is_empty() {
-                let f = body(52.0, 700).dark();
+                let f = crate::text::plain(52.0, 700).dark();
                 let lines = cx.tx.wrap(f, &text, 1600.0, 4);
                 let lh = 65.0;
                 let bottom = 1080.0 - if o > 0.5 { 300.0 } else { 90.0 };
@@ -1363,13 +1360,10 @@ impl Screen for Player {
             let w = cx.tx.width(f, label) + 38.0 * 2.0 + 46.0;
             let r = rect(1920.0 - ui::EDGE - w, 1080.0 - 300.0 - 88.0, w, 88.0);
             let lit = self.lit.get(1);
-            ui::shadow(cx, r, 44.0, 40.0, 0.5);
-            if lit > 0.0 {
-                cx.g.glow(r, 44.0, 44.0, ui::bulb().alpha(0.4 * lit));
-            }
-            cx.g.pill(r, hexa(0x140A10, 0.88).mix(ui::bulb(), lit));
-            cx.g.ring(r, 44.0, 2.0, ui::paper().alpha(0.4).mix(ui::bulb(), lit));
-            let c = ui::paper().mix(ui::on_bulb(), lit);
+            cx.g.cut(r, 16.0, ui::deep().alpha(0.9));
+            cx.g.cut_ring(r, 16.0, 2.0, ui::edge(0.3 + 0.3 * lit));
+            ui::under(cx, r, lit);
+            let c = ui::paper();
             cx.tx.draw(&mut cx.g, f, label, r.x + 38.0, r.y + (88.0 - f.line()) / 2.0, c);
             let gx = r.r() - 38.0 - 30.0;
             play_glyph(&mut cx.g, gx, r.y + 29.0, 15.0, 30.0, c);
@@ -1415,8 +1409,8 @@ impl Screen for Player {
             }
             let x = ui::EDGE;
             let mut y = 150.0;
-            cx.tx.draw(&mut cx.g, body(22.0, 700), &t!("End credits").to_uppercase(), x, y, ui::bulb());
-            y += 40.0;
+            cx.tx.draw(&mut cx.g, body(26.0, 500), t!("End credits"), x, y, ui::dust());
+            y += 54.0;
             let name = file_title(cx, &self.f);
             let logo = self.logo.clone();
             match (!logo.is_empty()).then(|| ui::contain(cx, &logo, rect(x, y, 640.0, 150.0), 1.0)).flatten() {
@@ -1431,16 +1425,15 @@ impl Screen for Player {
             if !stay.is_empty() {
                 let sf = body(30.0, 700);
                 let r = rect(x, y, (cx.tx.width(sf, stay) + 64.0).min(760.0), 72.0);
-                cx.g.round(r, 20.0, hexa(0x1C1018, 0.82).mix(ui::bulb(), 0.16));
-                cx.g.ring(r, 20.0, 2.0, ui::bulb().alpha(0.5));
+                cx.g.cut(r, 14.0, ui::deep().mix(ui::curtain(), 0.6));
+                cx.g.cut_ring(r, 14.0, 2.0, ui::edge(0.35));
                 cx.tx.draw_fit(&mut cx.g, sf, stay, x + 32.0, y + (72.0 - sf.line()) / 2.0, 760.0 - 64.0, ui::paper());
                 y += 72.0 + 30.0;
             }
             if let Some((why, title, by)) = self.song.clone() {
-                cx.g.round(rect(x, y, 4.0, 118.0), 2.0, ui::bulb());
-                cx.tx.draw(&mut cx.g, body(22.0, 400), &why, x + 26.0, y, ui::dust());
-                cx.tx.draw_fit(&mut cx.g, body(34.0, 700), &title, x + 26.0, y + 32.0, 734.0, ui::paper());
-                cx.tx.draw_fit(&mut cx.g, body(24.0, 400), &by, x + 26.0, y + 82.0, 734.0, ui::dust());
+                cx.tx.draw(&mut cx.g, body(22.0, 400), &why, x, y, ui::dust());
+                cx.tx.draw_fit(&mut cx.g, body(34.0, 700), &title, x, y + 32.0, 760.0, ui::paper());
+                cx.tx.draw_fit(&mut cx.g, body(24.0, 400), &by, x, y + 82.0, 760.0, ui::dust());
                 y += 118.0 + 26.0;
             }
             cx.tx.draw(&mut cx.g, body(22.0, 400), t!("Up: the picture full size"), x, y, ui::dust().alpha(0.8));
@@ -1449,22 +1442,23 @@ impl Screen for Player {
         if self.up_next_on() {
             if let Some(next) = self.next.clone() {
                 let (r, art_h) = if self.credits_on {
-                    (rect(ui::EDGE, 1080.0 - 90.0 - 420.0, 660.0, 420.0), 150.0)
+                    (rect(ui::EDGE, 1080.0 - 78.0 - 432.0, 660.0, 432.0), 150.0)
                 } else {
-                    (rect(1920.0 - ui::EDGE - 660.0, 1080.0 - 300.0 - 520.0, 660.0, 520.0), 250.0)
+                    (rect(1920.0 - ui::EDGE - 660.0, 1080.0 - 300.0 - 532.0, 660.0, 532.0), 250.0)
                 };
-                ui::panel(cx, r, 28.0, hexa(0x1C1018, 0.96));
+                ui::panel(cx, r);
                 let art = rect(r.x + 30.0, r.y + 30.0, 600.0, art_h);
                 let still = String::from(s(&next, "still"));
                 let pic = if !still.is_empty() { ui::tmdb_size(&still, "w780") } else { String::from(cx.state.show(s(&next, "show")).map(|x| s(x, "backdrop")).unwrap_or("")) };
-                ui::picture(cx, &pic, art, 12.0, Some(ui::seat()), 1.0);
-                let mut heading = t!("Up next").to_uppercase();
+                ui::picture(cx, &pic, art, 22.0, Some(ui::curtain()), 1.0);
+                cx.g.cut_ring(art, 22.0, 2.0, ui::edge(0.16));
+                let mut heading = String::from(t!("Up next"));
                 match crate::util::i(&next, "skipped").unwrap_or(0) {
                     0 => {}
-                    1 => heading = alloc::format!("{} · {}", heading, t!("Skipping 1 filler episode").to_uppercase()),
-                    n => heading = alloc::format!("{} · {}", heading, t!("Skipping {0} filler episodes", n.to_string()).to_uppercase()),
+                    1 => heading = alloc::format!("{} · {}", heading, t!("Skipping 1 filler episode")),
+                    n => heading = alloc::format!("{} · {}", heading, t!("Skipping {0} filler episodes", n.to_string())),
                 }
-                cx.tx.draw_fit(&mut cx.g, body(22.0, 700), &heading, r.x + 30.0, art.b() + 20.0, 600.0, ui::dust());
+                cx.tx.draw_fit(&mut cx.g, body(24.0, 500), &heading, r.x + 30.0, art.b() + 18.0, 600.0, ui::dust());
                 cx.tx.draw_fit(&mut cx.g, body(34.0, 700), &episode_line(&next), r.x + 30.0, art.b() + 52.0, 600.0, ui::paper());
                 // In the credits card: the next episode's synopsis (when TMDB had one), above the buttons.
                 let overview = String::from(s(&next, "overview"));
@@ -1474,7 +1468,7 @@ impl Screen for Player {
                         cx.tx.draw(&mut cx.g, of, l, r.x + 30.0, art.b() + 100.0 + n as f32 * 29.0, ui::dust());
                     }
                 }
-                let by = r.b() - 30.0 - 72.0;
+                let by = r.b() - 42.0 - 72.0;
                 let left = self.auto_left.map(|l| libm::ceil(l).max(1.0) as i64);
                 let label = if self.busy {
                     String::from(t!("Starting…"))
@@ -1488,27 +1482,16 @@ impl Screen for Player {
                 let f = body(28.0, 700);
                 let l1 = self.lit.get(10);
                 let l2 = self.lit.get(11);
-                if l1 > 0.0 {
-                    cx.g.ring(b1.grow(4.0), 40.0, 4.0, ui::bulb().alpha(l1));
-                }
-                match self.auto_left {
-                    Some(al) => {
-                        let p = (1.0 - al / logic::AUTOPLAY_SECONDS).clamp(0.0, 1.0) as f32;
-                        cx.g.pill(b1, ui::bulb_dim());
-                        cx.g.push_clip(rect(b1.x, b1.y, b1.w * p, b1.h));
-                        cx.g.pill(b1, ui::bulb());
-                        cx.g.pop_clip();
-                        cx.moving = true;
-                    }
-                    None => cx.g.pill(b1, ui::bulb()),
-                }
-                cx.tx.draw_center(&mut cx.g, f, &label, b1.x + b1.w / 2.0, b1.y + (72.0 - f.line()) / 2.0, ui::on_bulb());
-                cx.g.pill(b2, ui::paper().alpha(0.1));
-                if l2 > 0.0 {
-                    cx.g.ring(b2.grow(4.0), 40.0, 4.0, ui::bulb().alpha(l2));
+                ui::pill(cx, b1, &label, f, ui::Pill::Gold, l1);
+                if let Some(al) = self.auto_left {
+                    // The countdown: the accent's line grows under the button until the next one starts.
+                    let p = (1.0 - al / logic::AUTOPLAY_SECONDS).clamp(0.0, 1.0) as f32;
+                    cx.g.fill(rect(b1.x, b1.b() + 8.0, b1.w, 4.0), ui::edge(0.24));
+                    cx.g.fill(rect(b1.x, b1.b() + 8.0, b1.w * p, 4.0), ui::bulb());
+                    cx.moving = true;
                 }
                 let keep = if self.ended { t!("Back") } else { t!("Keep watching") };
-                cx.tx.draw_center(&mut cx.g, f, keep, b2.x + b2.w / 2.0, b2.y + (72.0 - f.line()) / 2.0, ui::paper());
+                ui::pill(cx, b2, keep, f, ui::Pill::Plain, l2);
             }
         }
         // Menu
@@ -1519,7 +1502,7 @@ impl Screen for Player {
             let r = rect(1920.0 - ui::EDGE - 580.0, 120.0, 580.0, h);
             let labels: Vec<(bool, String, bool)> = items.iter().map(|m| (m.head, m.label.clone(), m.on)).collect();
             let sel = self.menu_i;
-            ui::panel(cx, r, 28.0, hexa(0x1C1018, 0.97));
+            ui::panel(cx, r);
             cx.g.push_clip(r);
             let mut y = r.y + 24.0;
             // Keep the focused item in view in long lists.
@@ -1536,21 +1519,12 @@ impl Screen for Player {
             }
             for (k, (head, label, on)) in labels.iter().enumerate() {
                 if *head {
-                    cx.tx.draw(&mut cx.g, body(22.0, 700), &label.to_uppercase(), r.x + 32.0, y + 14.0, ui::dust());
+                    cx.tx.draw(&mut cx.g, body(24.0, 500), label, r.x + 32.0, y + 12.0, ui::dust());
                     y += 52.0;
                     continue;
                 }
                 let ir = rect(r.x + 24.0, y, r.w - 48.0, 58.0);
-                if k == sel {
-                    cx.g.round(ir, 12.0, ui::seat());
-                    cx.g.ring(ir, 12.0, 3.0, ui::bulb());
-                }
-                cx.tx.draw_fit(&mut cx.g, body(30.0, 400), label, ir.x + 20.0, ir.y + (58.0 - body(30.0, 400).line()) / 2.0, ir.w - 70.0, ui::paper());
-                if *on {
-                    let dot = rect(ir.r() - 34.0, ir.y + 22.0, 14.0, 14.0);
-                    cx.g.glow(dot, 7.0, 12.0, ui::bulb().alpha(0.8));
-                    cx.g.round(dot, 7.0, ui::bulb());
-                }
+                ui::line_item(cx, ir, label, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, *on);
                 y += 62.0;
             }
             let _ = n;
@@ -1569,7 +1543,8 @@ impl Screen for Player {
             let w = w + 72.0;
             let h = lines.len() as f32 * 42.0 + 40.0 + if self.failed { 56.0 } else { 40.0 };
             let r = rect(960.0 - w / 2.0, 540.0 - h / 2.0, w, h);
-            cx.g.round(r, 14.0, hexa(0x140A10, 0.85));
+            cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
+            cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
             for (n, l) in lines.iter().enumerate() {
                 cx.tx.draw_center(&mut cx.g, f, l, 960.0, r.y + 20.0 + n as f32 * 42.0, if self.failed { ui::alert() } else { ui::paper() });
             }
@@ -1577,13 +1552,7 @@ impl Screen for Player {
                 cx.tx.draw_center(&mut cx.g, hf, hint, 960.0, r.b() - 20.0 - hf.line(), ui::dust());
             }
             if !self.failed {
-                for k in 0..3 {
-                    let ph = ((cx.now / 420.0) as f32 - k as f32 * 0.6) % 3.0;
-                    let lit = if ph < 1.0 { 0.35 + 0.65 * libm::sinf(ph * core::f32::consts::PI) } else { 0.35 };
-                    let d = rect(960.0 - 40.0 + k as f32 * 34.0 - 6.0, r.b() - 34.0, 12.0, 12.0);
-                    cx.g.round(d, 6.0, ui::bulb().alpha(lit));
-                }
-                cx.ambient = true;
+                ui::ripple(cx, 960.0, r.b() - 30.0, 150.0);
             }
         }
     }

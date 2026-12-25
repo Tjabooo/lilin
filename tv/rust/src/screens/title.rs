@@ -3,7 +3,7 @@
 //! Reviews people wrote on Lilin (src/reviews.js) sit in a row under the hero; OK on one reads it in full.
 //! They're read-only here: writing one is the website's job.
 use super::browse::{self, Mine};
-use crate::gfx::{hexa, rect};
+use crate::gfx::rect;
 use crate::logic::Pending;
 use crate::text::{body, display};
 use crate::ui::{self, Lit};
@@ -56,8 +56,9 @@ const REVIEW_H: f32 = 296.0;
 const REVIEW_STEP: f32 = REVIEW_W + browse::CARD_GAP;
 const READ_LINES: usize = 13;
 const PAGE_X: f32 = 128.0;
-const FACE: f32 = 156.0;
-const FACE_STEP: f32 = 212.0;
+const FACE: f32 = 196.0;
+const FACE_H: f32 = 236.0;
+const FACE_STEP: f32 = FACE + browse::CARD_GAP;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Do {
@@ -101,6 +102,7 @@ pub struct TitleScreen {
     alive: bool,
     follow: u32,
     lit: Lit,
+    wave: ui::Wave,
     chip_scroll: ui::Ease,
     /// copy-check (src/copy-check.js): "cam" = only cinema recordings so far, "soon" = not out to stream yet.
     copies: String,
@@ -160,17 +162,18 @@ fn review_summary(j: &Value) -> String {
 }
 /// A round face: the picture, else the first letter.
 fn face(cx: &mut Cx, url: &str, name: &str, r: crate::gfx::Rect) {
-    cx.g.round(r, r.w / 2.0, ui::seat().mix(ui::paper(), 0.08));
+    let k = r.w * 0.17;
+    cx.g.cut(r, k, ui::deep().mix(ui::paper(), 0.12));
     let full = if url.is_empty() || url.starts_with("http") { String::from(url) } else { alloc::format!("{}{}", cx.server, url) };
     let got = if full.is_empty() || !cx.g.visible(&r) { None } else { cx.picture(&full) };
     match got {
         Some(p) => {
             let uv = crate::img::cover_top(p.w, p.h, r.w, r.h);
-            cx.g.image(p.id, r, uv, r.w / 2.0, ui::WHITE.alpha(p.fade));
+            cx.g.cut_image(p.id, r, uv, k, ui::WHITE.alpha(p.fade));
         }
         None => {
             let init: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
-            let f0 = display(r.h * 0.46, 800);
+            let f0 = display(r.h * 0.46, 600);
             cx.tx.draw_center(&mut cx.g, f0, &init, r.x + r.w / 2.0, r.y + (r.h - f0.line()) / 2.0, ui::dust());
         }
     }
@@ -277,6 +280,7 @@ impl TitleScreen {
             alive: true,
             follow: 0,
             lit: Lit::default(),
+            wave: ui::Wave::default(),
             chip_scroll: ui::Ease::at(0.0),
             copies: String::new(),
             eps: Vec::new(),
@@ -400,9 +404,8 @@ impl TitleScreen {
 pub fn strip(cx: &mut Cx, p: &Pending, x: f32, y: f32, w: f32) -> f32 {
     let f = body(28.0, 700);
     cx.tx.draw_fit(&mut cx.g, f, &browse::pending_text(p), x, y, w, ui::paper());
-    let r = rect(x, y + f.line() + 10.0, w, 12.0);
-    cx.g.glow(r, 6.0, 14.0, ui::bulb().alpha(0.18));
-    ui::bar(cx, r, p.progress.map(|v| v as f32), hexa(0xFFFFFF, 0.14));
+    let r = rect(x, y + f.line() + 12.0, w, 6.0);
+    ui::bar(cx, r, p.progress.map(|v| v as f32), ui::edge(0.18));
     f.line() + 22.0
 }
 
@@ -428,7 +431,7 @@ pub fn heading(cx: &mut Cx, logo: &str, name: &str, x: f32, y: f32, size: f32, m
             // Waiting for the logo: keep the space, show the name faintly.
         }
     }
-    let f = display(size, 800);
+    let f = display(size, 700);
     let lines = cx.tx.wrap(f, name, max_w, 2);
     let lh = size * 1.02;
     for (n, l) in lines.iter().enumerate() {
@@ -470,12 +473,12 @@ impl TitleScreen {
     }
     /// The reviews row; returns the y under it.
     fn draw_reviews(&mut self, cx: &mut Cx, x: f32, y: f32, sy: f32) -> f32 {
-        let h2 = display(34.0, 700);
+        let h2 = display(32.0, 500);
         self.rv_top = y + sy;
         let w = cx.tx.draw(&mut cx.g, h2, t!("Reviews"), x, y, ui::paper());
         if !self.rv_summary.is_empty() {
             let sm = self.rv_summary.clone();
-            let sf = body(26.0, 700);
+            let sf = body(26.0, 400);
             cx.tx.draw_fit(&mut cx.g, sf, &sm, x + w + 28.0, y + (h2.line() - sf.line()) / 2.0 + 2.0, 1100.0, ui::dust());
         }
         let y = y + h2.line() + 24.0;
@@ -498,11 +501,9 @@ impl TitleScreen {
                 continue;
             }
             let lit = self.lit.get(5000 + i as u64);
-            let r = rect(px, y, REVIEW_W, card_h).scale(1.0 + 0.03 * lit);
-            ui::shadow(cx, r, 22.0, 18.0 + 24.0 * lit, 0.3 + 0.2 * lit);
-            cx.g.round(r, 22.0, ui::seat().mix(ui::paper(), 0.04 + 0.04 * lit));
-            cx.g.ring(r, 22.0, 1.0, ui::paper().alpha(0.08));
-            ui::focus_ring(cx, r, 22.0, lit);
+            let r = rect(px, y, REVIEW_W, card_h);
+            cx.g.cut(r, browse::CUT, ui::deep().mix(ui::curtain(), 0.4 + 0.6 * lit));
+            cx.g.cut_ring(r, browse::CUT, 2.0, ui::edge(0.2 + 0.5 * lit));
             let (ix, iy, iw) = (r.x + 30.0, r.y + 26.0, r.w - 60.0);
             let rv = &self.reviews[i];
             let (name, avatar, text, stars) = (rv.name.clone(), rv.avatar.clone(), rv.text.clone(), rv.stars);
@@ -514,10 +515,10 @@ impl TitleScreen {
             let room = iw - 80.0 - if tag.is_empty() { 0.0 } else { 120.0 };
             let nw = cx.tx.draw_fit(&mut cx.g, nf, &who, nx, iy, room, ui::paper());
             if !tag.is_empty() {
-                cx.tx.draw(&mut cx.g, body(20.0, 700), &tag.to_uppercase(), nx + nw + 16.0, iy + 4.0, ui::bulb());
+                cx.tx.draw(&mut cx.g, body(20.0, 700), &tag.to_uppercase(), nx + nw + 16.0, iy + 5.0, ui::dust());
             }
             if stars > 0.0 {
-                cx.tx.draw(&mut cx.g, sf, &star_text(stars), nx, iy + nf.line() + 2.0, ui::bulb());
+                cx.tx.draw(&mut cx.g, sf, &star_text(stars), nx, iy + nf.line() + 2.0, ui::paper());
             }
             let ty = iy + 86.0;
             if hidden {
@@ -527,7 +528,11 @@ impl TitleScreen {
                 cx.tx.para(&mut cx.g, tf, &text, ix, ty, iw, 4, 36.0, ui::paper().mix(ui::dust(), 0.3));
             }
         }
-        y + card_h + 70.0
+        if self.zone == Zone::Reviews {
+            let mid = x + self.ri as f32 * REVIEW_STEP - self.rv_x.to + REVIEW_W / 2.0;
+            self.wave.draw(cx, 2, 0.0, 1920.0, y + card_h + browse::WAVE_Y, mid, REVIEW_W / 2.0);
+        }
+        y + card_h + 84.0
     }
     /// The review cards' height: as tall as the longest text in the row needs (up to four lines), so a
     /// one-word review isn't a big empty box.
@@ -546,14 +551,14 @@ impl TitleScreen {
         let Some(rv) = self.reviews.get(i) else { return };
         let (name, avatar, text, stars) = (rv.name.clone(), rv.avatar.clone(), rv.text.clone(), rv.stars);
         let who = if rv.mine { String::from(t!("You")) } else { name.clone() };
-        cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), ui::velvet().alpha(0.82));
+        cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), ui::velvet().alpha(0.88));
         // As tall as the longest review here needs (the panel keeps its size while ◀ ▶ moves between them).
         let tf = body(30.0, 400);
         let iw = 1320.0 - 128.0;
         let most = self.reviews.iter().map(|r| cx.tx.wrap(tf, &r.text, iw, 400).len()).max().unwrap_or(1).clamp(1, READ_LINES);
         let h = 56.0 + 130.0 + most as f32 * 46.0 + 40.0 + 64.0;
         let r = rect(300.0, ((1080.0 - h) / 2.0).max(90.0), 1320.0, h.min(900.0));
-        ui::panel(cx, r, 28.0, ui::seat());
+        ui::panel(cx, r);
         let ix = r.x + 64.0;
         let y = r.y + 56.0;
         face(cx, &avatar, &name, rect(ix, y, 84.0, 84.0));
@@ -561,7 +566,7 @@ impl TitleScreen {
         cx.tx.draw_fit(&mut cx.g, nf, &who, ix + 108.0, y, iw - 108.0, ui::paper());
         let title = String::from(s(&self.t, "title"));
         let sub = if stars > 0.0 { alloc::format!("{}   {}", star_text(stars), title) } else { title };
-        cx.tx.draw_fit(&mut cx.g, body(28.0, 700), &sub, ix + 108.0, y + nf.line() + 2.0, iw - 108.0, ui::bulb().mix(ui::paper(), 0.25));
+        cx.tx.draw_fit(&mut cx.g, body(28.0, 700), &sub, ix + 108.0, y + nf.line() + 2.0, iw - 108.0, ui::dust());
         let y = y + 130.0;
         let lines = cx.tx.wrap(tf, &text, iw, 400);
         let max_at = lines.len().saturating_sub(READ_LINES);
@@ -635,7 +640,12 @@ impl TitleScreen {
             browse::draw_card(cx, &c, px, y, lit);
             cx.g.pop_alpha();
         }
-        y + browse::Kind::Svt.size().1 + 96.0
+        let (w, h) = (browse::Kind::Svt.size().0, browse::Kind::Svt.height());
+        if self.zone == Zone::Episodes {
+            let mid = x + self.ei as f32 * EP_STEP - self.ep_x.to + w / 2.0;
+            self.wave.draw(cx, 1, 0.0, 1920.0, y + h + browse::WAVE_Y, mid, w / 2.0);
+        }
+        y + h + 48.0
     }
 }
 
@@ -649,7 +659,7 @@ impl Screen for TitleScreen {
     }
     fn draw(&mut self, cx: &mut Cx) {
         let back = String::from(if !s(&self.t, "backdrop").is_empty() { s(&self.t, "backdrop") } else { s(&self.t, "poster") });
-        page_backdrop(cx, &back, 0.75);
+        page_backdrop(cx, &back, 0.62);
         let sy = self.scroll.step(cx, 12.0);
         if sy > 0.5 {
             // Further down the page the picture steps back behind the rows.
@@ -659,7 +669,7 @@ impl Screen for TitleScreen {
         let mut y = 112.0 - sy;
         let name = String::from(s(&self.t, "title"));
         let logo = self.logo.clone();
-        y += heading(cx, &logo, &name, x, y, 84.0, 1080.0);
+        y += heading(cx, &logo, &name, x, y, 80.0, 1080.0);
         // facts: year · Film · 2 h 45 min · 15 · ★ 8 · genres
         let mut parts: Vec<String> = Vec::new();
         let yr = year(&self.t);
@@ -679,20 +689,18 @@ impl Screen for TitleScreen {
         for g in arr(&self.t, "genre_names").iter().filter_map(|g| g.as_str()) {
             parts.push(String::from(g));
         }
-        ui::meta_dot(cx, x + 1.0, y + 14.0);
-        let ff = body(27.0, 700);
+        let ff = body(27.0, 500);
         let facts = cx.tx.fit_parts(ff, &parts, "  ·  ", 1300.0);
-        cx.tx.draw(&mut cx.g, ff, &facts, x + 26.0, y, ui::paper().alpha(0.88));
+        cx.tx.draw(&mut cx.g, ff, &facts, x, y, ui::dust().mix(ui::paper(), 0.5));
         y += 58.0;
         let note = crate::stinger::scene_note(self.stinger);
         if !note.is_empty() {
-            cx.g.round(rect(x + 1.0, y + 7.0, 4.0, 20.0), 2.0, ui::bulb());
-            cx.tx.draw_fit(&mut cx.g, body(26.0, 700), note, x + 26.0, y, 1100.0, ui::dust());
+            cx.tx.draw_fit(&mut cx.g, body(26.0, 500), note, x, y, 1100.0, ui::dust());
             y += 48.0;
         }
         if !self.tagline.is_empty() {
             let tl = self.tagline.clone();
-            cx.tx.draw_fit(&mut cx.g, body(28.0, 700), &tl, x, y, 1100.0, ui::bulb().mix(ui::paper(), 0.35));
+            cx.tx.draw_fit(&mut cx.g, body(28.0, 500), &tl, x, y, 1100.0, ui::paper());
             y += 50.0;
         }
         let on_eps = self.zone == Zone::Episodes;
@@ -706,7 +714,7 @@ impl Screen for TitleScreen {
         };
         // On the episode row the text keeps three lines' room, so the page doesn't jump between episodes.
         // A show keeps its blurb to three lines so the episode row (and its date line) stays on screen.
-        let h = cx.tx.para(&mut cx.g, body(28.0, 400), &overview, x, y, 1060.0, if on_eps || self.season_no().is_some() { 3 } else { 5 }, 40.0, ui::paper().mix(ui::dust(), 0.35));
+        let h = cx.tx.para(&mut cx.g, body(28.0, 400), &overview, x, y, 1060.0, if on_eps || self.season_no().is_some() { 3 } else { 5 }, 40.0, ui::dust().mix(ui::paper(), 0.4));
         y += if on_eps { h.max(120.0) } else { h } + 34.0;
         let focus = match self.zone {
             Zone::Hero if self.at_seasons => 1000 + self.si as u64,
@@ -725,8 +733,8 @@ impl Screen for TitleScreen {
                 cx.tx.draw(&mut cx.g, body(25.0, 400), &note, x, y, if self.seasons_err { ui::alert() } else { ui::dust() });
                 y += 60.0;
             } else {
-                cx.tx.draw(&mut cx.g, body(22.0, 700), &crate::util::lower(t!("Season")).to_uppercase(), x, y, ui::dust());
-                y += 40.0;
+                cx.tx.draw(&mut cx.g, body(24.0, 500), t!("Season"), x, y, ui::dust());
+                y += 42.0;
                 self.chip_scroll.set(self.si.saturating_sub(5) as f32 * 86.0);
                 let sx = self.chip_scroll.step(cx, 14.0);
                 // Nine chips fit; one sliding out of the strip fades away rather than being cut in half.
@@ -747,7 +755,7 @@ impl Screen for TitleScreen {
                     ui::pill(cx, r, &label, body(26.0, 700), kind, lit);
                     cx.g.pop_alpha();
                 }
-                y += 90.0;
+                y += 94.0;
                 y = self.draw_episodes(cx, x, y);
             }
         }
@@ -776,8 +784,8 @@ impl Screen for TitleScreen {
             _ => "",
         };
         if !note.is_empty() {
-            cx.tx.draw_fit(&mut cx.g, body(26.0, 400), note, x, y - 8.0, 1100.0, ui::alert());
-            y += 44.0;
+            cx.tx.draw_fit(&mut cx.g, body(26.0, 400), note, x, y, 1100.0, ui::alert());
+            y += 48.0;
         }
         if let Some(p) = self.on_way.clone() {
             y += strip(cx, &p, x, y, 760.0) + 10.0;
@@ -791,14 +799,14 @@ impl Screen for TitleScreen {
         if !self.reviews.is_empty() || !self.rv_summary.is_empty() {
             y = self.draw_reviews(cx, x, y, sy);
         }
-        let h2 = display(34.0, 700);
+        let h2 = display(32.0, 500);
         let row_w = 1920.0 - 2.0 * x;
         if !self.cast.is_empty() {
             self.cast_top = y + sy;
             cx.tx.draw(&mut cx.g, h2, t!("Cast"), x, y, ui::paper());
             y += h2.line() + 22.0;
             let n = self.cast.len();
-            let max_x = (n as f32 * FACE_STEP - 56.0 - row_w).max(0.0);
+            let max_x = (n as f32 * FACE_STEP - browse::CARD_GAP - row_w).max(0.0);
             self.cast_x.set(((self.ci as f32 - 3.0).max(0.0) * FACE_STEP).min(max_x));
             let sx = self.cast_x.step(cx, 13.0);
             let nf = body(24.0, 700);
@@ -809,40 +817,41 @@ impl Screen for TitleScreen {
                     continue;
                 }
                 let lit = self.lit.get(2000 + i as u64);
-                let r = rect(px + (FACE_STEP - 56.0 - FACE) / 2.0, y, FACE, FACE).scale(1.0 + 0.06 * lit);
-                ui::shadow(cx, r, r.w / 2.0, 16.0 + 24.0 * lit, 0.3 + 0.2 * lit);
-                ui::focus_ring(cx, r, r.w / 2.0, lit);
+                let r = rect(px, y, FACE, FACE_H);
+                let k = browse::CUT;
                 let photo = self.cast[i].photo.clone();
-                // Portrait photos: keep the top of the picture so faces stay inside the circle.
-                cx.g.round(r, r.w / 2.0, ui::seat());
+                // Portrait photos: keep the top of the picture so faces stay in it.
+                cx.g.cut(r, k, ui::deep().mix(ui::curtain(), 1.0));
                 let got = if photo.is_empty() || !cx.g.visible(&r) { None } else { cx.picture(&photo) };
                 let shown = match got {
                     Some(p) => {
                         let uv = crate::img::cover_top(p.w, p.h, r.w, r.h);
-                        cx.g.image(p.id, r, uv, r.w / 2.0, ui::WHITE.alpha(p.fade));
+                        cx.g.cut_image(p.id, r, uv, k, ui::WHITE.alpha(p.fade * (0.78 + 0.22 * lit)));
                         true
                     }
                     None => false,
                 };
                 if !shown {
-                    cx.g.round(r, r.w / 2.0, ui::seat());
                     let init: String = self.cast[i].name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
-                    let f0 = display(56.0, 800);
+                    let f0 = display(56.0, 500);
                     cx.tx.draw_center(&mut cx.g, f0, &init, r.x + r.w / 2.0, r.y + (r.h - f0.line()) / 2.0, ui::dust().alpha(0.6));
                 }
-                cx.g.ring(r, r.w / 2.0, 1.0, ui::paper().alpha(0.1));
-                let mid = px + (FACE_STEP - 56.0) / 2.0;
-                let ty = y + FACE + 18.0 + 6.0 * lit;
+                cx.g.cut_ring(r, k, 2.0 + lit, ui::edge(0.16 + 0.8 * lit));
+                let ty = y + FACE_H + 14.0;
                 let nm = self.cast[i].name.clone();
-                let nm = cx.tx.fit(nf, &nm, FACE_STEP - 16.0);
-                cx.tx.draw_center(&mut cx.g, nf, &nm, mid, ty, ui::paper().mix(ui::WHITE, lit));
+                let nf = body(24.0, if lit > 0.5 { 700 } else { 500 });
+                cx.tx.draw_fit(&mut cx.g, nf, &nm, px, ty, FACE, ui::dust().mix(ui::paper(), 0.35 + 0.65 * lit));
                 let part = self.cast[i].part.clone();
                 if !part.is_empty() {
-                    let pt = cx.tx.fit(pf2, &part, FACE_STEP - 16.0);
-                    cx.tx.draw_center(&mut cx.g, pf2, &pt, mid, ty + nf.line(), ui::dust());
+                    cx.tx.draw_fit(&mut cx.g, pf2, &part, px, ty + nf.line(), FACE, ui::dust());
                 }
             }
-            y += FACE + 18.0 + nf.line() + pf2.line() + 56.0;
+            let under = y + FACE_H + 14.0 + nf.line() + pf2.line() + browse::WAVE_Y;
+            if self.zone == Zone::Cast {
+                let mid = x + self.ci as f32 * FACE_STEP - self.cast_x.to + FACE / 2.0;
+                self.wave.draw(cx, 3, 0.0, 1920.0, under, mid, FACE / 2.0);
+            }
+            y = under + 34.0;
         }
         if !self.similar.is_empty() {
             self.sim_top = y + sy;
@@ -863,6 +872,13 @@ impl Screen for TitleScreen {
                 let c = self.similar[i].clone();
                 browse::draw_card(cx, &c, px, y, lit);
             }
+            if self.zone == Zone::Similar {
+                let mid = x + self.mi as f32 * step - self.sim_x.to + kind.size().0 / 2.0;
+                self.wave.draw(cx, 4, 0.0, 1920.0, y + kind.height() + browse::WAVE_Y, mid, kind.size().0 / 2.0);
+            }
+        }
+        if self.zone == Zone::Hero {
+            self.wave.draw(cx, 0, 0.0, 0.0, 0.0, 0.0, 0.0);
         }
         // Follow the remote down the page.
         let target = match self.zone {

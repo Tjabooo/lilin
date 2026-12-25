@@ -27,7 +27,12 @@ pub struct Font {
     pub size: f32,
     pub shade: Shade,
 }
+/// Everything but titles: the same typeface as them.
 pub const fn body(size: f32, weight: u16) -> Font {
+    Font { face: Face::Display, weight, size, shade: Shade::None }
+}
+/// The system's plain typeface: subtitles.
+pub const fn plain(size: f32, weight: u16) -> Font {
     Font { face: Face::Body, weight, size, shade: Shade::None }
 }
 pub const fn display(size: f32, weight: u16) -> Font {

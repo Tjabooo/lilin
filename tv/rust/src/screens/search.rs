@@ -159,8 +159,8 @@ impl Screen for Search {
 
         // The field.
         let field = rect(ui::EDGE, 170.0, 520.0, 78.0);
-        cx.g.pill(field, ui::curtain().alpha(0.9));
-        cx.g.ring(field, 39.0, 2.0, ui::bulb().alpha(0.45));
+        cx.g.cut(field, 15.0, ui::deep().mix(ui::curtain(), 0.6));
+        cx.g.cut_ring(field, 15.0, 2.0, ui::edge(0.35));
         let f = body(34.0, 700);
         let ty = field.y + (78.0 - f.line()) / 2.0;
         if self.q.is_empty() {
@@ -200,11 +200,11 @@ impl Screen for Search {
             let lit = self.lit.get(100 + n as u64 + 1);
             key_cap(cx, r, l, wf, lit);
             if n == 1 {
-                erase_icon(cx, r.scale(1.0 + 0.06 * lit), ui::paper().mix(ui::on_bulb(), lit));
+                erase_icon(cx, r, ui::dust().mix(ui::paper(), lit), ui::deep().mix(ui::curtain(), 0.4 + 0.6 * lit));
             }
         }
         // Results.
-        let lf = body(32.0, 700);
+        let lf = body(32.0, 500);
         cx.tx.draw_fit(&mut cx.g, lf, &self.label.clone(), 686.0, 160.0, 1100.0, ui::paper());
         let view = rect(686.0, 220.0, 1920.0 - 686.0 - 40.0, 860.0);
         self.grid.draw(cx, view, !self.keys_zone);
@@ -325,7 +325,7 @@ impl Screen for Search {
 }
 
 /// ⌫, drawn (the TV's fonts don't all have it): a tag pointing left with a × in it.
-fn erase_icon(cx: &mut Cx, r: crate::gfx::Rect, c: crate::gfx::Rgba) {
+fn erase_icon(cx: &mut Cx, r: crate::gfx::Rect, c: crate::gfx::Rgba, bg: crate::gfx::Rgba) {
     let (w, h) = (44.0, 28.0);
     let x = r.x + (r.w - w) / 2.0 + 6.0;
     let y = r.y + (r.h - h) / 2.0;
@@ -334,9 +334,8 @@ fn erase_icon(cx: &mut Cx, r: crate::gfx::Rect, c: crate::gfx::Rgba) {
         let tip = 12.0 * (1.0 - m);
         cx.g.fill(rect(x - 12.0 + tip, y + k as f32, 12.0 - tip + 1.0, 1.0), c);
     }
-    cx.g.round(rect(x, y, w - 12.0, h), 4.0, c);
+    cx.g.fill(rect(x, y, w - 12.0, h), c);
     let f = body(26.0, 700);
-    let bg = ui::curtain().alpha(1.0).mix(ui::bulb(), if c == ui::paper() { 0.0 } else { 1.0 });
     cx.tx.draw_center(&mut cx.g, f, "×", x + (w - 12.0) / 2.0, y + (h - f.line()) / 2.0, bg);
 }
 
@@ -345,11 +344,12 @@ fn upper(c: char) -> String {
 }
 
 fn key_cap(cx: &mut Cx, r: crate::gfx::Rect, label: &str, f: crate::text::Font, lit: f32) {
-    let r = r.scale(1.0 + 0.06 * lit);
+    cx.g.cut(r, 12.0, ui::deep().mix(ui::curtain(), 0.4 + 0.6 * lit));
+    cx.g.cut_ring(r, 12.0, 2.0, ui::edge(0.16 + 0.5 * lit));
     if lit > 0.0 {
-        cx.g.glow(r, 14.0, 36.0, ui::bulb().alpha(0.4 * lit));
+        cx.g.fill(rect(r.x, r.b() - 4.0, r.w - 12.0, 4.0), ui::bulb().alpha(lit));
     }
-    cx.g.round(r, 14.0, ui::curtain().alpha(0.9).mix(ui::bulb(), lit));
-    let c = ui::paper().mix(ui::on_bulb(), lit);
+    let f = crate::text::Font { weight: if lit > 0.5 { 700 } else { 500 }, ..f };
+    let c = ui::dust().mix(ui::paper(), 0.35 + 0.65 * lit);
     cx.tx.draw_center(&mut cx.g, f, label, r.x + r.w / 2.0, r.y + (r.h - f.line()) / 2.0, c);
 }

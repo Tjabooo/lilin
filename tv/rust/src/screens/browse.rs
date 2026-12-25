@@ -1,7 +1,7 @@
 //! Cards, rows of cards and grids: what Home, Discover, Documentaries, See all and Search are made of.
 //! Rows grow while you move along them (a page at a time, up to ROW_MAX), load their first page only when
 //! they come near the screen, and draw only the cards that are on it.
-use crate::gfx::{hexa, rect, Rect, Rgba};
+use crate::gfx::{rect, Rect, Rgba};
 use crate::logic::{self, Pending};
 use crate::text::{body, display, Font};
 use crate::ui::{self, Ease, Lit};
@@ -37,9 +37,9 @@ impl Kind {
     }
     fn fonts(&self) -> (Font, Font, f32) {
         match self {
-            Kind::Tile => (body(25.0, 700), body(21.0, 400), 12.0),
-            Kind::Svt => (body(26.0, 700), body(22.0, 400), 12.0),
-            _ => (body(28.0, 700), body(24.0, 400), 16.0),
+            Kind::Tile => (body(25.0, 500), body(21.0, 400), 12.0),
+            Kind::Svt => (body(26.0, 500), body(22.0, 400), 12.0),
+            _ => (body(28.0, 500), body(24.0, 400), 14.0),
         }
     }
     /// Height of the whole card: art plus its name and the line under it.
@@ -340,57 +340,57 @@ pub fn genre_card(name: &str, n: usize, tag: u32) -> Card {
 }
 
 // ---------- drawing a card ----------
+/// How far in a card's top-left and bottom-right corners are cut.
+pub const CUT: f32 = 26.0;
+/// How bright a picture is without the focus.
+const REST: f32 = 0.78;
+/// From the bottom of a card to the wave under its row.
+pub const WAVE_Y: f32 = 26.0;
 const GENRE_FROM: [u32; 6] = [0x7A3B1E, 0x6A2741, 0x7A5A1C, 0x4B2C5F, 0x7A2A2A, 0x3E3A5A];
 
 pub fn draw_card(cx: &mut Cx, c: &Card, x: f32, y: f32, lit: f32) {
     let (w, h) = c.kind.size();
-    let base = rect(x, y, w, h);
-    let r = base.scale(1.0 + 0.06 * lit);
-    let radius = 16.0;
-    ui::card_shadow(cx, r, radius, 18.0 + 30.0 * lit, 0.3 + 0.25 * lit, lit);
+    let r = rect(x, y, w, h);
+    let k = CUT;
     if let Kind::Genre(n) = c.kind {
-        match c.tint {
-            Some((a, b)) => cx.g.round_diag(r, radius, crate::gfx::hex(a), crate::gfx::hex(b)),
-            // into the room's dark on dark themes; a light theme's room is pale, so a deep plum there instead
-            None => {
-                let end = if crate::theme::is_light() { crate::gfx::hex(0x2E2026) } else { ui::curtain() };
-                cx.g.round_diag(r, radius, crate::gfx::hex(GENRE_FROM[n as usize % 6]), end)
-            }
-        }
+        // Its own colour, held back until it has the focus.
+        let own = crate::gfx::hex(c.tint.map(|t| t.0).unwrap_or(GENRE_FROM[n as usize % 6]));
+        let (rest, on) = if crate::theme::is_light() { (0.14, 0.26) } else { (0.26, 0.5) };
+        cx.g.cut(r, k, ui::deep().mix(own, rest + (on - rest) * lit));
+        cx.g.cut_ring(r, k, 2.0 + lit, ui::edge(0.16 + 0.74 * lit));
         // Long mood names ("Slow-burn rainy day thriller") step down to three smaller lines, not an ellipsis.
-        let grow = 1.0 + 0.06 * lit;
-        let mut f = display(36.0 * grow, 800);
+        let weight = if lit > 0.5 { 700 } else { 500 };
+        let mut f = display(34.0, weight);
         let mut lines = cx.tx.wrap(f, &c.title, r.w - 52.0, 2);
         if lines.last().map(|l| l.ends_with('…')).unwrap_or(false) {
-            f = display(30.0 * grow, 800);
+            f = display(29.0, weight);
             lines = cx.tx.wrap(f, &c.title, r.w - 52.0, 3);
         }
-        let lh = f.size * 1.05;
+        let lh = f.size * 1.08;
         let mut ly = r.b() - 22.0 - lines.len() as f32 * lh - (f.line() - lh) / 2.0;
-        // The tiles are deep colours on every theme: their names stay light (a light theme's dark ink was unreadable).
-        let ink = if crate::theme::is_light() { crate::gfx::hex(0xFBF7F2) } else { ui::paper() };
         for l in &lines {
-            cx.tx.draw(&mut cx.g, f, l, r.x + 26.0, ly, ink);
+            cx.tx.draw(&mut cx.g, f, l, r.x + 26.0, ly, ui::dust().mix(ui::paper(), 0.45 + 0.55 * lit));
             ly += lh;
         }
-        cx.g.ring(r, radius, 1.0, ui::paper().alpha(0.08));
         return;
     }
     if c.see_all {
-        cx.g.round(r, radius, ui::curtain().alpha(0.9));
-        cx.g.ring(r, radius, 2.0, ui::hair().alpha(1.0 - lit));
-        let f = body(28.0, 700);
+        cx.g.cut(r, k, ui::deep().mix(ui::curtain(), 0.4 + 0.6 * lit));
+        cx.g.cut_ring(r, k, 2.0 + lit, ui::edge(0.2 + 0.7 * lit));
+        let f = body(28.0, if lit > 0.5 { 700 } else { 500 });
         let lh = f.line();
         cx.tx.draw_center(&mut cx.g, f, &c.title, r.x + r.w / 2.0, r.y + (r.h - lh) / 2.0, ui::dust().mix(ui::paper(), lit));
         return;
     }
-    let mut shown = ui::picture(cx, &c.img, r, radius, Some(ui::seat()), 1.0);
+    // Pictures without the focus step back into the room.
+    let full = REST + (1.0 - REST) * lit;
+    let mut shown = ui::picture(cx, &c.img, r, k, Some(ui::deep().mix(ui::curtain(), 1.0)), full);
     if !c.frame.is_empty() {
-        shown |= ui::picture(cx, &c.frame, r, radius, None, 1.0);
+        shown |= ui::picture(cx, &c.frame, r, k, None, full);
     }
     if !shown {
         // No picture (yet): the title, quietly, so the card is never just a blank box.
-        let f = display(26.0, 700);
+        let f = display(26.0, 500);
         let lines = cx.tx.wrap(f, &c.title, r.w - 36.0, 3);
         let mut ly = r.y + r.h / 2.0 - lines.len() as f32 * 17.0;
         for l in &lines {
@@ -399,41 +399,40 @@ pub fn draw_card(cx: &mut Cx, c: &Card, x: f32, y: f32, lit: f32) {
         }
     }
     if c.watched {
-        cx.g.round(r, radius, ui::velvet().alpha(0.38));
-        ui::tick_badge(cx, r.r() - 14.0 - 44.0, r.y + 14.0, 44.0);
+        cx.g.cut(r, k, ui::deep().alpha(0.42));
+        ui::tick_badge(cx, r.r() - 14.0 - 42.0, r.y + 14.0, 42.0);
     }
     if c.svt {
-        let f = body(18.0, 700);
+        let f = body(18.0, 600);
         let tw = cx.tx.width(f, "SVT Play");
-        let b = rect(r.x + 12.0, r.y + 12.0, tw + 20.0, 34.0);
-        cx.g.round(b, 8.0, hexa(0x093A24, 0.94));
-        cx.tx.draw(&mut cx.g, f, "SVT Play", b.x + 10.0, b.y + (34.0 - f.line()) / 2.0, ui::WHITE);
+        let b = rect(r.r() - 12.0 - tw - 22.0, r.y + 12.0, tw + 22.0, 34.0);
+        ui::label_box(cx, b, ui::deep());
+        cx.tx.draw(&mut cx.g, f, "SVT Play", b.x + 11.0, b.y + (34.0 - f.line()) / 2.0, ui::paper());
     }
     if c.badge {
-        let f = body(18.0, 700);
+        let f = body(18.0, 600);
         let label = t!("In library");
         let tw = cx.tx.width(f, label);
-        let b = rect(r.x + 12.0, r.b() - 12.0 - 34.0, tw + 20.0, 34.0);
-        cx.g.round(b, 8.0, ui::velvet().alpha(0.92));
-        cx.tx.draw(&mut cx.g, f, label, b.x + 10.0, b.y + (34.0 - f.line()) / 2.0, ui::bulb());
+        let b = rect(r.x + 12.0, r.b() - 12.0 - 34.0 - if c.bar.is_some() { 14.0 } else { 0.0 }, tw + 22.0, 34.0);
+        ui::label_box(cx, b, ui::deep());
+        cx.tx.draw(&mut cx.g, f, label, b.x + 11.0, b.y + (34.0 - f.line()) / 2.0, ui::paper());
     }
     if !c.pct.is_empty() {
-        let f = body(24.0, 700);
+        let f = body(22.0, 600);
         let tw = cx.tx.width(f, &c.pct);
-        let b = rect(r.r() - 10.0 - tw - 20.0, r.b() - 18.0 - 36.0, tw + 20.0, 36.0);
-        cx.g.round(b, 8.0, hexa(0x000000, 0.65));
-        cx.tx.draw(&mut cx.g, f, &c.pct, b.x + 10.0, b.y + (36.0 - f.line()) / 2.0, ui::paper());
+        let b = rect(r.x + 14.0, r.b() - 24.0 - 36.0, tw + 22.0, 36.0);
+        ui::label_box(cx, b, ui::deep());
+        cx.tx.draw(&mut cx.g, f, &c.pct, b.x + 11.0, b.y + (36.0 - f.line()) / 2.0, ui::paper());
     }
     if let Some(p) = c.bar {
-        // A soft dark floor under the bar so it reads on bright pictures.
-        cx.g.vgrad(rect(r.x, r.b() - 60.0, r.w, 60.0), &[(0.0, hexa(0x000000, 0.0)), (1.0, hexa(0x000000, 0.45))]);
-        ui::bar(cx, rect(r.x + 12.0, r.b() - 17.0, r.w - 24.0, 7.0), p, hexa(0xFFFFFF, 0.28));
+        // Along the picture's foot, up to the cut corner.
+        ui::bar(cx, rect(r.x, r.b() - 7.0, r.w - k, 7.0), p, ui::deep().mix(ui::paper(), 0.24));
     }
-    cx.g.ring(r, radius, 1.0, ui::paper().alpha(0.08));
+    cx.g.cut_ring(r, k, 2.0 + lit, ui::edge(0.16 + 0.8 * lit));
     let (nf, sf, gap) = c.kind.fonts();
-    let ty = base.b() + gap + 6.0 * lit;
-    let name_c = if crate::theme::is_light() { ui::paper() } else { ui::paper().mix(ui::WHITE, lit) };
-    cx.tx.draw_fit(&mut cx.g, nf, &c.title, x, ty, w, name_c);
+    let ty = r.b() + gap;
+    let nf = Font { weight: if lit > 0.5 { 700 } else { nf.weight }, ..nf };
+    cx.tx.draw_fit(&mut cx.g, nf, &c.title, x, ty, w, ui::dust().mix(ui::paper(), 0.35 + 0.65 * lit));
     if !c.sub.is_empty() {
         cx.tx.draw_fit(&mut cx.g, sf, &c.sub, x, ty + nf.line(), w, ui::dust());
     }
@@ -595,13 +594,14 @@ pub struct Rows {
     pub top: f32,
     pub gap: f32,
     pub h2: Font,
+    wave: ui::Wave,
 }
 
 pub const TAG_ROWS: u32 = 1 << 20;
 
 impl Rows {
     pub fn new(top: f32, gap: f32, h2: Font) -> Rows {
-        Rows { rows: Vec::new(), r: 0, on: true, y: Ease::at(0.0), lit: Lit::default(), seq: 0, top, gap, h2 }
+        Rows { rows: Vec::new(), r: 0, on: true, y: Ease::at(0.0), lit: Lit::default(), seq: 0, top, gap, h2, wave: ui::Wave::default() }
     }
     pub fn set(&mut self, rows: Vec<Row>) {
         self.seq = (self.seq + 1) & 0x3ff;
@@ -736,6 +736,9 @@ impl Rows {
             None => self.lit.none(),
         }
         self.lit.step(cx);
+        if !self.on {
+            self.wave.draw(cx, 0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        }
         cx.g.push_clip(view);
         for (n, row) in self.rows.iter_mut().enumerate() {
             if row.skip {
@@ -746,7 +749,7 @@ impl Rows {
             if ry > view.b() + 40.0 || ry + rh < view.y - 40.0 {
                 continue;
             }
-            cx.tx.draw(&mut cx.g, self.h2, &row.title, ui::EDGE, ry, ui::paper());
+            cx.tx.draw(&mut cx.g, self.h2, &row.title, ui::EDGE, ry, if self.on && n == self.r { ui::paper() } else { ui::dust() });
             let art_y = ry + self.h2.line() + 14.0 + 18.0;
             if row.cards.is_empty() {
                 if row.busy || row.lazy {
@@ -778,6 +781,10 @@ impl Rows {
                     draw_card(cx, c, x, art_y, lit);
                 }
             }
+            if self.on && n == self.r {
+                let mid = ui::EDGE + (row.index - first) as f32 * stepw + row.kind.size().0 / 2.0;
+                self.wave.draw(cx, n as u64 + 1, 0.0, 1920.0, art_y + row.kind.height() + WAVE_Y, mid, row.kind.size().0 / 2.0);
+            }
             // The next few pictures start loading before they scroll in.
             for c in row.cards.iter().skip(hi).take(3) {
                 if !c.img.is_empty() {
@@ -799,11 +806,12 @@ pub struct Grid {
     seen: BTreeSet<String>,
     pub step_x: f32,
     pub step_y: f32,
+    wave: ui::Wave,
 }
 impl Grid {
     pub fn new(cols: usize, kind: Kind) -> Grid {
         let (w, _) = kind.size();
-        Grid { cols, cards: Vec::new(), i: 0, scroll: Ease::at(0.0), lit: Lit::default(), seen: BTreeSet::new(), step_x: w + 20.0, step_y: kind.height() + 30.0 }
+        Grid { cols, cards: Vec::new(), i: 0, scroll: Ease::at(0.0), lit: Lit::default(), seen: BTreeSet::new(), step_x: w + 20.0, step_y: kind.height() + 60.0, wave: ui::Wave::default() }
     }
     pub fn clear(&mut self) {
         self.cards.clear();
@@ -851,6 +859,15 @@ impl Grid {
         }
         self.lit.step(cx);
         cx.g.push_clip(rect(view.x - 40.0, view.y, view.w + 80.0, view.h));
+        match (on, self.cards.get(self.i)) {
+            (true, Some(c)) => {
+                let (w, h) = (c.kind.size().0, c.kind.height());
+                let x = view.x + (self.i % self.cols) as f32 * self.step_x;
+                let last = view.x + (self.cols - 1) as f32 * self.step_x + w;
+                self.wave.draw(cx, row as u64 + 1, view.x, last, view.y + 18.0 + row as f32 * self.step_y - sy + h + WAVE_Y, x + w / 2.0, w / 2.0);
+            }
+            _ => self.wave.draw(cx, 0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        }
         let first_row = libm::floorf((sy - 40.0).max(0.0) / self.step_y) as usize;
         let rows_vis = libm::ceilf(view.h / self.step_y) as usize + 2;
         let lo = first_row * self.cols;

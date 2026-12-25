@@ -87,18 +87,17 @@ impl Hero {
         let seen = rect(0.0, 0.0, 1920.0, 666.0);
         cx.g.fill(rect(0.0, 666.0, 1920.0, 414.0), ui::velvet());
         cx.g.push_clip(seen);
-        self.amb.draw(cx, art, 0.85);
+        self.amb.draw(cx, art, 0.7);
         cx.g.pop_clip();
         cx.g.shade(seen, ui::velvet(), &[(0.0, 1.0), (0.30, 0.78), (0.64, 0.1), (1.0, 0.0)], &[(0.0, 0.0), (0.34 / 0.74, 0.0), (1.0, 1.0)]);
         let a = self.text_in.v;
         cx.g.push_alpha(a);
-        let h1 = display(76.0, 800);
+        let h1 = display(72.0, 700);
         cx.tx.draw_fit(&mut cx.g, h1, &self.title, ui::EDGE - 3.0, 168.0, 1300.0, ui::paper());
         if !self.meta.is_empty() {
-            ui::meta_dot(cx, ui::EDGE + 1.0, 275.0);
-            cx.tx.draw_fit(&mut cx.g, body(26.0, 700), &self.meta, ui::EDGE + 25.0, 263.0, 1100.0, ui::paper().alpha(0.86));
+            cx.tx.draw_fit(&mut cx.g, body(26.0, 500), &self.meta, ui::EDGE, 263.0, 1100.0, ui::dust().mix(ui::paper(), 0.5));
         }
-        cx.tx.para(&mut cx.g, body(27.0, 400), &self.text, ui::EDGE, 314.0, 980.0, 3, 35.0, ui::paper().alpha(0.82));
+        cx.tx.para(&mut cx.g, body(27.0, 400), &self.text, ui::EDGE, 314.0, 980.0, 3, 35.0, ui::dust().mix(ui::paper(), 0.35));
         cx.g.pop_alpha();
     }
 }
@@ -114,11 +113,11 @@ enum Tab {
 }
 
 fn tabs_bar(cx: &mut Cx, name: &str, tabs: &[&str], active: Option<usize>, lit: &mut Lit, focus: Option<usize>) {
-    cx.g.vgrad(rect(0.0, 0.0, 1920.0, 170.0), &[(0.0, ui::velvet().alpha(0.7)), (1.0, ui::velvet().alpha(0.0))]);
+    cx.g.vgrad(rect(0.0, 0.0, 1920.0, 184.0), &[(0.0, ui::velvet().alpha(0.84)), (0.6, ui::velvet().alpha(0.56)), (1.0, ui::velvet().alpha(0.0))]);
     ui::brand(cx, name, 64.0);
     let pf = body(26.0, 700);
-    let ws: Vec<f32> = tabs.iter().map(|l| ui::pill_w(cx, l, pf, 28.0, 0.0)).collect();
-    let total: f32 = ws.iter().sum::<f32>() + 16.0 * (tabs.len() as f32 - 1.0) + if tabs.len() > 1 { 12.0 } else { 0.0 };
+    let ws: Vec<f32> = tabs.iter().map(|l| ui::pill_w(cx, l, pf, 24.0, 0.0)).collect();
+    let total: f32 = ws.iter().sum::<f32>() + 8.0 * (tabs.len() as f32 - 1.0) + if tabs.len() > 1 { 12.0 } else { 0.0 };
     let mut x = 1920.0 - ui::EDGE - total;
     match focus {
         Some(i) => lit.focus(ui::hash(tabs[i])),
@@ -126,15 +125,15 @@ fn tabs_bar(cx: &mut Cx, name: &str, tabs: &[&str], active: Option<usize>, lit: 
     }
     lit.step(cx);
     for (n, l) in tabs.iter().enumerate() {
-        let r = rect(x, 60.0, ws[n], 58.0);
+        let r = rect(x, 65.0, ws[n], 56.0);
         let l_lit = lit.get(ui::hash(l));
-        if active == Some(n) && l_lit < 1.0 {
-            // The type you're looking at: a paper pill.
+        if active == Some(n) {
+            // The type you're looking at keeps its box.
             ui::pill(cx, r, l, pf, ui::Pill::Primary, l_lit);
         } else {
             ui::pill(cx, r, l, pf, ui::Pill::Quiet, l_lit);
         }
-        x += ws[n] + 16.0;
+        x += ws[n] + 8.0;
         if n == 0 && tabs.len() > 1 {
             x += 12.0;
         }
@@ -172,7 +171,7 @@ impl Discover {
         let mut d = Discover {
             sid,
             ty: "all",
-            rows: Rows::new(0.0, 30.0, display(34.0, 700)),
+            rows: Rows::new(0.0, 40.0, display(32.0, 500)),
             at_top: false,
             ti: 1,
             hero: Hero::default(),
@@ -398,7 +397,7 @@ impl Screen for Discover {
             ui::loading(cx, 960.0, 640.0, t!("Loading Discover…"));
         }
         if let Some((h, p)) = self.empty.clone() {
-            cx.tx.draw(&mut cx.g, display(64.0, 800), &h, ui::EDGE, 560.0, ui::paper());
+            cx.tx.draw(&mut cx.g, display(64.0, 700), &h, ui::EDGE, 560.0, ui::paper());
             cx.tx.para(&mut cx.g, body(34.0, 400), &p, ui::EDGE, 660.0, 1100.0, 3, 44.0, ui::dust());
         }
         let tabs = self.tabs(cx);
@@ -563,7 +562,7 @@ impl Docs {
     pub fn new(cx: &mut Cx) -> Docs {
         let sid = cx.sid();
         cx.get("/api/docs/home", sid, HOME);
-        Docs { sid, rows: Rows::new(0.0, 30.0, display(34.0, 700)), at_top: false, hero: Hero::default(), lit: Lit::default(), loading: true, empty: None, cats: Vec::new(), sources: Vec::new() }
+        Docs { sid, rows: Rows::new(0.0, 40.0, display(32.0, 500)), at_top: false, hero: Hero::default(), lit: Lit::default(), loading: true, empty: None, cats: Vec::new(), sources: Vec::new() }
     }
     fn row_for(&mut self, cx: &mut Cx, c: &Value, title: &str, items: Option<&[Value]>) -> Row {
         let svt = s(c, "source") == "svt";
@@ -607,7 +606,7 @@ impl Screen for Docs {
             ui::loading(cx, 960.0, 640.0, t!("Loading documentaries…"));
         }
         if let Some((h, p)) = self.empty.clone() {
-            cx.tx.draw(&mut cx.g, display(64.0, 800), &h, ui::EDGE, 560.0, ui::paper());
+            cx.tx.draw(&mut cx.g, display(64.0, 700), &h, ui::EDGE, 560.0, ui::paper());
             cx.tx.para(&mut cx.g, body(34.0, 400), &p, ui::EDGE, 660.0, 1100.0, 3, 44.0, ui::dust());
         }
         tabs_bar(cx, t!("Documentaries"), &[t!("Search")], None, &mut self.lit, if self.at_top { Some(0) } else { None });

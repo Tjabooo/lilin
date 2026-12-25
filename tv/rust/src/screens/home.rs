@@ -171,7 +171,7 @@ impl Screen for Home {
         self.rows.on = !self.at_top;
         self.rows.draw(cx, view);
         if self.empty {
-            let h = display(64.0, 800);
+            let h = display(64.0, 700);
             cx.tx.draw(&mut cx.g, h, t!("Your library is empty"), ui::EDGE, 300.0, ui::paper());
             cx.tx.para(&mut cx.g, body(34.0, 400), t!("Open Discover or Search above to find something to download."), ui::EDGE, 400.0, 1100.0, 3, 44.0, ui::dust());
         }

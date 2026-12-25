@@ -371,9 +371,57 @@ impl Gfx {
     }
 
     /// A box with four free corners (top-left, top-right, bottom-left, bottom-right), for slanted edges. It has no soft
-    /// edge of its own and ignores `push_clip`.
+    /// edge of its own.
     fn slant(&mut self, at: [(f32, f32); 4], uv: [(f32, f32); 4], cols: [Rgba; 4], mode: f32, kind: i32, tex: i32) {
-        if self.alpha <= 0.002 || cols.iter().all(|c| c.3 <= 0.0) || !self.batch(kind, tex) {
+        if self.alpha <= 0.002 || cols.iter().all(|c| c.3 <= 0.0) {
+            return;
+        }
+        let k = self.clip;
+        let out = |p: &(f32, f32)| p.0 < k.x || p.0 > k.r() || p.1 < k.y || p.1 > k.b();
+        if !at.iter().any(out) {
+            self.put(at, uv, cols, mode, kind, tex);
+            return;
+        }
+        let lo = |f: fn(&(f32, f32)) -> f32| at.iter().map(f).fold(f32::MAX, f32::min);
+        let hi = |f: fn(&(f32, f32)) -> f32| at.iter().map(f).fold(f32::MIN, f32::max);
+        if hi(|p| p.0) <= k.x || lo(|p| p.0) >= k.r() || hi(|p| p.1) <= k.y || lo(|p| p.1) >= k.b() {
+            return;
+        }
+        // Partly outside: cut along each side of the clip (the corners in order round the shape), then drawn as a fan.
+        type P = ((f32, f32), (f32, f32), Rgba);
+        let mut poly: Vec<P> = [0usize, 1, 3, 2].iter().map(|&i| (at[i], uv[i], cols[i])).collect();
+        let sides: [(bool, f32, f32); 4] = [(true, k.x, 1.0), (true, k.r(), -1.0), (false, k.y, 1.0), (false, k.b(), -1.0)];
+        for (across, edge, sign) in sides {
+            let d = |p: &P| (if across { p.0 .0 } else { p.0 .1 } - edge) * sign;
+            let mut next: Vec<P> = Vec::with_capacity(8);
+            for n in 0..poly.len() {
+                let (a, b) = (poly[n], poly[(n + 1) % poly.len()]);
+                let (da, db) = (d(&a), d(&b));
+                if da >= 0.0 {
+                    next.push(a);
+                }
+                if (da >= 0.0) != (db >= 0.0) {
+                    let t = da / (da - db);
+                    let l = |x: f32, y: f32| x + (y - x) * t;
+                    next.push(((l(a.0 .0, b.0 .0), l(a.0 .1, b.0 .1)), (l(a.1 .0, b.1 .0), l(a.1 .1, b.1 .1)), a.2.mix(b.2, t)));
+                }
+            }
+            poly = next;
+            if poly.len() < 3 {
+                return;
+            }
+        }
+        // Two triangles of the fan per box (the last one twice the same corner when their number is odd).
+        let mut n = 1;
+        while n + 1 < poly.len() {
+            let (o, a, b, c) = (poly[0], poly[n], poly[n + 1], poly[(n + 2).min(poly.len() - 1)]);
+            // Corners as (a, b, o, c) make the triangles a-b-o and o-b-c.
+            self.put([a.0, b.0, o.0, c.0], [a.1, b.1, o.1, c.1], [a.2, b.2, o.2, c.2], mode, kind, tex);
+            n += 2;
+        }
+    }
+    fn put(&mut self, at: [(f32, f32); 4], uv: [(f32, f32); 4], cols: [Rgba; 4], mode: f32, kind: i32, tex: i32) {
+        if !self.batch(kind, tex) {
             return;
         }
         for i in 0..4 {

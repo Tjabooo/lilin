@@ -122,9 +122,7 @@ fn tv_client() -> String {
 }
 
 fn live_dot(cx: &mut Cx, x: f32, y: f32) {
-    let r = rect(x, y, 18.0, 18.0);
-    cx.g.glow(r, 9.0, 18.0, hexa(0xFF5A4E, 0.6));
-    cx.g.round(r, 9.0, hexa(0xFF5A4E, 1.0));
+    cx.g.round(rect(x + 2.0, y + 2.0, 14.0, 14.0), 7.0, hexa(0xFF5A4E, 1.0));
 }
 
 // ---------- the guide ----------
@@ -202,7 +200,7 @@ impl Screen for Guide {
         live_dot(cx, ui::EDGE, 82.0);
         let name = cx.state.live_name.clone();
         let name = if name.is_empty() { String::from("Lilin TV") } else { name };
-        cx.tx.draw(&mut cx.g, display(46.0, 800), &name, ui::EDGE + 36.0, 60.0, ui::paper());
+        cx.tx.draw(&mut cx.g, display(46.0, 700), &name, ui::EDGE + 36.0, 60.0, ui::paper());
         cx.tx.draw_right(&mut cx.g, display(40.0, 700), &clock(now), 1920.0 - ui::EDGE, 64.0, ui::paper());
 
         let channels = cx.state.live.channels.clone();
@@ -233,18 +231,20 @@ impl Screen for Guide {
                 }
                 let focused = n == self.focus;
                 let cell = rect(ui::EDGE, y, CHAN_W - 16.0, ROW_H);
-                cx.g.round(cell, 14.0, if focused { ui::seat() } else { ui::curtain().alpha(0.75) });
+                let on = if focused { 1.0 } else { 0.0 };
+                cx.g.cut(cell, 18.0, ui::deep().mix(ui::curtain(), 0.4 + 0.6 * on));
+                cx.g.cut_ring(cell, 18.0, 2.0, ui::edge(0.16 + 0.44 * on));
                 if focused {
-                    ui::focus_ring(cx, cell, 14.0, 1.0);
+                    cx.g.fill(rect(cell.x, y + 18.0, 4.0, ROW_H - 18.0), ui::bulb());
                 }
                 let num = i(c, "number").map(|x| x.to_string()).unwrap_or_default();
-                let nf = display(36.0, 800);
-                let nw = cx.tx.draw(&mut cx.g, nf, &num, cell.x + 20.0, y + (ROW_H - nf.line()) / 2.0 - 12.0, ui::bulb());
+                let nf = display(36.0, 700);
+                let nw = cx.tx.draw(&mut cx.g, nf, &num, cell.x + 20.0, y + (ROW_H - nf.line()) / 2.0 - 12.0, ui::paper());
                 let cname = channel_name(c, &me);
                 cx.tx.draw_fit(&mut cx.g, body(26.0, 700), &cname, cell.x + 32.0 + nw, y + 18.0, cell.w - nw - 48.0, ui::paper());
                 let others = arr(c, "faces").iter().filter(|x| s(x, "name") != s(&cx.state.me, "name")).count();
                 if others > 0 {
-                    cx.tx.draw_fit(&mut cx.g, body(21.0, 400), &t!("{0} watching", others.to_string()), cell.x + 32.0 + nw, y + 56.0, cell.w - nw - 48.0, ui::bulb());
+                    cx.tx.draw_fit(&mut cx.g, body(21.0, 400), &t!("{0} watching", others.to_string()), cell.x + 32.0 + nw, y + 56.0, cell.w - nw - 48.0, ui::dust());
                 }
                 for p in arr(c, "programmes") {
                     let (ps, pe) = (f(p, "s").unwrap_or(0.0), f(p, "e").unwrap_or(0.0));
@@ -255,11 +255,9 @@ impl Screen for Guide {
                     }
                     let r = rect(lane_x + left, y, right - left - 6.0, ROW_H);
                     let airing = ps <= now && now < pe;
-                    let bg = if airing { ui::seat().alpha(0.95) } else { ui::curtain().alpha(0.6) };
-                    cx.g.round(r, 12.0, bg);
-                    if airing && focused {
-                        cx.g.ring(r, 12.0, 2.0, ui::bulb().alpha(0.7));
-                    }
+                    let k = 14.0f32.min(r.w / 3.0);
+                    cx.g.cut(r, k, ui::deep().mix(ui::curtain(), if airing { 1.0 } else { 0.35 }));
+                    cx.g.cut_ring(r, k, 2.0, ui::edge(if airing && focused { 0.6 } else if airing { 0.26 } else { 0.1 }));
                     if r.w > 60.0 {
                         cx.g.push_clip(r);
                         cx.tx.draw_fit(&mut cx.g, body(25.0, 700), s(p, "title"), r.x + 16.0, y + 18.0, r.w - 28.0, ui::paper());
@@ -274,7 +272,6 @@ impl Screen for Guide {
             // Now.
             let nx = lane_x + self.x(now, lane_w);
             if nx >= lane_x && nx <= 1920.0 - ui::EDGE {
-                cx.g.glow(rect(nx - 1.0, 196.0, 3.0, 790.0), 1.0, 10.0, ui::bulb().alpha(0.5));
                 cx.g.fill(rect(nx - 1.0, 196.0, 3.0, 790.0), ui::bulb());
             }
         }
@@ -627,8 +624,8 @@ impl LivePlayer {
             y -= h;
             let r = rect(1920.0 - ui::EDGE - w, y, w, h);
             cx.g.push_alpha(a);
-            cx.g.round(r, 20.0, ui::velvet().alpha(0.82));
-            let nw = cx.tx.draw(&mut cx.g, bold, name, r.x + 22.0, r.y + 14.0, ui::bulb());
+            cx.g.cut(r, 14.0, ui::deep().alpha(0.86));
+            let nw = cx.tx.draw(&mut cx.g, bold, name, r.x + 22.0, r.y + 14.0, ui::dust());
             for (n, l) in lines.iter().enumerate() {
                 // The name is drawn in gold over the first line's start; the rest of that line follows it.
                 let l = if n == 0 { l.get(name.len()..).unwrap_or("").trim_start() } else { l.as_str() };
@@ -713,14 +710,14 @@ impl LivePlayer {
         let pf = body(22.0, 800);
         let pw = ui::pill_w(cx, t!("Live"), pf, 16.0, 0.0);
         let pr = rect(ui::EDGE, y + 6.0, pw, 40.0);
-        cx.g.pill(pr, hexa(0xFF5A4E, 0.95));
+        cx.g.cut(pr, 8.0, hexa(0xD9382E, 1.0));
         cx.tx.draw_center(&mut cx.g, pf, &t!("Live").to_uppercase(), pr.x + pw / 2.0, pr.y + (40.0 - pf.line()) / 2.0, ui::WHITE);
         let num = i(&chan, "number").map(|n| alloc::format!("{}  ", n)).unwrap_or_default();
-        let cf = display(36.0, 800);
+        let cf = display(36.0, 700);
         let cw = cx.tx.draw(&mut cx.g, cf, &alloc::format!("{}{}", num, channel_name(&chan, &me)), pr.r() + 20.0, y, ui::paper());
         let others = arr(&self.room, "members").iter().filter(|m| s(m, "id") != self.client).count();
         if others > 0 {
-            cx.tx.draw(&mut cx.g, body(24.0, 400), &t!("{0} watching", (others + 1).to_string()), pr.r() + 44.0 + cw, y + 10.0, ui::bulb());
+            cx.tx.draw(&mut cx.g, body(24.0, 400), &t!("{0} watching", (others + 1).to_string()), pr.r() + 44.0 + cw, y + 10.0, ui::dust());
         }
         cx.tx.draw_right(&mut cx.g, display(36.0, 700), &clock(host::epoch_ms()), 1920.0 - ui::EDGE, y, ui::paper());
         let ty = y + 70.0;
@@ -779,7 +776,7 @@ impl Screen for LivePlayer {
         if !self.cues.is_empty() && !self.opening {
             let text = logic::cue_text(&self.cues, self.pos);
             if !text.is_empty() {
-                let fnt = body(52.0, 700).dark();
+                let fnt = crate::text::plain(52.0, 700).dark();
                 let lines = cx.tx.wrap(fnt, &text, 1600.0, 4);
                 let lh = 65.0;
                 let bottom = 1080.0 - if o > 0.5 && self.menu.is_none() { 330.0 } else { 90.0 };
@@ -792,8 +789,8 @@ impl Screen for LivePlayer {
         }
         // A channel number being typed.
         if !self.digits.is_empty() {
-            let df = display(96.0, 800).glow();
-            cx.tx.draw_right(&mut cx.g, df, &self.digits.clone(), 1920.0 - ui::EDGE, 70.0, ui::bulb());
+            let df = display(96.0, 700);
+            cx.tx.draw_right(&mut cx.g, df, &self.digits.clone(), 1920.0 - ui::EDGE, 70.0, ui::paper());
         }
         // Subtitles menu
         if let Some(items) = &self.menu {
@@ -801,7 +798,7 @@ impl Screen for LivePlayer {
             let r: Rect = rect(1920.0 - ui::EDGE - 580.0, 120.0, 580.0, h);
             let labels: Vec<(bool, String, bool)> = items.iter().map(|m| (m.head, m.label.clone(), m.on)).collect();
             let sel = self.menu_i;
-            ui::panel(cx, r, 28.0, hexa(0x1C1018, 0.97));
+            ui::panel(cx, r);
             cx.g.push_clip(r);
             let mut y = r.y + 24.0;
             let before: f32 = labels.iter().take(sel).map(|it| if it.0 { 52.0 } else { 62.0 }).sum();
@@ -810,22 +807,12 @@ impl Screen for LivePlayer {
             }
             for (k, (head, label, on)) in labels.iter().enumerate() {
                 if *head {
-                    cx.tx.draw(&mut cx.g, body(22.0, 700), &label.to_uppercase(), r.x + 32.0, y + 14.0, ui::dust());
+                    cx.tx.draw(&mut cx.g, body(24.0, 500), label, r.x + 32.0, y + 12.0, ui::dust());
                     y += 52.0;
                     continue;
                 }
                 let ir = rect(r.x + 24.0, y, r.w - 48.0, 58.0);
-                if k == sel {
-                    cx.g.round(ir, 12.0, ui::seat());
-                    cx.g.ring(ir, 12.0, 3.0, ui::bulb());
-                }
-                let lf = body(30.0, 400);
-                cx.tx.draw_fit(&mut cx.g, lf, label, ir.x + 20.0, ir.y + (58.0 - lf.line()) / 2.0, ir.w - 70.0, ui::paper());
-                if *on {
-                    let dot = rect(ir.r() - 34.0, ir.y + 22.0, 14.0, 14.0);
-                    cx.g.glow(dot, 7.0, 12.0, ui::bulb().alpha(0.8));
-                    cx.g.round(dot, 7.0, ui::bulb());
-                }
+                ui::line_item(cx, ir, label, body(28.0, 500), if k == sel { 1.0 } else { 0.0 }, *on);
                 y += 62.0;
             }
             cx.g.pop_clip();
@@ -837,18 +824,13 @@ impl Screen for LivePlayer {
             let w = lines.iter().map(|l| cx.tx.width(fnt, l)).fold(0.0f32, f32::max) + 72.0;
             let h = lines.len() as f32 * 42.0 + 40.0 + if self.failed { 0.0 } else { 40.0 };
             let r = rect(960.0 - w / 2.0, 540.0 - h / 2.0, w, h);
-            cx.g.round(r, 14.0, hexa(0x140A10, 0.85));
+            cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
+            cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
             for (n, l) in lines.iter().enumerate() {
                 cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, if self.failed { ui::alert() } else { ui::paper() });
             }
             if !self.failed {
-                for k in 0..3 {
-                    let ph = ((cx.now / 420.0) as f32 - k as f32 * 0.6) % 3.0;
-                    let lit = if ph < 1.0 { 0.35 + 0.65 * libm::sinf(ph * core::f32::consts::PI) } else { 0.35 };
-                    let d = rect(960.0 - 40.0 + k as f32 * 34.0 - 6.0, r.b() - 34.0, 12.0, 12.0);
-                    cx.g.round(d, 6.0, ui::bulb().alpha(lit));
-                }
-                cx.ambient = true;
+                ui::ripple(cx, 960.0, r.b() - 30.0, 150.0);
             }
         }
     }

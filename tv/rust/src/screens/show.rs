@@ -1,6 +1,6 @@
 //! A show in your library: its seasons and the episodes you have, starting where you left off.
 use super::title::{page_backdrop, strip};
-use crate::gfx::{hexa, rect};
+use crate::gfx::rect;
 use crate::host;
 use crate::logic::{self, Pending};
 use crate::text::{body, display};
@@ -91,7 +91,7 @@ impl Screen for ShowScreen {
                 y += 168.0;
             }
         } else {
-            let f = display(84.0, 800);
+            let f = display(80.0, 700);
             cx.tx.draw_fit(&mut cx.g, f, &name, x - 3.0, y, 1300.0, ui::paper());
             y += 100.0;
         }
@@ -150,20 +150,23 @@ impl Screen for ShowScreen {
             let busy = crate::util::b(e, "converting");
             cx.g.push_alpha(if busy { 0.5 } else { 1.0 });
             if lit > 0.0 {
-                cx.g.glow(r, 20.0, 40.0, ui::bulb().alpha(0.25 * lit));
-                cx.g.round(r, 20.0, ui::seat().alpha(0.92 * lit));
-                cx.g.ring(r, 20.0, 3.0, ui::bulb().alpha(lit));
+                cx.g.push_alpha(lit);
+                cx.g.cut(r, super::browse::CUT, ui::deep().mix(ui::curtain(), 1.0));
+                cx.g.cut_ring(r, super::browse::CUT, 2.0, ui::edge(0.6));
+                cx.g.fill(rect(r.x, r.y + super::browse::CUT, 4.0, r.h - super::browse::CUT), ui::bulb());
+                cx.g.pop_alpha();
             }
             let art = rect(r.x + 14.0, r.y + 14.0, 320.0, 180.0);
             let still = String::from(s(e, "still"));
             let pic = if still.is_empty() { back.clone() } else { still };
-            ui::picture(cx, &pic, art, 12.0, Some(ui::seat()), 1.0);
+            ui::picture(cx, &pic, art, 20.0, Some(ui::curtain()), 0.78 + 0.22 * lit);
+            cx.g.cut_ring(art, 20.0, 2.0, ui::edge(0.16));
             let p = progress.get(logic::progress_ref(e));
             let ok = logic::resumable(p);
             if ok {
                 let p = p.unwrap();
                 let frac = (f(p, "time").unwrap_or(0.0) / f(p, "duration").unwrap_or(1.0)) as f32;
-                ui::bar(cx, rect(art.x + 12.0, art.b() - 17.0, art.w - 24.0, 7.0), Some(frac), hexa(0xFFFFFF, 0.28));
+                ui::bar(cx, rect(art.x, art.b() - 6.0, art.w - 20.0, 6.0), Some(frac), ui::edge(0.24));
             }
             let mut label = t!("Episode {0}", crate::util::id(e, "episode"));
             if ok {
@@ -186,7 +189,7 @@ impl Screen for ShowScreen {
             let tx0 = art.r() + 32.0;
             cx.tx.draw(&mut cx.g, body(24.0, 400), &label, tx0, r.y + 62.0, ui::dust());
             let en = if s(e, "episodeName").is_empty() { logic::episode_label(e) } else { String::from(s(e, "episodeName")) };
-            cx.tx.draw_fit(&mut cx.g, body(34.0, 700), &en, tx0, r.y + 96.0, 900.0, ui::paper().mix(ui::WHITE, lit));
+            cx.tx.draw_fit(&mut cx.g, body(34.0, if lit > 0.5 { 700 } else { 500 }), &en, tx0, r.y + 96.0, 900.0, ui::dust().mix(ui::paper(), 0.35 + 0.65 * lit));
             cx.g.pop_alpha();
         }
         cx.g.pop_clip();

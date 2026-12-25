@@ -86,10 +86,8 @@ impl Screen for CamAsk {
         cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), ui::deep().alpha(0.9 * a));
         cx.g.push_alpha(a);
         let r = rect(460.0, 270.0 + 20.0 * (1.0 - a), 1000.0, 540.0);
-        ui::shadow(cx, r, 30.0, 100.0, 0.6);
-        cx.g.round_v(r, 30.0, ui::seat(), ui::curtain());
-        cx.g.ring(r, 30.0, 2.0, ui::hair());
-        cx.tx.draw_fit(&mut cx.g, display(44.0, 800), t!("Only a cinema recording so far"), r.x + 56.0, r.y + 50.0, r.w - 112.0, ui::paper());
+        ui::panel(cx, r);
+        cx.tx.draw_fit(&mut cx.g, display(44.0, 700), t!("Only a cinema recording so far"), r.x + 56.0, r.y + 50.0, r.w - 112.0, ui::paper());
         cx.tx.para(&mut cx.g, body(28.0, 400), t!("Someone filmed this in a cinema, so the picture and sound are poor. A proper copy usually turns up once it’s out to stream or buy."),
             r.x + 56.0, r.y + 124.0, r.w - 112.0, 3, 38.0, ui::dust());
         self.lit.focus(self.choice as u64 + 1);
@@ -97,13 +95,9 @@ impl Screen for CamAsk {
         let labels = [t!("Play the cinema recording"), t!("Back")];
         let f = body(32.0, 700);
         for (n, l) in labels.iter().enumerate() {
-            let b = rect(r.x + 56.0, r.y + 270.0 + n as f32 * 108.0, r.w - 112.0, 92.0);
+            let b = rect(r.x + 56.0, r.y + 270.0 + n as f32 * 112.0, r.w - 112.0, 84.0);
             let lit = self.lit.get(n as u64 + 1);
-            if lit > 0.0 {
-                cx.g.glow(b, 46.0, 40.0, ui::bulb().alpha(0.35 * lit));
-            }
-            cx.g.pill(b, ui::paper().alpha(0.08).mix(ui::bulb(), lit));
-            cx.tx.draw(&mut cx.g, f, l, b.x + 34.0, b.y + (92.0 - f.line()) / 2.0, ui::paper().mix(ui::on_bulb(), lit));
+            ui::pill(cx, b, l, f, ui::Pill::Plain, lit);
         }
         cx.g.pop_alpha();
     }
@@ -312,12 +306,11 @@ impl Screen for Ready {
         y += 24.0;
         if filled.is_none() {
             // No logo art: a thin bar says how far along it is (with one, the logo is the bar).
-            let r = rect(x, y, 760.0, 8.0);
-            cx.g.glow(r, 4.0, 14.0, ui::bulb().alpha(0.2));
-            ui::bar(cx, r, Some(progress), ui::paper().alpha(0.14));
+            let r = rect(x, y, 760.0, 6.0);
+            ui::bar(cx, r, Some(progress), ui::edge(0.18));
         }
         y += 34.0;
-        cx.tx.para(&mut cx.g, display(38.0, 700), &line, x, y, 1100.0, 2, 46.0, if failed { ui::alert() } else { ui::paper() });
+        cx.tx.para(&mut cx.g, display(38.0, 500), &line, x, y, 1100.0, 2, 46.0, if failed { ui::alert() } else { ui::paper() });
         y += 58.0;
         if !hint.is_empty() {
             cx.tx.draw_fit(&mut cx.g, body(28.0, 400), &hint, x, y, 1100.0, ui::dust());

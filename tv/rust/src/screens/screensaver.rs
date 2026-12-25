@@ -7,7 +7,7 @@
 //! The wait (Off, 5 or 15 minutes) is kept on this TV, set in Settings under Who’s watching? (`Settings` below).
 use crate::gfx::{hexa, rect, SCREEN};
 use crate::host;
-use crate::text::{body, display};
+use crate::text::display;
 use crate::ui::{self, Lit, WHITE};
 use crate::util::{arr, f, i, s};
 use crate::{key, t, updates, AppJob, Cx, Key, Nav, Res, Screen};
@@ -318,7 +318,7 @@ impl Saver {
         let (dx, dy) = drift(k, 1);
         let x = ui::EDGE + 40.0 + dx * 56.0;
         let bottom = 1080.0 - 132.0 + dy * 30.0;
-        let lf = body(32.0, 600).dark();
+        let lf = crate::text::plain(32.0, 600).dark();
         let line_y = bottom - lf.line();
         let above = if sl.line.is_empty() { bottom } else { line_y - 22.0 };
         cx.g.push_alpha(a);
@@ -346,7 +346,7 @@ impl Saver {
         }
         if k == 1 {
             // The first slide says what OK does; later ones keep quiet.
-            cx.tx.draw(&mut cx.g, body(24.0, 500).dark(), t!("Press OK to open"), x, bottom + 18.0, WHITE.alpha(0.5));
+            cx.tx.draw(&mut cx.g, crate::text::plain(24.0, 500).dark(), t!("Press OK to open"), x, bottom + 18.0, WHITE.alpha(0.5));
         }
         cx.g.pop_alpha();
     }

@@ -1,6 +1,6 @@
 //! Lilin's look on the TV (docs/design/revamp.md): a velvet room lit from above, Bricolage Grotesque for
 //! titles, the gold bulb for focus and progress only. Shared pieces every screen draws with.
-use crate::gfx::{hex, hexa, rect, Rect, Rgba, SCREEN};
+use crate::gfx::{hex, rect, Rect, Rgba, SCREEN};
 use crate::img;
 use crate::text::{body, display, Font};
 use crate::Cx;
@@ -8,7 +8,11 @@ use alloc::collections::BTreeMap;
 
 // The palette: Lilin's own (ink, bone and signal red) unless the person picked another theme in
 // Settings → Appearance (theme.rs maps the web's themes onto these names). Read through the functions below.
-pub use crate::theme::{alert, bulb, bulb_dim, curtain, deep, dust, glow_light, hair, line, on_bulb, paper, seat, velvet};
+pub use crate::theme::{alert, bulb, curtain, deep, dust, hair, line, on_bulb, paper, seat};
+/// The room itself: flat, near black (or near white), the same behind every screen.
+pub fn velvet() -> Rgba {
+    deep()
+}
 pub const WHITE: Rgba = hex(0xFFFFFF);
 pub const EDGE: f32 = 96.0;
 
@@ -103,23 +107,9 @@ impl Lit {
     }
 }
 
-/// The room: deep velvet with warm light from above. Full screen, drawn under everything.
+/// The room: one flat colour. Full screen, drawn under everything.
 pub fn room(cx: &mut Cx) {
-    let g = &mut cx.g;
-    g.vgrad(SCREEN, &[(0.0, velvet()), (1.0, deep())]);
-    g.light(rect(960.0 - 1500.0, -160.0 - 700.0, 3000.0, 1400.0), glow_light());
-}
-
-/// A row of lilin bulbs, centred on cx.
-pub fn bulbs(cx: &mut Cx, mid: f32, y: f32, n: usize, lit: f32) {
-    let step = 33.0;
-    let x0 = mid - step * (n as f32 - 1.0) / 2.0;
-    for i in 0..n {
-        let x = x0 + i as f32 * step;
-        let r = rect(x - 5.0, y - 5.0, 10.0, 10.0);
-        cx.g.glow(r, 5.0, 16.0, bulb().alpha(0.35 * lit));
-        cx.g.round(r, 5.0, bulb().alpha(lit));
-    }
+    cx.g.fill(SCREEN, deep());
 }
 
 /// Lilin's wordmark (the drawn LiLiN capitals, public/tv-rs/wordmark.png: white, tinted here), in the text's
@@ -140,36 +130,24 @@ pub fn wordmark(cx: &mut Cx, x: f32, y: f32, size: f32) -> f32 {
     }
     w
 }
-/// A tick in a round badge (an episode you've watched), size px wide, top-left at (x, y).
+/// A tick, `size` px wide, in the middle of (x, y).
+pub fn tick(cx: &mut Cx, x: f32, y: f32, size: f32, c: Rgba) {
+    let k = size / 23.0;
+    let w = (3.0 * k).max(2.0);
+    cx.g.stroke(&[(x - 11.5 * k, y + 1.0 * k), (x - 3.5 * k, y + 9.0 * k)], w, c);
+    cx.g.stroke(&[(x - 4.5 * k, y + 9.0 * k), (x + 11.5 * k, y - 8.0 * k)], w, c);
+}
+/// A tick in a small cut badge (an episode you've watched), size px wide, top-left at (x, y).
 pub fn tick_badge(cx: &mut Cx, x: f32, y: f32, size: f32) {
     let r = rect(x, y, size, size);
-    cx.g.glow(r, size / 2.0, 14.0, hexa(0x000000, 0.35));
-    cx.g.round(r, size / 2.0, bulb());
-    // The tick as a stroke of small round dots (the renderer draws boxes, not lines).
-    let k = size / 44.0;
-    let (ax, ay) = (x + 13.0 * k, y + 23.0 * k);
-    let (bx, by) = (x + 19.5 * k, y + 29.5 * k);
-    let (cx2, cy2) = (x + 31.5 * k, y + 15.5 * k);
-    let dot = 4.6 * k;
-    let mut seg = |x0: f32, y0: f32, x1: f32, y1: f32| {
-        let len = libm::sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-        let n = (len / (0.9 * k)).max(1.0) as usize;
-        for i in 0..=n {
-            let t = i as f32 / n as f32;
-            let px = x0 + (x1 - x0) * t;
-            let py = y0 + (y1 - y0) * t;
-            cx.g.round(rect(px - dot / 2.0, py - dot / 2.0, dot, dot), dot / 2.0, on_bulb());
-        }
-    };
-    seg(ax, ay, bx, by);
-    seg(bx, by, cx2, cy2);
+    cx.g.cut(r, size * 0.2, deep());
+    cx.g.cut_ring(r, size * 0.2, 2.0, edge(0.35));
+    tick(cx, x + size / 2.0, y + size / 2.0, size * 0.44, paper());
 }
-/// A screen's heading: the wordmark, a short red rule and the section's name (Discover, Search…).
+/// A screen's heading: the wordmark and the section's name (Discover, Search…).
 pub fn brand(cx: &mut Cx, name: &str, y: f32) {
     let w = wordmark(cx, EDGE, y, 46.0);
-    let x = EDGE + w + 26.0;
-    cx.g.round(rect(x, y + 17.0, 3.0, 32.0), 1.5, bulb());
-    cx.tx.draw(&mut cx.g, display(40.0, 700), name, x + 26.0, y + 4.0, paper());
+    cx.tx.draw(&mut cx.g, display(32.0, 500), name, EDGE + w + 28.0, y + 9.0, dust());
 }
 /// The screen's light: a thin line in the accent, glowing (the icon's horizon, under the wordmark).
 pub fn signal_line(cx: &mut Cx, mid: f32, y: f32, w: f32, lit: f32) {
@@ -178,26 +156,10 @@ pub fn signal_line(cx: &mut Cx, mid: f32, y: f32, w: f32, lit: f32) {
     cx.g.round(r, 1.5, bulb().alpha(lit));
 }
 
-/// The gold focus: a ring just outside `r` and a warm glow.
-pub fn focus_ring(cx: &mut Cx, r: Rect, radius: f32, lit: f32) {
-    if lit <= 0.0 {
-        return;
-    }
-    cx.g.glow(r, radius, 46.0, bulb().alpha(0.40 * lit));
-    cx.g.ring(r.grow(5.0), radius + 5.0, 5.0, bulb().alpha(lit));
-}
-
-/// `shadow` and `focus_ring` for a card that is solid all over: not painted behind it (a screen has thirty of them).
-pub fn card_shadow(cx: &mut Cx, r: Rect, radius: f32, blur: f32, a: f32, lit: f32) {
-    cx.g.glow_around(r.shift(0.0, blur * 0.4), radius, blur, hexa(0x000000, a), r);
-    if lit > 0.0 {
-        cx.g.glow_around(r, radius, 46.0, bulb().alpha(0.40 * lit), r);
-        cx.g.ring(r.grow(5.0), radius + 5.0, 5.0, bulb().alpha(lit));
-    }
-}
-
-pub fn shadow(cx: &mut Cx, r: Rect, radius: f32, blur: f32, a: f32) {
-    cx.g.glow(r.shift(0.0, blur * 0.4), radius, blur, hexa(0x000000, a));
+/// A dark or light veil under words on a picture.
+pub fn label_box(cx: &mut Cx, r: Rect, c: Rgba) {
+    cx.g.cut(r, 7.0, c);
+    cx.g.cut_ring(r, 7.0, 2.0, edge(0.25));
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -208,30 +170,56 @@ pub enum Pill {
     /// Play: the one gold button (outlined in gold until it has focus).
     Gold,
 }
-/// A rounded button: gold when focused (lit 0..1), paper when it's the main action.
+/// A button in the quiet look: cut corners, a thin edge, brighter with focus (lit 0..1) and the accent's line under
+/// it. `Primary`: the choice in force among several. `Gold`: the main thing to do here, filled.
 pub fn pill(cx: &mut Cx, r: Rect, label: &str, f: Font, kind: Pill, lit: f32) {
-    let r = r.scale(1.0 + 0.04 * lit);
-    let (bg, fg, border) = match kind {
-        Pill::Primary => (paper(), on_bulb(), paper()),
-        Pill::Plain => (paper().alpha(0.12), paper(), paper().alpha(0.16)),
-        Pill::Quiet => (curtain().alpha(0.9), paper(), hair()),
-        Pill::Gold => (bulb().alpha(0.16), bulb(), bulb()),
-    };
-    if lit > 0.0 {
-        cx.g.glow(r, r.h / 2.0, 44.0, bulb().alpha(0.45 * lit));
-    }
-    let bg = bg.mix(bulb(), lit);
-    let fg = fg.mix(on_bulb(), lit);
-    let border = border.mix(bulb(), lit);
-    cx.g.pill(r, bg);
-    cx.g.ring(r, r.h / 2.0, 2.0, border);
-    let w = cx.tx.width(f, label);
-    let lh = f.line();
-    let max = r.w - 24.0;
-    if w > max {
-        cx.tx.draw_fit(&mut cx.g, f, label, r.x + 12.0, r.y + (r.h - lh) / 2.0, max, fg);
+    let r = rect(libm::roundf(r.x), libm::roundf(r.y), libm::roundf(r.w), libm::roundf(r.h));
+    let k = libm::roundf((r.h * 0.19).min(16.0));
+    if kind == Pill::Quiet {
+        // At rest only its words; the box comes with the focus.
+        cx.g.push_alpha(lit);
+        cx.g.cut(r, k, deep().mix(curtain(), 1.0));
+        cx.g.cut_ring(r, k, 2.0, edge(0.6));
+        cx.g.pop_alpha();
     } else {
-        cx.tx.draw(&mut cx.g, f, label, r.x + (r.w - w) / 2.0, r.y + (r.h - lh) / 2.0, fg);
+        let (bg, e) = match kind {
+            Pill::Gold => (deep().mix(paper(), 0.88 + 0.12 * lit), 0.88 + 0.12 * lit),
+            Pill::Primary => (deep().mix(curtain(), 1.0), 0.34 + 0.26 * lit),
+            _ => (deep().mix(curtain(), 0.4 + 0.6 * lit), 0.2 + 0.4 * lit),
+        };
+        cx.g.cut(r, k, bg);
+        cx.g.cut_ring(r, k, 2.0, edge(e));
+    }
+    let fg = match kind {
+        Pill::Gold => deep(),
+        Pill::Primary => paper(),
+        Pill::Plain => dust().mix(paper(), 0.6 + 0.4 * lit),
+        Pill::Quiet => dust().mix(paper(), 0.4 + 0.6 * lit),
+    };
+    under(cx, r, lit);
+    let f = Font { weight: if lit > 0.5 || matches!(kind, Pill::Primary | Pill::Gold) { 700 } else { 500 }, ..f };
+    let max = r.w - 24.0;
+    let label = cx.tx.fit(f, label, max);
+    cx.tx.draw_center(&mut cx.g, f, &label, r.x + r.w / 2.0, r.y + (r.h - f.line()) / 2.0, fg);
+}
+/// The accent's line under something with focus.
+pub fn under(cx: &mut Cx, r: Rect, lit: f32) {
+    if lit > 0.0 {
+        cx.g.fill(rect(r.x, r.b() + 8.0, r.w, 4.0), bulb().alpha(lit));
+    }
+}
+/// One line of a list or a dialog: its words on the left, the same edges as a button. `ticked`: the choice in force.
+pub fn line_item(cx: &mut Cx, r: Rect, label: &str, f: Font, lit: f32, ticked: bool) {
+    let k = libm::roundf((r.h * 0.19).min(16.0));
+    if lit > 0.0 {
+        cx.g.cut(r, k, deep().mix(seat(), 0.8 * lit));
+        cx.g.cut_ring(r, k, 2.0, edge(0.12 + 0.48 * lit));
+        cx.g.fill(rect(r.x, r.y + k, 4.0, r.h - k), bulb().alpha(lit));
+    }
+    let f = Font { weight: if lit > 0.5 || ticked { 700 } else { 500 }, ..f };
+    cx.tx.draw_fit(&mut cx.g, f, label, r.x + 26.0, r.y + (r.h - f.line()) / 2.0, r.w - 84.0, dust().mix(paper(), if ticked { 1.0 } else { lit }));
+    if ticked {
+        tick(cx, r.r() - 32.0, r.y + r.h / 2.0, 22.0, paper());
     }
 }
 /// The width a pill needs for its label.
@@ -269,26 +257,17 @@ pub fn cut_button(cx: &mut Cx, r: Rect, label: &str, lit: f32, ticked: bool) {
 }
 /// The line across the screen: a quiet wave that settles flat, in the accent, `half` px each way around `mid`.
 pub fn signal(cx: &mut Cx, mid: f32, half: f32) {
-    let flat = half + 16.0;
-    let pts: alloc::vec::Vec<(f32, f32)> = (0..=192)
-        .map(|i| {
-            let x = i as f32 * 10.0;
-            let amp = 15.0 * smooth(flat, flat + 190.0, libm::fabsf(x - mid));
-            (x, LINE_Y + amp * libm::sinf((x - mid * 0.2) / 30.0))
-        })
-        .collect();
-    cx.g.stroke(&pts, 2.0, edge(0.2));
-    cx.g.fill(rect(mid - half, LINE_Y - 2.0, half * 2.0, 4.0), bulb());
+    wave(cx, 0.0, 1920.0, LINE_Y, 15.0, mid, half);
 }
 
 /// A thin progress bar; `None` = nobody knows yet (a stripe moves back and forth).
 pub fn bar(cx: &mut Cx, r: Rect, p: Option<f32>, track: Rgba) {
-    cx.g.round(r, r.h / 2.0, track);
+    cx.g.fill(r, track);
     match p {
         Some(p) => {
             let w = r.w * p.clamp(0.0, 1.0);
             if w > 0.5 {
-                cx.g.round(rect(r.x, r.y, w.max(r.h), r.h), r.h / 2.0, bulb());
+                cx.g.fill(rect(r.x, r.y, w, r.h), bulb());
             }
         }
         None => {
@@ -297,7 +276,7 @@ pub fn bar(cx: &mut Cx, r: Rect, p: Option<f32>, track: Rgba) {
             let t = t * t * (3.0 - 2.0 * t);
             let w = r.w * 0.3;
             cx.g.push_clip(r);
-            cx.g.round(rect(r.x + (r.w - w) * t, r.y, w, r.h), r.h / 2.0, bulb());
+            cx.g.fill(rect(r.x + (r.w - w) * t, r.y, w, r.h), bulb());
             cx.g.pop_clip();
             cx.ambient = true;
         }
@@ -306,8 +285,13 @@ pub fn bar(cx: &mut Cx, r: Rect, p: Option<f32>, track: Rgba) {
 
 /// A picture covering `r`, rounded, fading in when it arrives. Placeholder: `bg` (None = nothing).
 pub fn picture(cx: &mut Cx, url: &str, r: Rect, radius: f32, bg: Option<Rgba>, alpha: f32) -> bool {
+    // `radius` 0: a plain box; anything else: how far in the corners are cut.
     if let Some(bg) = bg {
-        cx.g.round(r, radius, bg.alpha(alpha));
+        if radius > 0.0 {
+            cx.g.cut(r, radius, bg.alpha(alpha));
+        } else {
+            cx.g.fill(r, bg.alpha(alpha));
+        }
     }
     if url.is_empty() || !cx.g.visible(&r) {
         return false;
@@ -315,7 +299,11 @@ pub fn picture(cx: &mut Cx, url: &str, r: Rect, radius: f32, bg: Option<Rgba>, a
     match cx.picture(url) {
         Some(p) => {
             let uv = img::cover(p.w, p.h, r.w, r.h);
-            cx.g.image(p.id, r, uv, radius, WHITE.alpha(p.fade * alpha));
+            if radius > 0.0 {
+                cx.g.cut_image(p.id, r, uv, radius, WHITE.alpha(p.fade * alpha));
+            } else {
+                cx.g.image(p.id, r, uv, 0.0, WHITE.alpha(p.fade * alpha));
+            }
             true
         }
         None => false,
@@ -396,45 +384,85 @@ pub fn toast(cx: &mut Cx) {
     }
     let a = a.clamp(0.0, 1.0);
     let f = body(28.0, 700);
-    let w = cx.tx.width(f, &text).min(1500.0) + 36.0 + 30.0 + 26.0;
+    let w = cx.tx.width(f, &text).min(1500.0) + 72.0;
     let y = 64.0 - 20.0 * (1.0 - a);
-    let r = rect(960.0 - w / 2.0, y, w, 70.0);
+    let r = rect(960.0 - w / 2.0, y, w, 72.0);
     cx.g.push_alpha(a);
-    shadow(cx, r, 35.0, 50.0, 0.5);
-    cx.g.pill(r, paper());
-    let dot = rect(r.x + 30.0, r.y + 29.0, 12.0, 12.0);
-    cx.g.glow(dot, 6.0, 10.0, bulb().alpha(0.8));
-    cx.g.round(dot, 6.0, bulb());
-    cx.tx.draw_fit(&mut cx.g, f, &text, r.x + 56.0, r.y + (70.0 - f.line()) / 2.0, 1500.0, on_bulb());
+    cx.g.cut(r, 14.0, deep().mix(curtain(), 0.8));
+    cx.g.cut_ring(r, 14.0, 2.0, edge(0.35));
+    cx.g.fill(rect(r.x, r.b() + 8.0, r.w, 4.0), bulb());
+    cx.tx.draw_fit(&mut cx.g, f, &text, r.x + 36.0, r.y + (72.0 - f.line()) / 2.0, 1500.0, paper());
     cx.g.pop_alpha();
 }
 
-/// A dark panel with a hairline edge and a deep shadow (dialogs, menus, cards over video).
-pub fn panel(cx: &mut Cx, r: Rect, radius: f32, bg: Rgba) {
-    shadow(cx, r, radius, 80.0, 0.55);
-    cx.g.round(r, radius, bg);
-    cx.g.ring(r, radius, 2.0, hair());
+/// A panel over a screen or a video (dialogs, menus, cards): flat, cut corners, a thin edge.
+pub fn panel(cx: &mut Cx, r: Rect) {
+    cx.g.cut(r, 32.0, deep().mix(curtain(), 0.6));
+    cx.g.cut_ring(r, 32.0, 2.0, edge(0.2));
 }
 
-/// "Loading…" with three breathing bulbs.
+/// "Loading…" with a short wave that runs until it's done.
 pub fn loading(cx: &mut Cx, mid: f32, y: f32, label: &str) {
-    let f = body(28.0, 400);
+    let f = body(28.0, 500);
     cx.tx.draw_center(&mut cx.g, f, label, mid, y, dust());
-    for i in 0..3 {
-        let ph = ((cx.now / 420.0) as f32 - i as f32 * 0.6) % 3.0;
-        let lit = if ph < 1.0 { 0.35 + 0.65 * libm::sinf(ph * core::f32::consts::PI) } else { 0.35 };
-        let r = rect(mid - 40.0 + i as f32 * 34.0 - 6.0, y + 52.0, 12.0, 12.0);
-        cx.g.glow(r, 6.0, 14.0, bulb().alpha(0.3 * lit));
-        cx.g.round(r, 6.0, bulb().alpha(lit));
-    }
+    ripple(cx, mid, y + 62.0, 180.0);
+}
+/// A short running wave, `w` px wide: something is on its way.
+pub fn ripple(cx: &mut Cx, mid: f32, y: f32, w: f32) {
+    let ph = (cx.now / 220.0) % (2.0 * core::f64::consts::PI);
+    let n = (w / 6.0) as usize;
+    let pts: alloc::vec::Vec<(f32, f32)> = (0..=n)
+        .map(|i| {
+            let t = i as f32 / n as f32;
+            (mid - w / 2.0 + w * t, y + 9.0 * libm::sinf(t * core::f32::consts::PI) * libm::sinf(w * t / 14.0 - ph as f32))
+        })
+        .collect();
+    cx.g.stroke(&pts, 3.0, bulb());
     cx.ambient = true;
 }
 
-/// The little gold dot that starts a meta line.
-pub fn meta_dot(cx: &mut Cx, x: f32, y: f32) {
-    let r = rect(x, y, 11.0, 11.0);
-    cx.g.glow(r, 5.5, 12.0, bulb().alpha(0.7));
-    cx.g.round(r, 5.5, bulb());
+/// The wave under the row in use: it lies flat, in the accent, below whatever has focus and slides along with it.
+#[derive(Default)]
+pub struct Wave {
+    row: u64,
+    mid: Ease,
+    half: Ease,
+    shown: Ease,
+}
+impl Wave {
+    /// `row`: which row it's under (0: none); on another one it fades in anew. From `x0` to `x1`, at `y`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(&mut self, cx: &mut Cx, row: u64, x0: f32, x1: f32, y: f32, mid: f32, half: f32) {
+        if row == 0 {
+            self.row = 0;
+            return;
+        }
+        if row != self.row {
+            self.row = row;
+            self.mid.jump(mid);
+            self.half.jump(half);
+            self.shown.jump(0.0);
+        }
+        self.mid.set(mid);
+        self.half.set(half);
+        self.shown.set(1.0);
+        let (m, h, a) = (self.mid.step(cx, 14.0), self.half.step(cx, 14.0), self.shown.step01(cx, 9.0));
+        cx.g.push_alpha(a);
+        wave(cx, x0, x1, y, 8.0, m, h);
+        cx.g.pop_alpha();
+    }
+}
+fn wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f32) {
+    let flat = half + 12.0;
+    let n = libm::ceilf((x1 - x0) / 10.0).max(1.0) as usize;
+    let pts: alloc::vec::Vec<(f32, f32)> = (0..=n)
+        .map(|i| {
+            let x = x0 + (x1 - x0) * i as f32 / n as f32;
+            (x, y + high * smooth(flat, flat + 190.0, libm::fabsf(x - mid)) * libm::sinf((x - mid * 0.2) / 30.0))
+        })
+        .collect();
+    cx.g.stroke(&pts, 2.0, edge(0.2));
+    cx.g.fill(rect(mid - half, y - 2.0, half * 2.0, 4.0), bulb());
 }
 
 /// A backdrop that follows the focus: it switches once the focus has rested a moment (pictures are slow

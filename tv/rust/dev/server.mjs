@@ -110,6 +110,8 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/javascript' });
     return res.end(fs.readFileSync(path.join(root, 'tv/tizen/shell.js')));
   }
+  // A profile waiting for a real TV is handed over once: never fetch it from here.
+  if (url.pathname === '/api/tv/profiles/inbox') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"device":null,"profiles":[]}'); }
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/c/')) {
     // Subtitles: the TV asks the server to fetch them on every play; that only fills its cache.
     // Allowed writes: subtitles, and watching a Live TV channel (tune in, heartbeats, leave: room membership only).

@@ -2,7 +2,7 @@
 //! here and adds it when it isn't. Saved copies join the library like any download.
 use super::browse;
 use super::title::{page_backdrop, strip};
-use crate::gfx::{hexa, rect};
+use crate::gfx::rect;
 use crate::logic;
 use crate::text::{body, display};
 use crate::ui::{self, Ease, Lit};
@@ -213,14 +213,14 @@ impl Screen for SvtScreen {
     }
     fn draw(&mut self, cx: &mut Cx) {
         let back = String::from(s(&self.t, "backdrop"));
-        page_backdrop(cx, &back, 0.75);
+        page_backdrop(cx, &back, 0.62);
         let x = ui::EDGE;
         let mut y = 76.0;
         let title = String::from(match &self.data {
             Some(d) if !s(d, "title").is_empty() => s(d, "title"),
             _ => s(&self.t, "title"),
         });
-        cx.tx.draw_fit(&mut cx.g, display(64.0, 800), &title, x - 3.0, y, 1500.0, ui::paper());
+        cx.tx.draw_fit(&mut cx.g, display(64.0, 700), &title, x - 3.0, y, 1500.0, ui::paper());
         y += 84.0;
         let meta = match &self.data {
             Some(d) => {
@@ -230,8 +230,7 @@ impl Screen for SvtScreen {
             }
             None => String::from(t!("Free on SVT Play")),
         };
-        ui::meta_dot(cx, x + 1.0, y + 13.0);
-        cx.tx.draw_fit(&mut cx.g, body(26.0, 700), &meta, x + 25.0, y, 1200.0, ui::paper().alpha(0.86));
+        cx.tx.draw_fit(&mut cx.g, body(26.0, 500), &meta, x, y, 1200.0, ui::dust().mix(ui::paper(), 0.5));
         y += 50.0;
         let ov = match &self.data {
             Some(d) if !s(d, "overview").is_empty() => String::from(s(d, "overview")),
@@ -276,7 +275,7 @@ impl Screen for SvtScreen {
         let pf = body(30.0, 700);
         let w = ui::pill_w(cx, &label, pf, 34.0, 270.0);
         let lit = self.lit.get(1);
-        ui::pill(cx, rect(x, y, w, 78.0), &label, pf, ui::Pill::Primary, lit);
+        ui::pill(cx, rect(x, y, w, 78.0), &label, pf, ui::Pill::Gold, lit);
         y += 96.0;
         let p = browse::pending_for_path(cx, &self.path);
         if let Some(p) = p {
@@ -300,20 +299,23 @@ impl Screen for SvtScreen {
             let r = rect(x, top + n as f32 * item_h - ly, 1500.0, 155.0);
             let lit = self.lit.get(2000 + n as u64);
             if lit > 0.0 {
-                cx.g.glow(r, 20.0, 40.0, ui::bulb().alpha(0.25 * lit));
-                cx.g.round(r, 20.0, ui::seat().alpha(0.92 * lit));
-                cx.g.ring(r, 20.0, 3.0, ui::bulb().alpha(lit));
+                cx.g.push_alpha(lit);
+                cx.g.cut(r, browse::CUT, ui::deep().mix(ui::curtain(), 1.0));
+                cx.g.cut_ring(r, browse::CUT, 2.0, ui::edge(0.6));
+                cx.g.fill(rect(r.x, r.y + browse::CUT, 4.0, r.h - browse::CUT), ui::bulb());
+                cx.g.pop_alpha();
             }
             let art = rect(r.x + 14.0, r.y + 10.0, 240.0, 135.0);
             let still = String::from(s(e, "still"));
-            ui::picture(cx, &still, art, 12.0, Some(ui::seat()), 1.0);
+            ui::picture(cx, &still, art, 18.0, Some(ui::curtain()), 0.78 + 0.22 * lit);
+            cx.g.cut_ring(art, 18.0, 2.0, ui::edge(0.16));
             if s(e, "status") == "queued" {
                 let p = f(e, "progress").unwrap_or(0.0) as f32;
-                ui::bar(cx, rect(art.x + 12.0, art.b() - 17.0, art.w - 24.0, 7.0), Some(p), hexa(0xFFFFFF, 0.28));
+                ui::bar(cx, rect(art.x, art.b() - 6.0, art.w - 18.0, 6.0), Some(p), ui::edge(0.24));
             }
             let tx0 = art.r() + 26.0;
             cx.tx.draw_fit(&mut cx.g, body(23.0, 400), &Self::label_for(e), tx0, r.y + 38.0, 1150.0, ui::dust());
-            cx.tx.draw_fit(&mut cx.g, body(30.0, 700), s(e, "name"), tx0, r.y + 70.0, 1150.0, ui::paper().mix(ui::WHITE, lit));
+            cx.tx.draw_fit(&mut cx.g, body(30.0, if lit > 0.5 { 700 } else { 500 }), s(e, "name"), tx0, r.y + 70.0, 1150.0, ui::dust().mix(ui::paper(), 0.35 + 0.65 * lit));
         }
         cx.g.pop_clip();
     }
