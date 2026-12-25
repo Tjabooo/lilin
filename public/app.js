@@ -7550,6 +7550,7 @@ function setPlayerSource(url, session, onMetadata) {
   if (sourceMetadataHandler) video.removeEventListener('loadedmetadata', sourceMetadataHandler);
   session.ready = false;
   session.hlsSourceUrl = null;
+  session.onOpen = onMetadata;
   const expected = session.sourceUrl = new URL(url, location.href).href;
   const handler = () => {
     if (sourceMetadataHandler !== handler || current !== session || video.currentSrc !== expected || video.readyState < 1) return;
@@ -7658,11 +7659,15 @@ function restorePlayback(snapshot) {
 function swapSource(url, onReady) {
   const session = current;
   if (!session) return;
+  // The TV was connected before the video had opened: its resume point still has to be set, on whichever source opens.
+  if (!session.ready && !session.sourceSnapshot && session.onOpen && video.webkitCurrentPlaybackTargetIsWireless) session.unopened = session.onOpen;
   const snapshot = session.sourceSnapshot = capturePlayback(session);
   party?.beginSwap();
   setPlayerSource(url, session, () => {
     session.sourceSnapshot = null;
     restorePlayback(snapshot);
+    const unopened = session.unopened;
+    if (unopened) { session.unopened = null; unopened(); holdTvSpot(session, session.resumeTarget || 0); }
     onReady?.();
   });
 }
@@ -7775,11 +7780,13 @@ async function refitAfterCast(session, generation) {
   const fitted = await fitToConnection(session.origin || session).catch(() => null);
   if (!fitted || stale() || (fitted.id === session.id && !fitted.speedStream)) return false;
   const at = spotNow(session);
+  const paused = video.paused; // iOS pauses when the TV goes: nothing starts playing out loud by itself
   saveProgress(true);
-  await loadPlayerMedia({ ...fitted, wanted: session.wanted || session.origin || session }, { fitted: true, startAt: at });
+  await loadPlayerMedia({ ...fitted, wanted: session.wanted || session.origin || session }, { fitted: true, startAt: at, paused });
   return true;
 }
-const castBurnLang = () => (ccActive && ccActive !== 'und' ? ccActive : null);
+// The language burned in for a TV. AirPlay with subtitles off: the foreign lines the page shows then ("en-x-forced").
+const castBurnLang = () => (ccActive ? (ccActive !== 'und' ? ccActive : null) : hasAirPlay ? ccForced : null);
 const canBurnForTv = (s) => Boolean(s) && ['lib', 'dl'].includes(s.kind) && !s.live && !party;
 // Subtitles can also be burned into the stream of a video that's still downloading (AirPlay only: player-partial.js partLink).
 const canBurnSubs = (s) => canBurnForTv(s) || Boolean(hasAirPlay && s?.kind === 'part' && s.partLink && !party);
@@ -7791,7 +7798,7 @@ const tvLink = (s, lang = null) => {
   // Kept from when the cast began: a new source resets the player's own idea of which track is playing.
   if (!s.tvTrack && s.audio?.actual != null && s.audio.source) s.tvTrack = { index: s.audio.actual, source: s.audio.source };
   return api(`/api/play-link?kind=${s.kind}&id=${encodeURIComponent(mediaId(s))}&variant=tv&cast=1`
-  + (lang ? `&sub=${encodeURIComponent(lang)}` : '') + (slowLine(s) ? `&quality=${slowLine(s)}` : '') + (s.tvRefused ? '&stream=1' : '')
+  + (lang ? `&sub=${encodeURIComponent(lang.replace(/-x-forced$/, ''))}` : '') + (/-x-forced$/.test(lang || '') ? '&forced=1' : lang && s.subDub?.dub ? '&dub=1' : '') + (slowLine(s) ? `&quality=${slowLine(s)}` : '') + (s.tvRefused ? '&stream=1' : '')
     + (s.tvTrack ? `&track=${s.tvTrack.index}&trackSource=${encodeURIComponent(s.tvTrack.source)}` : ''));
 };
 // The TV couldn't open what it was sent: once per video, the H.264 stream every TV plays, from the same spot.
@@ -7853,11 +7860,25 @@ async function castFromChrome() {
 
 // Subtitles picked or turned off while casting: AirPlay switches streams at the same spot; Chromecast can't.
 const TV_STUCK_MS = 25_000;
-function watchTvStart(session) { // it took the file but nothing moves
-  const source = session.sourceUrl;
-  setTimeout(() => {
-    if (current === session && session.sourceUrl === source && (!session.ready || (!video.paused && video.readyState < 3))) tvPlanB(session, 'stuck');
-  }, TV_STUCK_MS);
+const TV_SLOW_MS = 20_000;
+const TV_WATCH_MS = 3 * 60_000;
+// The first minutes of a file on a TV: nothing opens, or it crawls (12-25: a 4K file moved at 9 % speed until she gave up).
+// Then it gets the H.264 stream (tvPlanB). Pauses, jumps and a phone that slept don't count.
+function watchTvStart(session) {
+  const source = session.sourceUrl, began = Date.now();
+  clearInterval(session.tvWatch);
+  let from = began, last = began, pos = video.currentTime || 0, played = 0;
+  const timer = session.tvWatch = setInterval(() => {
+    const now = Date.now(), at = video.currentTime || 0;
+    if (current !== session || session.sourceUrl !== source || now - began > TV_WATCH_MS) { clearInterval(timer); return; }
+    const step = at - pos, slept = now - last > 4000;
+    last = now; pos = at;
+    if (slept || (session.ready && (video.paused || video.ended || video.seeking)) || Math.abs(step) > 5) { from = now; played = 0; return; }
+    played += Math.max(0, step);
+    if (now - from < (session.ready ? TV_SLOW_MS : TV_STUCK_MS)) return;
+    if (!session.ready || played < TV_SLOW_MS / 1000 * 0.4) { clearInterval(timer); tvPlanB(session, session.ready ? 'slow' : 'stuck'); return; }
+    from = now; played = 0;
+  }, 1000);
 }
 async function followSubsOnTv(session) {
   if (!castingNow() || !canBurnSubs(session)) return;
@@ -7878,6 +7899,7 @@ async function followSubsOnTv(session) {
       burnedOnTv = null;
       onTvVersion = true;
       renderCues();
+      if (session.kind !== 'part') watchTvStart(session);
     }
     renderAudioControls();
   } catch (err) { if (current === session) toast(err.message); }
@@ -7955,7 +7977,7 @@ async function onWireless(on) {
     const link = on || session.kind === 'part' ? await tvLink(session)
       : await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}`);
     if (current !== session || generation !== castGeneration) return;
-    if (on && link.name === session.browserName && TV_FILES.includes(link.ext) && !phoneQuality(session) && !liveStream(session)) return; // the TV has it already
+    if (on && link.name === session.browserName && TV_FILES.includes(link.ext) && !phoneQuality(session) && !liveStream(session)) { watchTvStart(session); return; } // the TV has it already
     swapSource(link.url, () => refreshAudioMetadata(session, true));
     onTvVersion = on;
     if (on) watchTvStart(session);
@@ -8311,7 +8333,7 @@ async function setupPlayerSubs(f, session) {
     applySubModes();
     track.addEventListener('load', applySubModes);
   }
-  if (!ccLangs.length && !data.configured) return; // nothing local and no API key
+  if (!ccLangs.length && !data.configured) { followSubsOnTv(session); return; } // nothing local and no API key
   ccBtn.hidden = false;
   renderCcMenu(f, session, ccLangs.length ? null : (data.problem || T('No subtitles found for this.')));
   if (carrying) {
@@ -8328,7 +8350,7 @@ async function setupPlayerSubs(f, session) {
   const saved = (want && ccLangs.find((l) => l.code === want)) || ccLangs.find((l) => l.code === pref && (l.saved || f.live))
     // Anime (Japanese audio) for someone who never picked subtitles: the English ones it came with.
     || (data.anime && pref == null && !want && ccLangs.find((l) => l.code === 'en' && l.saved));
-  if (!saved) return;
+  if (!saved) { followSubsOnTv(session); return; } // the foreign lines, on a TV that was connected first
   await pickPlayerSub(f, session, saved, { quiet: true });
 }
 
@@ -10590,7 +10612,7 @@ async function loadPlayerMedia(f, opts = {}) {
   }
   const carrySub = (current?.carriesOn && ccActive && ccLangs.find((l) => l.code === ccActive)) || null; // before the reset clears it
   resetPlayerMedia();
-  const session = current = { ...f, origin: f.origin || f, ready: false, renewing: false, sourceUrl: null, hlsSourceUrl: null, hlsPlayer: null, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
+  const session = current = { ...f, origin: f.origin || f, unopened: null, onOpen: null, tvWatch: null, ready: false, renewing: false, sourceUrl: null, hlsSourceUrl: null, hlsPlayer: null, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
   if (carrySub) session.carrySub = { code: carrySub.code, name: carrySub.name }; // setupPlayerSubs
   if (opts.manual) session.manual = true; // a version picked while watching: step-downs leave it alone
@@ -10772,7 +10794,8 @@ async function loadPlayerMedia(f, opts = {}) {
   if (watchSession) {
     try { await watchSession.start(); }
     catch (error) { if (current === session && party === watchSession) { leaveWatchRoom(); video.pause(); roomFailed(error); } }
-  } else video.play().catch(() => { /* autoplay blocked: the controls are there */ });
+  } else if (!opts.paused) video.play().catch(() => { /* autoplay blocked: the controls are there */ });
+  else setSpinner(false);
 }
 
 let lastTimePassed = false; // previously: the card's own Continue is starting the video

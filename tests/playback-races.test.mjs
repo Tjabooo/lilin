@@ -349,3 +349,47 @@ test('Play now on a TV gets its subtitles drawn into the stream, and loses them 
   assert.deepEqual(asked, ['en', null]);
   assert.equal(h.requests.length, 0, 'never the finished-file link');
 });
+
+test('the TV connected before the video had opened: the resume point is set on the source that opens', () => {
+  const listeners = new Map();
+  const fire = (event) => { for (const f of [...(listeners.get(event) || [])]) f({ type: event }); };
+  const video = { currentTime: 0, duration: 3600, readyState: 0, paused: false, webkitCurrentPlaybackTargetIsWireless: true, play: async () => {}, pause() {},
+    addEventListener(e, f) { if (!listeners.has(e)) listeners.set(e, new Set()); listeners.get(e).add(f); }, removeEventListener(e, f) { listeners.get(e)?.delete(f); },
+    set src(u) { this.currentSrc = new URL(u, 'https://x.test/').href; this.currentTime = 0; this.readyState = 0; } };
+  const context = vm.createContext({ video, URL, location: { href: 'https://x.test/' }, current: { kind: 'lib' }, party: null, burnedOnTv: null, onTvVersion: false, canSetVolume: false,
+    applySubModes() {}, followCarriedAudio() {}, updateUpNext() {}, dropBridge() {}, setTimeout: () => 1, clearTimeout() {}, Date });
+  vm.runInContext(between('function resumeAt(', 'const watchAbout'), context);
+  vm.runInContext(between('let sourceMetadataHandler', '// A stream played through hls.js'), context);
+  vm.runInContext(between('const TV_SPOT_MS', '// ---- live audio bridge'), context);
+  vm.runInContext("setPlayerSource('/phone.mp4', current, () => resumeAt(current, 1897)); swapSource('/tv.mp4'); swapSource('/burned.m3u8')", context);
+  video.readyState = 1; fire('loadedmetadata');
+  assert.equal(video.currentTime, 1897);
+  assert.equal(context.current.unopened, null, 'once');
+});
+
+function tvWatch() {
+  let now = 1e6, tick = null; const rescued = [];
+  const video = { currentTime: 100, paused: false, ended: false, seeking: false };
+  const context = vm.createContext({ video, current: { sourceUrl: '/file.mp4', ready: true }, Date: { now: () => now }, setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; },
+    tvPlanB: (session, why) => rescued.push(why) });
+  vm.runInContext(between('const TV_STUCK_MS', 'async function followSubsOnTv('), context);
+  vm.runInContext('watchTvStart(current)', context);
+  return { video, context, rescued, run(seconds, speed = 1, step = 1000) { for (let i = 0; i < seconds && tick; i++) { now += step; video.currentTime += speed; tick(); } } };
+}
+test('a file that crawls or never opens on the TV is replaced by the stream; one that plays is left alone', () => {
+  let h = tvWatch(); h.run(60, 0.09); assert.deepEqual(h.rescued, ['slow']);
+  h = tvWatch(); h.context.current.ready = false; h.run(60, 0); assert.deepEqual(h.rescued, ['stuck']);
+  h = tvWatch(); h.run(10, 0); h.run(300, 1); assert.deepEqual(h.rescued, [], 'ten seconds of loading is normal');
+  h = tvWatch(); h.video.paused = true; h.run(300, 0); assert.deepEqual(h.rescued, [], 'paused');
+  h = tvWatch(); h.run(5, 1); h.run(3, 0, 30_000); h.run(30, 1); assert.deepEqual(h.rescued, [], 'the phone slept');
+  h = tvWatch(); h.context.current.sourceUrl = '/other.mp4'; h.run(60, 0); assert.deepEqual(h.rescued, [], 'something else plays');
+});
+
+test('subtitles off on AirPlay: the foreign lines go along; Chrome is unchanged, and nothing plays by itself after a pause', () => {
+  const run = (context) => { const c = vm.createContext(context); vm.runInContext(`${between('const castBurnLang =', '\n')}\nvar lang = castBurnLang();`, c); return c.lang; };
+  assert.equal(run({ ccActive: null, ccForced: 'en-x-forced', hasAirPlay: true }), 'en-x-forced');
+  assert.equal(run({ ccActive: 'sv', ccForced: 'en-x-forced', hasAirPlay: true }), 'sv');
+  assert.equal(run({ ccActive: null, ccForced: 'en-x-forced', hasAirPlay: false }), null);
+  assert.match(source, /startAt: at, paused \}\);/);
+  assert.match(source, /else if \(!opts\.paused\) video\.play\(\)/);
+});

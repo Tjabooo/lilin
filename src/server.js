@@ -4548,7 +4548,8 @@ const BROWSER_VARIANTS = ['browser', 'browser-hevc'];
 // subtitle tracks, so a TV gets them burned in (tvLink).
 // "phonecopy" / "phonehd": the live streams a computer's browser gets in place of a browser copy (LIVE_BROWSER_STREAMS,
 // see liveChoice): the picture as it is with the sound made live, or H.264 up to 1080p. Same engine, same limits.
-const PHONE_VARIANT = /^phone(1080|720|480|copy|hd)(?:-a(\d{1,5}))?(?:-s([a-z]{2,3}(?:-[a-z]{2})?))?$/;
+// "-d<lang>" = the captions written for the dub being heard, "-f<lang>" = only the foreign lines (the forced track).
+const PHONE_VARIANT = /^phone(1080|720|480|copy|hd)(?:-a(\d{1,5}))?(?:-([sdf][a-z]{2,3}(?:-[a-z]{2})?))?$/;
 // Each server process has its own folder: during a live update (supervisor.js) the old process may still be
 // making pieces for the same play links. Folders of processes that are gone (and the old flat layout) go.
 const PHONE_ROOT = path.join(CACHE_DIR, 'phone');
@@ -5045,7 +5046,7 @@ async function phoneLink(kind, id, variant, audio, audioSource) {
     const track = Number(audio);
     if (!(await converter.probeAudio(file))?.some((t) => t.index === track)) throw new HttpError(400, 'That audio track is not available.');
     const [, q, , burn] = PHONE_VARIANT.exec(variant);
-    variant = `phone${q}-a${track}${burn ? `-s${burn}` : ''}`;
+    variant = `phone${q}-a${track}${burn ? `-${burn}` : ''}`;
     selection = { ready: true, track, audioSource };
   }
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
@@ -5226,7 +5227,7 @@ async function convertStatusFor(user, plays) {
 
 // The file a signed /play/ path names, once its signature checks out (expiry is the caller's business).
 function verifiedPlayPath(pathname) {
-  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tizen-hevc|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480|copy|hd)(?:-a\d{1,5})?(?:-s[a-z]{2,3}(?:-[a-z]{2})?)?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
+  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tizen-hevc|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480|copy|hd)(?:-a\d{1,5})?(?:-[sdf][a-z]{2,3}(?:-[a-z]{2})?)?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
   if (!m) throw new HttpError(404, 'Not found.');
   const [, kind, id, variant, exp, sig] = m;
   const expected = signPlay(kind, id, variant, exp);
@@ -5373,10 +5374,18 @@ async function sendAdaptiveMaster(req, res, url, { kind, id, exp, audio = null }
   return res.end(req.method === 'HEAD' ? undefined : body);
 }
 
-// The .srt a "-s<lang>" stream draws into the picture (fetched now if it isn't on the server yet).
-async function burnSubtitle(kind, id, lang) {
+// The .srt a "-s<lang>" (or -d, -f: PHONE_VARIANT) stream draws into the picture (fetched now if it isn't on the server yet).
+async function burnSubtitle(kind, id, burn) {
+  const how = burn[0], lang = burn.slice(1);
   if (!subtitles.validLang(lang)) throw new HttpError(400, 'Unknown language.');
   const file = converter.preferConverted(await sourceFile(kind, id));
+  if (how === 'f') {
+    const forced = subtitles.forcedSidecar(file, lang);
+    if (!forced) throw new HttpError(404, 'Those subtitles aren’t on the server.');
+    return forced;
+  }
+  const dub = how === 'd' && lang === 'en' ? subtitles.findDubSidecar(file) : null;
+  if (dub) return dub;
   const srt = await subtitles.ensureSubtitle(file, infoFor(file), lang);
   if (!srt || !fs.existsSync(srt)) throw new HttpError(404, 'Those subtitles aren’t on the server.');
   return srt;
@@ -5388,10 +5397,11 @@ async function burnSubtitle(kind, id, lang) {
 //   on a connection that was given a lighter version (quality), or after a TV refused the file (stream).
 // track + trackSource: the audio the viewer hears now, as numbered in the file their browser plays. Without one, the
 // language they prefer. lan: the address a TV on the home network reaches directly (Play on TV), else a path.
-async function tvLink(user, kind, id, { sub = null, track = null, trackSource = null, quality = null, stream = false, lan = false } = {}) {
+async function tvLink(user, kind, id, { sub = null, how = 's', track = null, trackSource = null, quality = null, stream = false, lan = false } = {}) {
   if (!['lib', 'dl'].includes(kind)) throw new HttpError(409, sub ? 'Subtitles can be sent to a TV once the download has finished.' : 'This video hasn’t finished downloading yet.');
   if (!/^[A-Za-z0-9_-]+$/.test(String(id))) throw new HttpError(400, 'Invalid file.');
-  if (sub) await burnSubtitle(kind, id, sub); // fails here, before the TV is asked to play anything
+  const burn = sub ? `${how}${sub}` : null; // how: PHONE_VARIANT's letter
+  if (burn) await burnSubtitle(kind, id, burn); // fails here, before the TV is asked to play anything
   const out = (link, more = {}) => ({ ...link, ...more, url: lan ? `http://${LAN_IP}:${PORT}${link.url}` : link.url });
   const source = await streamFile(kind, id, 'phone1080');
   const tracks = (await converter.probeAudio(source).catch(() => null)) || [];
@@ -5415,7 +5425,7 @@ async function tvLink(user, kind, id, { sub = null, track = null, trackSource = 
       if (rightAudio && tvPlays({ ext: path.extname(file).slice(1), video: info.video, audio })) return out(filePlayLink(kind, id, variant, file), { variant });
     }
   }
-  const variant = `phone${tvQuality(quality)}${sub ? `-s${sub}` : ''}`;
+  const variant = `phone${tvQuality(quality)}${burn ? `-${burn}` : ''}`;
   return out(await phoneLink(kind, id, variant, wanted ? wanted.index : null, wanted ? converter.audioSourceKey(source) : null), sub ? { burned: sub } : {});
 }
 
@@ -5429,7 +5439,7 @@ async function sendPhonePiece(req, res, url, { kind, id, variant }) {
   if (burnLang && quality === 'copy') throw new HttpError(400, 'Subtitles can’t be drawn into a copied picture.');
   const file = await streamFile(kind, id, variant);
   const kindLabel = quality === 'copy' ? 'browser stream, sound made live' : quality === 'hd' ? 'browser stream up to 1080p' : `${quality}p`;
-  const label = `${kind === 'lib' ? streamLabel(librarySource(id)) : streamLabel(file)} · ${kindLabel}${burnLang ? ` · ${burnLang} subtitles` : ''}`;
+  const label = `${kind === 'lib' ? streamLabel(librarySource(id)) : streamLabel(file)} · ${kindLabel}${burnLang ? ` · ${burnLang.slice(1)} subtitles` : ''}`;
   const burn = burnLang && !phoneStreams.sessions.has(sig) ? await burnSubtitle(kind, id, burnLang) : null;
   let session;
   try { session = await phoneStreams.open(sig, { file, quality, audioIndex: audio == null ? null : Number(audio), label, burn }); }
@@ -5474,7 +5484,7 @@ async function sendPartialPiece(req, res, url, { id, variant }) {
   if (!entry.info) throw new HttpError(503, 'This video is still starting.');
   const input = await partialStreams.inputUrl(entry);
   const label = `${streamLabel(entry.file)} · ${quality}p`;
-  const burn = burnLang && !phoneStreams.sessions.has(sig) ? await partialSubtitle(id, burnLang) : null;
+  const burn = burnLang && !phoneStreams.sessions.has(sig) ? await partialSubtitle(id, burnLang.slice(1)) : null;
   const session = await phoneStreams.open(sig, { file: input, info: entry.info, burn, quality, audioIndex: audio == null ? null : Number(audio), label, linear: () => partialStreams.linearStart(entry) });
   const headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
   if (name === 'index.m3u8') {
@@ -8768,7 +8778,7 @@ async function handleApi(req, res, url) {
     // Casting from the browser (its AirPlay / Chromecast button): what a TV plays, with any subtitles burned in.
     const castSub = String(q.get('sub') || '').toLowerCase();
     if ((castSub || q.get('cast') === '1') && !tizen && q.get('audio') === null) {
-      return sendJson(res, 200, await tvLink(user, q.get('kind') || '', q.get('id') || '', { sub: castSub || null, track: q.get('track'),
+      return sendJson(res, 200, await tvLink(user, q.get('kind') || '', q.get('id') || '', { sub: castSub || null, how: q.get('forced') === '1' ? 'f' : q.get('dub') === '1' ? 'd' : 's', track: q.get('track'),
         trackSource: q.get('trackSource'), quality: ['1080', '720', '480'].includes(quality) ? quality : null, stream: q.get('stream') === '1' }));
     }
     const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '', user) : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1', playsParam(q));

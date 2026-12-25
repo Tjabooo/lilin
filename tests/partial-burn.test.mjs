@@ -21,6 +21,11 @@ test('a video still downloading goes to a TV with its subtitles in the picture',
   const hash = 'e'.repeat(40), name = 'Example.Film.2024.mkv', file = path.join(media, name);
   assert.equal(run(FF, ['-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=640x360:r=24:d=24', '-f', 'lavfi', '-i', 'sine=d=24', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '24', '-c:a', 'aac', file]).status, 0);
   await fs.writeFile(path.join(media, 'Example.Film.2024.en.srt'), '1\n00:00:08,500 --> 00:00:11,500\nHELLO FROM THE TV\n');
+  // A finished film with subtitles at 8 s, captions for its dub at 12 s and foreign lines (the forced track) at 16 s.
+  await fs.copyFile(file, path.join(media, 'Foreign.Film.2023.mkv'));
+  for (const [kind, from, to] of [['en', '08,500', '11,500'], ['en.dub', '12,500', '15,500'], ['en.forced', '16,500', '19,500']]) {
+    await fs.writeFile(path.join(media, `Foreign.Film.2023.${kind}.srt`), `1\n00:00:${from} --> 00:00:${to}\nHELLO FROM THE TV\n`);
+  }
   const { size } = await fs.stat(file);
   const pieces = Math.ceil(size / 16384);
   let added = false;
@@ -60,11 +65,11 @@ test('a video still downloading goes to a TV with its subtitles in the picture',
   assert.equal(subbed.burned, 'en', JSON.stringify(subbed));
   assert.match(subbed.url, /-sen\//);
   // As the TV does: no cookie, no account. The brightest pixel of a black film says whether there's text in it (8 to 12 s).
-  const brightest = async (url) => {
+  const brightest = async (url, n = 2) => {
     const playlist = await fetch(base + url);
     assert.equal(playlist.status, 200);
     assert.match(await playlist.text(), /s00002\.ts/);
-    const piece = await fetch(base + url.replace('index.m3u8', 's00002.ts'));
+    const piece = await fetch(base + url.replace('index.m3u8', `s0000${n}.ts`));
     assert.equal(piece.status, 200);
     const ts = path.join(app, 'piece.ts'); await fs.writeFile(ts, Buffer.from(await piece.arrayBuffer()));
     const { stdout } = run(FF, ['-v', 'error', '-i', ts, '-map', '0:v', '-r', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']);
@@ -73,5 +78,16 @@ test('a video still downloading goes to a TV with its subtitles in the picture',
   };
   const [without, withSubs] = [await brightest(plain.url), await brightest(subbed.url)];
   assert.ok(without < 60 && withSubs > 180, `brightest pixel ${without} without, ${withSubs} with subtitles`);
+  // The finished film: each kind of subtitles shows its own lines and nobody else's.
+  const id = Buffer.from('Foreign.Film.2023.mkv').toString('base64url');
+  const lines = async (more) => {
+    const link = await call(`/api/play-link?kind=lib&id=${id}&variant=tv&cast=1&sub=en${more}`);
+    assert.equal(link.burned, 'en', JSON.stringify(link));
+    const seen = []; for (const n of [2, 3, 4]) seen.push(await brightest(link.url, n) > 180);
+    return seen;
+  };
+  assert.deepEqual(await lines(''), [true, false, false]);
+  assert.deepEqual(await lines('&dub=1'), [false, true, false], 'the dub’s own captions while the dub is heard');
+  assert.deepEqual(await lines('&forced=1'), [false, false, true], 'only the foreign lines with subtitles off');
   assert.equal((await fetch(base + subbed.url.replace('-sen/', '-ssv/'))).status, 403, 'a link is only good for what it was made for');
 });
