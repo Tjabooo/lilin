@@ -15121,12 +15121,13 @@ function tvsCard(tvs) {
       : h('p', { class: 'muted' }, T('No TV has had Lilin open in the last month.')),
     h('div', { class: 'checkup-head tvs-foot' },
       h('p', { class: 'set-hint' }, tvs.updating && !old ? T('Every TV that has said its version has the newest one.') : T('Every TV with Lilin open gets the newest version within about a minute. One that’s playing something waits until it’s done.')),
+      h('div', { class: 'dl-pause-btns' }, h('button', { type: 'button', class: 'chip', title: T('The TV app in this browser. Only a look: nothing is changed.'), onclick: () => location.assign('/tv-view.html') }, icon('tv'), T('View as TV')),
       h('button', { type: 'button', class: 'chip', onclick: async (e) => {
         const b = e.currentTarget;
         b.disabled = true;
         try { await api('/api/tv/update', jsonPost({})); toast(T('The TVs are updating')); await loadHouse(); if (houseLive()) renderHouse(); } catch (err) { toast(err.message); }
         b.disabled = false;
-      } }, T('Update now'))));
+      } }, T('Update now')))));
 }
 // Two columns on wide screens: the server, VPN, power and machines on the left, sharing (streams, encodes) on the right.
 function machinesContent() {

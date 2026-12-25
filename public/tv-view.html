@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D060D">
+<title>Lilin on TV</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/tv-view.css">
+</head>
+<body>
+<header class="bar">
+  <button type="button" class="btn" id="close">Close</button>
+  <p class="what"><strong>Lilin on TV</strong> <span>Only a look: nothing you do here is saved.</span></p>
+  <button type="button" class="btn" id="full" hidden>Full screen</button>
+</header>
+<main class="set" id="set"><iframe id="tv" title="Lilin on TV" allow="autoplay; fullscreen"></iframe></main>
+<div class="remote" id="remote" role="group" aria-label="Remote">
+  <div class="pad">
+    <button type="button" class="key up" data-key="38" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button>
+    <button type="button" class="key left" data-key="37" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" class="key ok" data-key="13">OK</button>
+    <button type="button" class="key right" data-key="39" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button type="button" class="key down" data-key="40" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
+  </div>
+  <div class="extra">
+    <button type="button" class="key wide" data-key="10009">Back</button>
+    <button type="button" class="key wide" data-key="10252">Play / Pause</button>
+  </div>
+</div>
+<p class="keys">Arrow keys move, Enter is OK (hold it for more), Backspace goes back.</p>
+<script type="module" src="/tv-view.js"></script>
+</body>
+</html>
