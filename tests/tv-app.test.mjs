@@ -67,3 +67,24 @@ test('The TV splash keeps its logo: the wordmark is there before the first frame
   assert.match(read('tv/rust/src/lib.rs'), /ui::wordmark_first\(&mut a\.cx\)/);
   assert.match(read('tv/rust/src/ui.rs'), /None if cx\.im\.failed\(&url\) => \{[^}]*"LILIN"/);
 });
+
+test('A pointer (LG’s Magic Remote) clicks what it’s on: host.js passes it on, and every screen says where its things are', () => {
+  const host = read('public/tv-rs/host.js');
+  const mod = new WebAssembly.Module(fs.readFileSync(new URL('../public/tv-rs/lilin_tv.wasm', import.meta.url)));
+  const out = WebAssembly.Module.exports(mod).map((e) => e.name);
+  for (const name of ['point', 'tap', 'wheel']) assert.ok(out.includes(name), name);
+  for (const type of ['mousemove', 'mousedown', 'mouseup', 'wheel', 'cursorStateChange']) assert.ok(host.includes(`['${type}', on`), type);
+  // Two functions with one name: the later one quietly takes over (all text was gone when `place` did).
+  const app = host.slice(host.indexOf('function startApp('));
+  const names = [...app.matchAll(/^    function (\w+)\(/gm)].map((m) => m[1]);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+  // A new screen that takes keys has to take clicks too. The splash has nothing to press.
+  const dir = new URL('../tv/rust/src/screens/', import.meta.url);
+  for (const f of fs.readdirSync(dir)) {
+    const parts = fs.readFileSync(new URL(f, dir), 'utf8').split(/^impl Screen for /m).slice(1);
+    for (const part of parts) {
+      const name = part.match(/^\w+/)[0], body = part.slice(0, part.indexOf('\n}\n'));
+      if (name !== 'Boot') assert.match(body, /fn tap\(/, `${f}: ${name}`);
+    }
+  }
+});

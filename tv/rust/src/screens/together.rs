@@ -456,27 +456,24 @@ impl Screen for RoomPlayer {
         if o > 0.0 && !self.room.is_null() {
             cx.g.push_alpha(o);
             let at = self.target_to.unwrap_or(self.pos);
-            controls::shade(cx, if self.duration > 0.0 { Some(self.duration - at) } else { None });
+            controls::shade(cx, 0.0);
+            self.lit.focus(self.btn.map_or(0, |n| controls::LIT + n as u64));
+            self.lit.step(cx);
+            let items: Vec<(Btn, String)> = BUTTONS.iter().map(|b| (*b, b.label(cx))).collect();
+            let room = controls::row_left(cx, &items, self.btn) - 48.0 - ui::EDGE;
+            self.spots = controls::row(cx, &items, &self.lit);
             let m = self.room.get("media").cloned().unwrap_or(Value::Null);
-            let tf = display(44.0, 700);
-            let w = cx.tx.draw_fit(&mut cx.g, tf, &what(&m), ui::EDGE, controls::TITLE_Y, 1000.0, ui::paper());
+            let w = cx.tx.draw_fit(&mut cx.g, display(40.0, 700), &what(&m), ui::EDGE, controls::TITLE_Y, room * 0.66, ui::paper());
             let line = self.state_line();
-            cx.tx.draw_fit(&mut cx.g, body(30.0, 500), &line, ui::EDGE + w + 28.0, controls::TITLE_Y + 13.0, 1700.0 - w, ui::dust().mix(ui::paper(), 0.4));
-            controls::timeline(cx, at, self.duration, if self.btn.is_none() && self.hosting() { 1.0 } else { 0.0 }, self.target_to.is_some());
+            cx.tx.draw_fit(&mut cx.g, body(28.0, 500), &line, ui::EDGE + w + 26.0, controls::TITLE_Y + 11.0, room - w - 26.0, ui::dust().mix(ui::paper(), 0.4));
+            let lit = if self.btn.is_none() && self.hosting() { 1.0 } else { 0.0 };
+            controls::Bar { lit, ..controls::Bar::wide(at, self.duration) }.draw(cx);
+            controls::times(cx, at, self.duration, "");
             if self.hosting() && self.menu.is_none() {
                 if let Some((x, t)) = controls::aim(cx, self.duration) {
                     controls::aim_time(cx, x, t);
                 }
             }
-            let nf = body(28.0, 400);
-            cx.tx.draw(&mut cx.g, nf, &logic::fmt_time(at), ui::EDGE, controls::TIMES_Y, ui::dust());
-            if self.duration > 0.0 {
-                cx.tx.draw_right(&mut cx.g, nf, &alloc::format!("−{}", logic::fmt_time((self.duration - at).max(0.0))), 1920.0 - ui::EDGE, controls::TIMES_Y, ui::dust());
-            }
-            self.lit.focus(self.btn.map_or(0, |n| controls::LIT + n as u64));
-            self.lit.step(cx);
-            let items: Vec<(Btn, String)> = BUTTONS.iter().map(|b| (*b, b.label(cx))).collect();
-            self.spots = controls::row(cx, &items, &self.lit);
             cx.g.pop_alpha();
         }
         if self.menu.is_none() {
@@ -484,7 +481,7 @@ impl Screen for RoomPlayer {
         }
         if !self.cues.is_empty() && !self.opening {
             let text = logic::cue_text(&self.cues, self.pos);
-            crate::subs::draw(cx, &text, if o > 0.5 { 760.0 } else { 990.0 });
+            crate::subs::draw(cx, &text, if o > 0.5 { controls::SUBS_B } else { 990.0 });
         }
         if let Some(items) = &self.menu {
             let mut lines = alloc::vec![Line::Head(t!("Subtitles"))];
@@ -508,11 +505,11 @@ impl Screen for RoomPlayer {
     }
     fn tap(&mut self, cx: &mut Cx, hit: Hit) -> Tap {
         if self.menu.is_some() {
-            if hit.zone != pointer::PANEL {
-                return Tap::Key(key::BACK);
+            if hit.zone == pointer::PANEL {
+                self.menu_i = hit.n.saturating_sub(1); // (the heading is a line too)
+                return Tap::Ok;
             }
-            self.menu_i = hit.n.saturating_sub(1); // (the heading is a line too)
-            return Tap::Ok;
+            return if hit.zone == pointer::INSIDE { Tap::Done } else { Tap::Key(key::BACK) };
         }
         if self.failed || self.room.is_null() {
             return Tap::Ok;

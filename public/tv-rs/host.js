@@ -820,7 +820,7 @@
       timers = {};
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onKeyUp, true);
-      MOUSE.forEach(function (m) { document.removeEventListener(m[0], m[1], true); });
+      (MOUSE || []).forEach(function (m) { document.removeEventListener(m[0], m[1], true); });
       clearTimeout(downHeld);
       clearTimeout(okHeld);
       document.removeEventListener('visibilitychange', onVis);
@@ -879,7 +879,7 @@
     var downAt = null;   // where the button went down (a hand shakes between down and up: that spot counts)
     var downHeld = 0;    // the wait for "held", as for OK
     var turned = 0, turnedAt = 0, wheelAt = 0;
-    function place(e) {
+    function whereAt(e) {
       var b = canvas.getBoundingClientRect();
       return b.width && b.height ? [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height] : null;
     }
@@ -896,7 +896,7 @@
     function busy() { return failed || !ex || document.querySelector('.lil-update'); }
     function onMove(e) {
       if (busy() || finger(e)) return;
-      var p = place(e);
+      var p = whereAt(e);
       if (!p || (lastAt && lastAt[0] === p[0] && lastAt[1] === p[1])) return;
       lastAt = p;
       if (!moveTo) requestAnimationFrame(function () { if (moveTo) pointAt(moveTo); });
@@ -906,7 +906,7 @@
       if (busy() || e.button) return;
       e.preventDefault();
       clearTimeout(downHeld);
-      downAt = place(e);
+      downAt = whereAt(e);
       downHeld = setTimeout(function () { click(1); }, 550);
     }
     function onUp(e) {

@@ -802,6 +802,7 @@ impl Screen for LivePlayer {
             let labels: Vec<(bool, String, bool)> = items.iter().map(|m| (m.head, m.label.clone(), m.on)).collect();
             let sel = self.menu_i;
             ui::panel(cx, r);
+            cx.spot_bare(r, pointer::INSIDE, 0);
             cx.g.push_clip(r);
             let mut y = r.y + 24.0;
             let before: f32 = labels.iter().take(sel).map(|it| if it.0 { 52.0 } else { 62.0 }).sum();
@@ -841,11 +842,11 @@ impl Screen for LivePlayer {
         if self.menu.is_none() {
             return Tap::Ok; // what's on
         }
-        if hit.zone != pointer::PANEL {
-            return Tap::Key(key::BACK);
+        if hit.zone == pointer::PANEL {
+            self.menu_i = hit.n;
+            return Tap::Ok;
         }
-        self.menu_i = hit.n;
-        Tap::Ok
+        if hit.zone == pointer::INSIDE { Tap::Done } else { Tap::Key(key::BACK) }
     }
     fn pointed(&mut self, cx: &mut Cx) {
         if self.menu.is_none() && !self.banner_stay {

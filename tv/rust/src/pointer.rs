@@ -47,6 +47,11 @@ pub const BTNS: u32 = 102;
 pub const PANEL: u32 = 103;
 pub const LINE: u32 = 104;
 pub const NOTICE: u32 = 105;
+pub const TABS: u32 = 106;
+/// One of several values side by side: the line it's on << 8, and which.
+pub const PICK: u32 = 107;
+/// In a panel, beside everything in it.
+pub const INSIDE: u32 = 108;
 
 impl Pointer {
     /// What's drawn from here on covers what was drawn before it.
@@ -63,6 +68,9 @@ impl Pointer {
             return None;
         }
         Some(self.under(x, y).map_or(Hit { zone: 0, n: 0, x }, |s| Hit { zone: s.zone, n: s.n, x }))
+    }
+    pub fn over(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
+        self.at.is_some_and(|(px, py)| px >= x && px < x + w && py >= y && py < y + h)
     }
     pub fn at(&self) -> Option<(f32, f32)> {
         self.at
@@ -100,6 +108,10 @@ impl Cx {
     /// The same with words under its picture `r`, `h` high together: they count, the line goes around the picture.
     pub fn spot_card(&mut self, r: Rect, h: f32, zone: u32, n: usize) {
         self.spot_as(rect(r.x, r.y, r.w, h), Some(r), zone, n);
+    }
+    /// The same for something small: `by` px on each side count too.
+    pub fn spot_wide(&mut self, r: Rect, by: f32, zone: u32, n: usize) {
+        self.spot_as(rect(r.x - by, r.y, r.w + 2.0 * by, r.h), Some(r.grow(4.0)), zone, n);
     }
     /// The same without a line around it.
     pub fn spot_bare(&mut self, r: Rect, zone: u32, n: usize) {

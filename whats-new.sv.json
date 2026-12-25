@@ -53,9 +53,25 @@
   "2026-12-25-tv-more": {
     "title": "Mer att göra i Lilin på tv:n",
     "items": {
+      "Point and click on the TV": {
+        "title": "Peka och klicka på tv:n",
+        "text": "Håll upp en fjärrkontroll som visar en pekare på tv:n, som LG:s Magic Remote, och tryck OK för att klicka på det den är på: titlar, knappar, tangentbordet i Sök och allt i spelaren. Klicka på tidslinjen för att hoppa dit, eller på videon för att pausa. Hjulet går uppåt och nedåt, och håller du in OK öppnas fortfarande menyn för ett avsnitt."
+      },
       "Buttons under the video, on TV": {
         "title": "Knappar under videon på TV:n",
-        "text": "Tryck nedåt i TV:ns spelare så finns nu en rad knappar: Undertexter, Ljud, Avsnitt, Nästa avsnitt, Sovtimer och Från början. Var och en öppnar en egen liten meny. Du ser också hur mycket som är kvar och när det är slut, och håller du in vänster eller höger går det fortare ju längre du håller. När en video har samma språk två gånger står det i ljudmenyn vad som skiljer dem åt, till exempel Stereo och 5.1 surround."
+        "text": "Tryck nedåt i TV:ns spelare så kommer du till en rad ikoner bredvid titeln: undertexter, ljud, avsnitt, nästa avsnitt, sovtimer och från början. Den du står på visar sitt namn. Allt ligger långt ner så att mer av bilden syns, och du ser hur mycket som är kvar, när det är slut och var introt och eftertexterna ligger."
+      },
+      "See where you’re skipping to, on TV": {
+        "title": "Se vart du spolar på tv:n",
+        "text": "Tryck vänster eller höger medan något spelas på tv:n så visar en remsa med bilder scenerna runt stället du hamnar på. OK spelar därifrån direkt, och Bakåt tar dig till där du var, även några sekunder efter ett längre hopp. Håll in knappen för att spola fortare."
+      },
+      "A pause screen you can use": {
+        "title": "En pausskärm du kan använda",
+        "text": "Pausa på tv:n så ser du efter en stund vad avsnittet eller filmen handlar om, hur mycket som är kvar och när det är slut. Därifrån kan du fortsätta, välja ett annat avsnitt, byta undertexter eller ljud, eller börja om."
+      },
+      "Subtitles, audio and quality in one place on the TV": {
+        "title": "Undertexter, ljud och kvalitet på ett ställe på tv:n",
+        "text": "De delar nu på en panel i tv:ns spelare: tryck vänster eller höger för att gå mellan dem. Undertexternas storlek och stil finns också där, med en rad på videon som visar hur de blir. När en video har samma språk två gånger står det under Ljud vad som skiljer dem åt, till exempel Stereo och 5.1 surround."
       },
       "A sleep timer on the TV": {
         "title": "Sovtimer på TV:n",

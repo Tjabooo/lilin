@@ -73,8 +73,28 @@
     "items": [
       {
         "kind": "new",
+        "title": "Point and click on the TV",
+        "text": "Hold up a remote that shows a pointer on the TV, like LG’s Magic Remote, and press OK to click what it’s on: titles, buttons, the keyboard in Search and everything in the player. Click the timeline to jump there, or the video to pause. The wheel moves up and down, and holding OK still opens the menu for an episode."
+      },
+      {
+        "kind": "new",
         "title": "Buttons under the video, on TV",
-        "text": "Press Down in the TV’s player and there’s now a row of buttons: Subtitles, Audio, Episodes, Next episode, Sleep timer and From the start. Each opens its own small menu. You also see how much is left and what time it ends, and holding left or right skips faster the longer you hold. When a video has the same language twice, the Audio menu says what sets them apart, like Stereo and 5.1 surround."
+        "text": "Press Down in the TV’s player to reach a row of icons beside the title: subtitles, audio, episodes, next episode, sleep timer and from the start. The one you’re on says its name. Everything sits low on the screen so more of the picture shows, and you see how much is left, what time it ends, and where the intro and the credits are."
+      },
+      {
+        "kind": "new",
+        "title": "See where you’re skipping to, on TV",
+        "text": "Press left or right while something plays on the TV and a strip of pictures shows the scenes around the spot you’d land on. OK plays from there right away, and Back takes you to where you were, also for a few seconds after a longer skip. Hold the button to go faster."
+      },
+      {
+        "kind": "new",
+        "title": "A pause screen you can use",
+        "text": "Pause on the TV and after a moment you see what the episode or film is about, how much is left and what time it ends. From there you can continue, pick another episode, change subtitles or audio, or start over."
+      },
+      {
+        "kind": "improved",
+        "title": "Subtitles, audio and quality in one place on the TV",
+        "text": "They now share one panel in the TV’s player: press left or right to move between them. Size and style for subtitles are there too, with a line on the video that shows how they’ll look. When a video has the same language twice, Audio says what sets them apart, like Stereo and 5.1 surround."
       },
       {
         "kind": "new",
