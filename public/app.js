@@ -15110,8 +15110,9 @@ const houseCheckup = createCheckup({ h, api, jsonPost, toast, bytes: fmtBytes, c
 // The TVs with the Lilin app (src/tv-profiles.js list): on or when last, which version, and Update now for all of them.
 function tvsCard(tvs) {
   const old = tvs.list.filter((tv) => tv.app && tv.app !== tvs.newest).length;
-  const version = (tv) => (!tv.app ? T('version shows after its next update') : tv.app === tvs.newest ? T('newest version')
-    : tvs.updating ? (tv.playing ? T('updates after the video') : tv.on ? T('updating') : T('updates when it’s next on')) : T('older version'));
+  const version = (tv) => (!tv.app ? T('version shows after its next update') : [tv.number && T('version {0}', tv.number), standing(tv)].filter(Boolean).join(', '));
+  const standing = (tv) => (tv.app === tvs.newest ? (tv.number ? T('the newest') : T('newest version'))
+    : tvs.updating ? (tv.playing ? T('updates after the video') : tv.on ? T('updating') : T('updates when it’s next on')) : tv.number && tvs.number ? T('{0} is out', tvs.number) : T('older version'));
   return h('div', { class: 'house-card tvs-card' },
     tvs.list.length ? h('ul', { class: 'house-services' }, tvs.list.map((tv) => h('li', {},
       h('span', { class: `activity-dot${tv.on ? ' is-on' : ''}`, 'aria-hidden': 'true' }),
