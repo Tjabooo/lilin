@@ -1476,7 +1476,9 @@ impl Player {
                 }
             }
         }
-        self.menu_i = items.iter().position(|m| m.on && !m.head).or_else(|| items.iter().position(|m| !m.head && !m.note)).unwrap_or(0);
+        // Quality with one copy: straight to the button that looks for a sharper one.
+        let look = if self.versions.len() == 1 && b == Btn::Quality { items.iter().position(|m| matches!(m.act, MenuAct::Sharper)) } else { None };
+        self.menu_i = look.or_else(|| items.iter().position(|m| m.on && !m.head)).or_else(|| items.iter().position(|m| !m.head && !m.note)).unwrap_or(0);
         self.menu_for = b;
         self.menu = Some(items);
     }
@@ -1540,26 +1542,43 @@ impl Player {
         let uhd = crate::platform::play_variant().split('&').next() == Some("browser-hevc");
         let no_more = !cx.state.can_download() || crate::util::b(&self.f, "versionDubbed")
             || crate::util::has(&self.f, "season") && (!uhd || crate::util::b(&self.f, "hasDub") || crate::util::b(&self.f, "dubGrafted"));
-        if self.versions.len() < 2 && (best >= 4 || no_more) {
+        // One copy and nothing to do about it. (One 4K copy: the panel says it doesn't get sharper than that.)
+        if self.versions.len() < 2 && (no_more && best < 4 || best >= 4 && self.versions.is_empty()) {
             return;
         }
         items.push(MenuItem { head: true, note: false, label: String::from(t!("Quality")), on: false, act: MenuAct::None });
-        if self.versions.len() > 1 {
+        // What's here, the one playing ticked: also when it's the only one, so the panel says what you're watching.
+        {
             let here = String::from(s(&self.f, "mediaKey"));
             let id = String::from(s(&self.f, "id"));
             for (n, v) in self.versions.iter().enumerate() {
                 let label = if s(v, "versionLabel").is_empty() { t!("Version {0}", (n + 1).to_string()) } else { String::from(s(v, "versionLabel")) };
-                let on = (!here.is_empty() && s(v, "mediaKey") == here) || s(v, "id") == id;
+                let on = self.versions.len() == 1 || (!here.is_empty() && s(v, "mediaKey") == here) || s(v, "id") == id;
                 items.push(MenuItem { head: false, note: false, label, on, act: MenuAct::Version(n) });
             }
         }
         if best < 4 && !no_more {
             if self.sharper_note.is_empty() {
-                items.push(MenuItem { head: false, note: false, label: String::from(t!("Get a sharper copy")), on: false, act: MenuAct::Sharper });
+                // The button says what it looks for, the words under it what happens then.
+                let label = if crate::util::has(&self.f, "season") && best < 2 { t!("Look for a 1080p copy") } else if uhd && best >= 2 { t!("Look for a 4K copy") } else { t!("Look for a sharper copy") };
+                items.push(MenuItem { head: false, note: false, label: String::from(label), on: false, act: MenuAct::Sharper });
+                let then = if uhd { t!("It downloads while you keep watching. Lilin switches to it when it’s ready.") } else { t!("It downloads while you keep watching.") };
+                items.push(MenuItem { head: false, note: true, label: String::from(then), on: false, act: MenuAct::None });
             } else {
                 items.push(MenuItem { head: false, note: true, label: self.sharper_note.clone(), on: false, act: MenuAct::None });
             }
+        } else if best >= 4 && self.versions.len() == 1 {
+            items.push(MenuItem { head: false, note: true, label: String::from(t!("It doesn’t get sharper than this.")), on: false, act: MenuAct::None });
         }
+    }
+    /// The Quality button says what's playing: "Quality · 4K".
+    fn quality_label(&self) -> String {
+        let q = match s(&self.f, "versionQuality") {
+            "2160p" => "4K",
+            _ if i(&self.f, "sourceHeight").unwrap_or(0) >= 2000 => "4K",
+            q => q,
+        };
+        crate::util::join(&[t!("Quality"), q], " · ")
     }
     fn get_sharper(&mut self, cx: &mut Cx) {
         let episode = crate::util::has(&self.f, "season");
@@ -1853,8 +1872,8 @@ impl Screen for Player {
             }
             self.btn_lit.focus(self.btn.and_then(|b| self.buttons.iter().position(|x| *x == b)).map_or(0, |n| controls::LIT + n as u64));
             self.btn_lit.step(cx);
-            // Subtitles say which: the language, once one is on.
-            let items: Vec<(Btn, String)> = self.buttons.iter().map(|b| (*b, if *b == Btn::Subs && !self.sub_name.is_empty() { self.sub_name.clone() } else { b.label(cx) })).collect();
+            // Subtitles say which: the language, once one is on. Quality says what's playing.
+            let items: Vec<(Btn, String)> = self.buttons.iter().map(|b| (*b, if *b == Btn::Subs && !self.sub_name.is_empty() { self.sub_name.clone() } else if *b == Btn::Quality { self.quality_label() } else { b.label(cx) })).collect();
             self.spots = controls::row(cx, &items, &self.btn_lit);
             cx.g.pop_alpha();
         }
