@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import * as cast from './cast.js';
+import { personPage } from './person.js';
 import { guarded } from './provider-health.js';
 import { ownerWatch } from './owner-watch.js';
 import * as converter from './convert.js';
@@ -8218,6 +8219,12 @@ async function handleApi(req, res, url) {
   if ((m = p.match(/^\/api\/title\/(movie|tv)\/(\d+)\/page$/))) {
     if (!tmdbOn()) return sendJson(res, 200, { page: null });
     return sendJson(res, 200, { page: titlePage(m[1], await titlePageData(m[1], m[2])) });
+  }
+  // person: an actor's page in the TV app (src/person.js), opened from a title page's cast.
+  if ((m = p.match(/^\/api\/person\/(\d{1,9})$/))) {
+    if (!tmdbOn()) return sendJson(res, 200, { person: null });
+    const d = await cachedTmdb(`/person/${m[1]}`, { append_to_response: 'combined_credits,translations' }, 24 * 3600 * 1000);
+    return sendJson(res, 200, { person: personPage(d, mapTitle) });
   }
   // details: the More details disclosure (src/details.js); the page asks only when someone opens it.
   if ((m = p.match(/^\/api\/title\/(movie|tv)\/(\d+)\/details$/))) {

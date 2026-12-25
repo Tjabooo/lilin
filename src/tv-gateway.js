@@ -35,6 +35,7 @@ const SIGNED_IN = [
   /^\/api\/svt\/(add|title)$/,
   /^\/api\/search$/,
   /^\/api\/title\/(movie|tv)\/\d+\/(page|cast|song)$/, // song: the credits card
+  /^\/api\/person\/\d+$/, // an actor's page (src/person.js)
   /^\/api\/tv\/[^/]+\/seasons$/,
   /^\/api\/tv\/\d+\/season\/\d+$/, // one season's episodes, for a show page's episode row
   /^\/api\/play-link$/,

@@ -28,7 +28,7 @@ const OWNER = [/^\/api\/admin(\/|$)/, /^\/api\/house(\/|$)/, /^\/api\/access(\/|
 // Areas for everyone with an account (each person's own things, or what the whole house shares).
 const AREAS = new Set(['activity', 'art', 'avatar', 'bitrates', 'books', 'card', 'cast', 'client', 'convert', 'discover', 'docs', 'downloads', 'events', 'exitwhy', 'feed',
   'filler', 'friends', 'ghosts', 'ideas', 'invite-requests', 'jellyfin', 'library', 'lines', 'lists', 'live', 'magic-search', 'manga', 'match', 'me', 'media', 'medialog',
-  'moments', 'network', 'notices', 'pacts', 'part', 'play-link', 'profiles', 'pulse', 'push', 'reading', 'reviews', 'search', 'social', 'speedtest', 'status', 'stream',
+  'moments', 'network', 'notices', 'pacts', 'part', 'person', 'play-link', 'profiles', 'pulse', 'push', 'reading', 'reviews', 'search', 'social', 'speedtest', 'status', 'stream',
   'stream-info', 'subs', 'svt', 'title', 'torrents', 'travel', 'tv', 'vibes', 'waits', 'watch', 'watchlist', 'whats-new', 'wraps']);
 // Not fired here: signing in (tests/auth*.test.mjs), what reaches the TVs at home, and megabytes of nothing.
 const SKIP = /^\/api\/(auth\/.*|cast\/(devices|play)|speedtest)$/;
