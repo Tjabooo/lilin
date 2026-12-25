@@ -92,7 +92,7 @@ export function createTimePlanUi(ui) {
     const chooser = h('div', { class: 'segmented fit-lengths', role: 'group', 'aria-label': T('How long have you got?') });
     const note = h('p', { class: 'muted fit-note', role: 'status' });
     // Owners: Edit → an × on every card that came from their own watching (Remove from history).
-    const edit = data.canForget ? h('button', { type: 'button', class: 'fit-edit', 'aria-pressed': 'false', onclick: () => editing(!section.classList.contains('is-editing')) }, T('Edit')) : null;
+    const edit = data.canForget ? h('button', { type: 'button', class: 'fit-edit', 'aria-pressed': 'false', onclick: () => editing(!section.classList.contains('is-editing')) }, icon('pencil'), h('span', {}, T('Edit'))) : null;
     const section = ui.carousel(name, list, edit ? h('div', { class: 'fit-tools' }, chooser, edit) : chooser, 'home-shelf continue-shelf fit-shelf');
     const heading = section.querySelector('h3');
     list.before(note);
@@ -101,7 +101,7 @@ export function createTimePlanUi(ui) {
       section.classList.toggle('is-editing', on);
       paint(shown); // editing lists everything, also what Continue watching has
       edit.setAttribute('aria-pressed', String(on));
-      edit.textContent = on ? T('Done') : T('Edit');
+      edit.replaceChildren(icon(on ? 'check' : 'pencil'), h('span', {}, on ? T('Done') : T('Edit')));
       editNote();
     }
     function editNote() {

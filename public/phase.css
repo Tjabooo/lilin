@@ -1080,7 +1080,24 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 #discover-body .shelf-head:has(> .ph-cell) h3 { grid-area: 2 / 1 / auto / span 2; margin-top: 7px; font-size: max(22px, var(--t-h2)); }
 #discover-body .shelf-head:has(> .ph-cell) .carousel-controls { grid-area: 2 / 3; align-self: end; }
 #discover-body .vibes-shelf .shelf-head h3 { font-size: max(22px, var(--t-h2)); }
-@media (max-width: 699px) { #discover-body .fit-shelf .shelf-head:has(> .ph-cell) .carousel-controls { grid-area: 3 / 1 / auto / -1; margin-top: 10px; } }
+/* Got some time?: Edit is a cut-corner cell as tall as the length chooser. On phones it stands on the title's line as a
+   pencil, where the other rows have their arrow (ebi 12-25: a square box beside the chooser looked weird); while editing it says Done */
+#discover-body .fit-edit { height: 36px; border: 0; border-radius: 0; background: color-mix(in srgb, var(--paper) 9%, transparent);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+#discover-body .fit-edit[aria-pressed="true"] { background: var(--bulb); }
+@media (max-width: 699px) {
+  #discover-body .fit-shelf .shelf-head:has(> .ph-cell) :is(.carousel-controls, .fit-tools) { display: contents; }
+  #discover-body .fit-shelf .shelf-head:has(> .ph-cell) .fit-lengths { grid-area: 3 / 1 / auto / -1; justify-self: start; margin-top: 10px; }
+  #discover-body .fit-shelf .shelf-head:has(> .ph-cell) .carousel-arrow { display: none; }
+  #discover-body .shelf-head:has(> .ph-cell) .fit-edit { position: relative; grid-area: 2 / 3; align-self: end; height: 44px; min-width: 44px; margin: -5px -5px -5px 0; padding: 0 17px; color: var(--text); background: none; clip-path: none; }
+  #discover-body .shelf-head:has(> .ph-cell) .fit-edit::before { content: ""; position: absolute; inset: 5px; z-index: -1; background: color-mix(in srgb, var(--paper) 9%, transparent);
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  #discover-body .shelf-head:has(> .ph-cell) .fit-edit { z-index: 0; }
+  #discover-body .shelf-head:has(> .ph-cell) .fit-edit[aria-pressed="true"] { color: var(--on-bulb); }
+  #discover-body .shelf-head:has(> .ph-cell) .fit-edit[aria-pressed="true"]::before { background: var(--bulb); }
+  #discover-body .shelf-head:has(> .ph-cell) .fit-edit[aria-pressed="false"] { width: 44px; padding: 0; }
+  #discover-body .shelf-head:has(> .ph-cell) .fit-edit[aria-pressed="false"] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 /* the title block: a square bullet on the micro label (billboard window, title page, You) */
 .ph-kick::before { width: 5px; height: 5px; border-radius: 0; background: var(--text); }
 .ph-marks b:nth-of-type(1)::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-right: 7px; background: currentColor; vertical-align: 1px; }
@@ -1452,6 +1469,30 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 @media (hover: hover) {
   .segmented button:hover::before, .segmented button:hover + button::before { opacity: 0; }
   .segmented button:hover:not([aria-pressed="true"]):not([aria-checked="true"]) { background-color: color-mix(in srgb, var(--text) 4%, transparent); }
+}
+/* thinner (ebi 12-25). A mouse: 36 px. Fingers: the switch is drawn 34 px tall, like the arrows beside row titles, but every
+   button still answers on 44 px (touch.css): the frame and the picked cell are painted --in px inside the box, and the clip
+   only cuts the corners of what's painted. */
+.segmented button { height: 30px; }
+.dc-line .chip { min-height: 36px; } /* Genres, Instant and the pencil stand beside it */
+@media (pointer: coarse) {
+  :root:root .segmented:not(.player *) { --in: 5px; --line: var(--hairline-2); --fill: color-mix(in srgb, var(--text) 3%, transparent);
+    padding-block: 0; border: 0; box-shadow: none; background-color: transparent; background-repeat: no-repeat;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--in) - var(--c)), calc(100% - var(--c)) calc(100% - var(--in)), 100% calc(100% - var(--in)), 100% 100%, 0 100%, 0 calc(var(--in) + var(--c)), var(--c) var(--in), 0 var(--in));
+    background-image:
+      linear-gradient(to bottom right, transparent calc(50% - 1px), var(--line) calc(50% - .5px), var(--line) calc(50% + .5px), transparent calc(50% + 1px)),
+      linear-gradient(to bottom right, transparent calc(50% - 1px), var(--line) calc(50% - .5px), var(--line) calc(50% + .5px), transparent calc(50% + 1px)),
+      linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)),
+      linear-gradient(var(--fill), var(--fill));
+    background-position: left top var(--in), right bottom var(--in), right top var(--in), left bottom var(--in), left bottom var(--in), right top var(--in), left top var(--in);
+    background-size: var(--c) var(--c), var(--c) var(--c), calc(100% - var(--c)) 1px, calc(100% - var(--c)) 1px,
+      1px calc(100% - 2 * var(--in) - var(--c)), 1px calc(100% - 2 * var(--in) - var(--c)), 100% calc(100% - 2 * var(--in)); }
+  :root:root .vibe-hero .segmented { --line: rgb(255 255 255 / .14); --fill: rgb(var(--picture-dark) / .4); }
+  :root:root .segmented button:not(.player *) { --bi: calc(var(--in) + 3px); border: solid transparent; border-width: var(--bi) 0; background-clip: padding-box;
+    clip-path: polygon(0 0, calc(100% + 1px) 0, calc(100% + 1px) calc(100% - var(--bi) - var(--c) - 1px), calc(100% - var(--c) - 1px) calc(100% - var(--bi) + 1px), calc(100% + 1px) calc(100% - var(--bi) + 1px), calc(100% + 1px) 100%, 0 100%, 0 calc(var(--bi) + var(--c)), var(--c) var(--bi), 0 var(--bi)); }
+  :root:root .dc-line .chip:not(.player *) { border: solid transparent; border-width: 5px 0; background-clip: padding-box;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px - var(--c)), calc(100% - var(--c)) calc(100% - 5px), 100% calc(100% - 5px), 100% 100%, 0 100%, 0 calc(5px + var(--c)), var(--c) 5px, 0 5px); }
+  #discover-body .fit-shelf .shelf-head:has(> .ph-cell) .fit-lengths { margin-block: 5px -5px; }
 }
 
 /* ================= the ⋯ on Continue watching: a readout over a numbered command list ================= */
