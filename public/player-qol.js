@@ -21,7 +21,7 @@ const svg = (h, markup, cls) => {
 
 // ---------- 2. Hold for 2× ----------
 export const HOLD_RATE = 2;
-export const HOLD_MS = { touch: 250, mouse: 500, key: 350 }; // how long a press is held before it counts
+export const HOLD_MS = { touch: 350, mouse: 500, key: 350 }; // how long a press is held before it counts (250 ms on touch felt choppier: every speed change costs a short freeze on iOS)
 export const TAP_MS = 500; // a finger down longer than this isn't a tap (iOS, see below)
 export const EDGE = 20; // px at the screen's sides that stay the phone's own (swipe back)
 export const HOLD_SLOP = 12; // px a finger may drift before the press stops counting as a hold
