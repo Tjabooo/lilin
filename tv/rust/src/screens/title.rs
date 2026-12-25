@@ -111,6 +111,8 @@ pub struct TitleScreen {
     seasons: Vec<Value>,
     seasons_note: String,
     seasons_err: bool,
+    /// Not answered yet.
+    seasons_wait: bool,
     si: usize,
     at_seasons: bool,
     actions: Vec<Do>,
@@ -291,8 +293,9 @@ impl TitleScreen {
             cast_top: 0.0,
             sim_top: 0.0,
             seasons: Vec::new(),
-            seasons_note: String::from(t!("Loading seasons…")),
+            seasons_note: String::from(t!("No episodes listed yet.")),
             seasons_err: false,
+            seasons_wait: true,
             si: 0,
             actions,
             listed: None,
@@ -845,8 +848,9 @@ impl TitleScreen {
     fn draw_episodes(&mut self, cx: &mut Cx, x: f32, y: f32) -> f32 {
         self.ep_top = y + self.scroll.v;
         let Some(list) = self.episodes().cloned() else {
-            cx.tx.draw(&mut cx.g, body(25.0, 400), t!("Loading episodes…"), x, y, ui::dust());
-            return y + 60.0;
+            // As tall as the row will be, so what's under it stays put.
+            browse::ghost_row(cx, browse::Kind::Svt, x, y);
+            return y + browse::Kind::Svt.height() + 48.0;
         };
         if list.is_empty() {
             cx.tx.draw(&mut cx.g, body(25.0, 400), t!("No episodes listed yet."), x, y, ui::dust());
@@ -999,6 +1003,11 @@ impl Screen for TitleScreen {
                 let lit = self.lit.get(1);
                 ui::pill(cx, rect(x, y, w, 78.0), &label, gf, ui::Pill::Gold, lit);
                 bx += w + 18.0;
+            } else if matches!(self.go, Go::Wait) {
+                let (a, _) = ui::waiting(cx);
+                cx.g.push_alpha(a);
+                ui::ghost_box(cx, rect(x, y, 270.0, 78.0), 15.0);
+                cx.g.pop_alpha();
             }
             // (Beside the first one, so it waits until that one is known.)
             if self.listed.is_some() && !matches!(self.go, Go::Wait) {
@@ -1009,7 +1018,18 @@ impl Screen for TitleScreen {
         }
         // seasons
         if self.tv {
-            if self.seasons.is_empty() {
+            if self.seasons.is_empty() && self.seasons_wait {
+                let (a, _) = ui::waiting(cx);
+                cx.g.push_alpha(a);
+                ui::ghost_line(cx, x, y + 6.0, 90.0, 16.0);
+                for n in 0..4 {
+                    ui::ghost_box(cx, rect(x + n as f32 * 86.0, y + 42.0, 70.0, 60.0), 12.0);
+                }
+                cx.g.pop_alpha();
+                y += 42.0 + 94.0;
+                browse::ghost_row(cx, browse::Kind::Svt, x, y);
+                y += browse::Kind::Svt.height() + 48.0;
+            } else if self.seasons.is_empty() {
                 let note = self.seasons_note.clone();
                 cx.tx.draw(&mut cx.g, body(25.0, 400), &note, x, y, if self.seasons_err { ui::alert() } else { ui::dust() });
                 y += 60.0;
@@ -1400,6 +1420,7 @@ impl Screen for TitleScreen {
                     .collect();
             }
             SEASONS => {
+                self.seasons_wait = false;
                 if !res.ok() {
                     self.seasons_note = t!("Couldn’t load seasons: {0}", res.error());
                     self.seasons_err = true;

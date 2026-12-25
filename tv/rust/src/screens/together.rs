@@ -485,19 +485,18 @@ impl Screen for RoomPlayer {
             lines.extend(items.iter().map(|(code, name)| Line::Choice(name, *code == self.sub_lang)));
             controls::panel(cx, self.spots.first().copied(), &lines, self.menu_i + 1);
         }
-        if let Some(sp) = self.spinner.clone() {
+        if let Some(sp) = self.spinner.clone().filter(|_| !self.failed) {
+            ui::hold_on(cx, 440.0, &sp, true);
+        } else if let Some(sp) = self.spinner.clone() {
             let fnt = body(32.0, 400);
             let lines = cx.tx.wrap(fnt, &sp, 1100.0, 3);
             let w = lines.iter().map(|l| cx.tx.width(fnt, l)).fold(0.0f32, f32::max) + 72.0;
-            let h = lines.len() as f32 * 42.0 + 40.0 + if self.failed { 0.0 } else { 40.0 };
+            let h = lines.len() as f32 * 42.0 + 40.0;
             let r = rect(960.0 - w / 2.0, 480.0 - h / 2.0, w, h);
             cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
             cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
             for (n, l) in lines.iter().enumerate() {
-                cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, if self.failed { ui::alert() } else { ui::paper() });
-            }
-            if !self.failed {
-                ui::ripple(cx, 960.0, r.b() - 30.0, 150.0);
+                cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
             }
         }
     }

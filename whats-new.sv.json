@@ -75,7 +75,7 @@
       },
       "One Settings menu on the TV": {
         "title": "En samlad inställningsmeny på TV:n",
-        "text": "Inställningar har nu en egen plats högst upp i TV-appen, med allt sorterat till vänster: tittande, undertexter med förhandsvisning, Upptäck, skärmsläckaren och uppdateringar."
+        "text": "Inställningar har nu en egen plats högst upp i TV-appen, med allt sorterat till vänster: tittande, undertexter med förhandsvisning, Upptäck, skärmsläckaren och uppdateringar. Under Uppdateringar står också vilken version TV:n har."
       },
       "See who that actor is": {
         "title": "Se vem skådespelaren är",
@@ -178,6 +178,10 @@
       "Starting Lilin on the TV looks smoother": {
         "title": "Lilin startar mjukare på tv:n",
         "text": "Logotypen blinkar inte längre till i fel typsnitt medan appen laddar. Nu löper ett ljus längs linjen under den, och sedan sjunker den och sträcker ut sig medan profilerna tonas in."
+      },
+      "Loading looks better on TV": {
+        "title": "Snyggare laddning på tv:n",
+        "text": "I stället för ordet ”Läser in…” ser du nu konturerna av det som är på väg, med ett ljus som löper längs linjen under. När du startar en video visas dess bild, logotyp och avsnitt medan den laddas, och tiden den fortsätter från. Medan Lilin hämtar något nytt fylls linjen på ju närmare det är. Om en video stannar för att ladda syns en liten linje i mitten i stället för en ruta."
       },
       "Continue button on shows": {
         "title": "Fortsätt-knapp för serier",

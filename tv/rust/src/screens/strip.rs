@@ -218,8 +218,11 @@ impl Strip {
     }
     fn cards(&mut self, cx: &mut Cx, x: f32, y: f32) {
         let Some(list) = self.list().cloned() else {
-            let note = if self.failed { t!("Couldn’t load the episodes. Close this and try again.") } else { t!("Loading episodes…") };
-            cx.tx.draw(&mut cx.g, body(28.0, 400), note, x, y + 90.0, ui::dust());
+            if self.failed {
+                cx.tx.draw(&mut cx.g, body(28.0, 400), t!("Couldn’t load the episodes. Close this and try again."), x, y + 90.0, ui::dust());
+            } else {
+                browse::ghost_row(cx, Kind::Svt, x, y);
+            }
             return;
         };
         if list.is_empty() {

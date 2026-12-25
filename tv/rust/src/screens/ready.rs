@@ -18,6 +18,8 @@ const FOLLOWED: u32 = 2;
 const LOGO: u32 = 3;
 const FOLLOW_T: u32 = 10;
 const PAINT_T: u32 = 11;
+/// Where the line across the screen is; the words and the button go under it.
+pub const LINE_Y: f32 = 800.0;
 
 /// What Play was pressed on: a film, or one episode of a show.
 pub struct Target {
@@ -250,6 +252,8 @@ impl Ready {
             };
             self.stop(cx);
             let mut file = file;
+            file["filled"] = Value::from(self.fill.v); // the player's opening screen goes on from this one
+            file["logo"] = Value::from(self.logo.as_str());
             file["pressedAt"] = Value::from(self.since); // Pulse counts the wait from the press (health.rs)
             let pr = cx.state.progress.get(logic::progress_ref(&file)).cloned();
             let at = if logic::resumable(pr.as_ref()) { pr.as_ref().and_then(|p| f(p, "time")).unwrap_or(0.0) } else { 0.0 };
@@ -287,35 +291,36 @@ impl Screen for Ready {
         page_backdrop(cx, &art, 0.45);
         let x = ui::EDGE;
         let (line, hint, progress) = words(&self.last, (cx.now - self.since) / 1000.0, (cx.now - self.phase_since) / 1000.0);
-        let mut y = 1080.0 - 150.0 - 420.0;
         let logo = self.logo.clone();
         let name = self.x.title.clone();
         let failed = s(&self.last, "phase") == "failed";
         self.fill.set(progress);
         let p = self.fill.step01(cx, 4.0);
-        let filled = logo_fill(cx, &logo, rect(x, y, 820.0, 210.0), p, failed);
-        y += match filled {
-            Some(b) => b.h + 18.0,
-            None => heading(cx, &logo, &name, x, y, 84.0, 1100.0),
+        // The title stands on the line, whatever its height, and the line says how far along it is: the player's opening
+        // screen is laid out the same (player.rs, `draw_opening`) and takes over from here.
+        let foot = LINE_Y - if self.x.sub.is_empty() { 54.0 } else { 108.0 };
+        let tall = match cx.picture(&logo) {
+            Some(pic) if pic.w > 0.0 && pic.h > 0.0 => pic.h * (820.0 / pic.w).min(210.0 / pic.h),
+            _ => cx.tx.wrap(display(84.0, 700), &name, 1100.0, 2).len() as f32 * 84.0 * 1.02,
         };
+        if logo_fill(cx, &logo, rect(x, foot - tall, 820.0, 210.0), p, failed).is_none() {
+            heading(cx, "", &name, x, foot - tall, 84.0, 1100.0);
+        }
         if !self.x.sub.is_empty() {
             let sub = self.x.sub.clone();
-            cx.tx.draw(&mut cx.g, body(32.0, 400), &sub, x, y, ui::dust());
-            y += 50.0;
+            cx.tx.draw(&mut cx.g, body(32.0, 700), &sub, x, foot + 20.0, ui::paper());
         }
-        y += 24.0;
-        if filled.is_none() {
-            // No logo art: a thin bar says how far along it is (with one, the logo is the bar).
-            let r = rect(x, y, 760.0, 6.0);
-            ui::bar(cx, r, Some(progress), ui::edge(0.18));
+        if !failed {
+            ui::waiting(cx);
         }
-        y += 34.0;
+        ui::fill_wave(cx, LINE_Y, 12.0, if failed { 0.0 } else { p }, !failed);
+        let mut y = LINE_Y + 34.0;
         cx.tx.para(&mut cx.g, display(38.0, 500), &line, x, y, 1100.0, 2, 46.0, if failed { ui::alert() } else { ui::paper() });
         y += 58.0;
         if !hint.is_empty() {
             cx.tx.draw_fit(&mut cx.g, body(28.0, 400), &hint, x, y, 1100.0, ui::dust());
         }
-        y += 72.0;
+        y += 66.0;
         let pf = body(30.0, 700);
         let label = t!("Back");
         let w = ui::pill_w(cx, label, pf, 34.0, 270.0);

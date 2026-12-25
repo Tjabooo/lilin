@@ -133,7 +133,20 @@ impl Screen for PersonScreen {
 
         if self.cards.is_empty() {
             if self.busy {
-                ui::loading(cx, 960.0, 700.0, t!("Loading…"));
+                // The page's outline: facts and description beside the photo, the row under it.
+                let (a, _) = ui::waiting(cx);
+                cx.g.push_alpha(a);
+                if self.facts.is_empty() {
+                    ui::ghost_line(cx, tx, TOP + 126.0, 420.0, 18.0);
+                }
+                if self.bio.is_empty() {
+                    for (n, bw) in [1100.0, 1060.0, 640.0].iter().enumerate() {
+                        ui::ghost_line(cx, tx, TOP + 186.0 + n as f32 * 42.0, *bw, 18.0);
+                    }
+                }
+                ui::ghost_line(cx, x, ROW_Y + 10.0, 200.0, 22.0);
+                cx.g.pop_alpha();
+                browse::ghost_row(cx, Kind::Poster, x, ROW_Y + display(32.0, 500).line() + 24.0);
             } else {
                 let note = if self.failed { t!("Couldn’t load this page.") } else { t!("Nothing else to show yet.") };
                 cx.tx.draw(&mut cx.g, body(28.0, 400), note, x, ROW_Y + 20.0, ui::dust());

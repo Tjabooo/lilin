@@ -99,7 +99,7 @@
       {
         "kind": "improved",
         "title": "One Settings menu on the TV",
-        "text": "Settings now has its own place at the top of the TV app, with everything sorted on the left: watching, subtitles with a preview, Discover, the screensaver and updates."
+        "text": "Settings now has its own place at the top of the TV app, with everything sorted on the left: watching, subtitles with a preview, Discover, the screensaver and updates. Updates there also says which version the TV has."
       },
       {
         "kind": "new",
@@ -226,6 +226,11 @@
         "kind": "fix",
         "title": "Starting Lilin on the TV looks smoother",
         "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then it sinks and stretches out as the profiles fade in."
+      },
+      {
+        "kind": "improved",
+        "title": "Loading looks better on TV",
+        "text": "Instead of the word “Loading…”, you now see the outline of what’s coming, with a light running along the line under it. When you start a video, its picture, logo and episode are on screen while it loads, along with the time it picks up from. While Lilin fetches something new, the line fills up as it gets closer. If a video stops to load, there’s a small line in the middle instead of a box."
       },
       {
         "kind": "new",
