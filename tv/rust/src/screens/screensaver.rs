@@ -453,7 +453,7 @@ impl Screen for Saver {
                         title: String::from(s(v, "title")),
                         year: i(v, "year"),
                         poster: String::from(s(v, "poster")),
-                        back: ui::tmdb_size(s(v, "backdrop"), "w1280"),
+                        back: ui::full_size(s(v, "backdrop")),
                         big: String::new(),
                         logo: String::new(),
                         line: line_of(v),
@@ -477,7 +477,7 @@ impl Screen for Saver {
                     }
                     let b = s(p, "backdrop");
                     if !b.is_empty() {
-                        sl.big = ui::tmdb_size(b, "w1280");
+                        sl.big = ui::full_size(b);
                     }
                 }
             }

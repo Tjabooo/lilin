@@ -672,13 +672,10 @@ pub fn strip(cx: &mut Cx, p: &Pending, x: f32, y: f32, w: f32) -> f32 {
 pub fn page_backdrop(cx: &mut Cx, url: &str, alpha: f32) {
     ui::room(cx);
     let full = rect(0.0, 0.0, 1920.0, 1080.0);
-    let big = ui::tmdb_size(url, "w1280");
-    let shaded = |cx: &mut Cx, url: &str| {
+    let shaded = |cx: &mut Cx, url: &str, alpha: f32| {
         ui::backdrop_shaded(cx, url, full, alpha, full, &[(0.0, 1.0), (0.32, 0.93), (0.66, 0.48), (1.0, 0.12)], &[(0.0, 0.0), (0.45, 0.0), (0.94, 1.0), (1.0, 1.0)])
     };
-    if !shaded(cx, &big) && big != url {
-        shaded(cx, url);
-    }
+    ui::sharpen(cx, url, &ui::full_size(url), alpha, &shaded);
 }
 
 /// A title as its logo art when TMDB has one, else in big letters. Returns the height used.
