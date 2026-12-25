@@ -66,6 +66,7 @@ pub struct Text {
     runs: BTreeMap<u64, Run>,
     widths: BTreeMap<u64, f32>,
     wraps: BTreeMap<u64, Vec<String>>,
+    fits: BTreeMap<u64, String>,
     /// The atlas filled up mid-frame and was emptied: the frame must be drawn again.
     pub redo: bool,
 }
@@ -83,7 +84,7 @@ const ATLAS: f32 = 2048.0;
 
 impl Text {
     pub fn new() -> Text {
-        Text { fonts: Vec::new(), runs: BTreeMap::new(), widths: BTreeMap::new(), wraps: BTreeMap::new(), redo: false }
+        Text { fonts: Vec::new(), runs: BTreeMap::new(), widths: BTreeMap::new(), wraps: BTreeMap::new(), fits: BTreeMap::new(), redo: false }
     }
     fn id(&mut self, f: Font) -> u32 {
         if let Some(i) = self.fonts.iter().position(|x| *x == f) {
@@ -129,6 +130,10 @@ impl Text {
         if self.width(f, s) <= max {
             return String::from(s);
         }
+        let k = fnv(((self.id(f) as u64) << 32) ^ ((max as u64) << 8) ^ 0xff, s);
+        if let Some(t) = self.fits.get(&k) {
+            return t.clone();
+        }
         let chars: Vec<(usize, char)> = s.char_indices().collect();
         let (mut lo, mut hi) = (0usize, chars.len());
         while lo < hi {
@@ -145,6 +150,10 @@ impl Text {
         let end = if lo < chars.len() { chars[lo].0 } else { s.len() };
         let mut t = String::from(s[..end].trim_end());
         t.push('…');
+        if self.fits.len() > 600 {
+            self.fits.clear();
+        }
+        self.fits.insert(k, t.clone());
         t
     }
     /// Facts joined with `sep`, dropping whole items from the end until the line fits (a genre is left out

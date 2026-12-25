@@ -461,6 +461,36 @@ pub struct App {
     ambient_timer: bool,
     inbox: notices::Inbox,
     video: bool,
+    pace: Pace,
+}
+
+/// How smoothly the menus move on this TV: the time between frames and the app's own share of it, in whole ms. Told to
+/// the server's log once per start (TV_REPORTS), because a real Fire TV is the only place to find that out.
+struct Pace {
+    gap: [u16; 200],
+    own: [u16; 200],
+    n: u32,
+}
+impl Pace {
+    const FRAMES: u32 = 900;
+    fn add(&mut self, cx: &mut Cx, gap: f64, own: f64) {
+        if !cx.state.tv_reports || self.n >= Self::FRAMES {
+            return;
+        }
+        self.n += 1;
+        self.gap[(gap.max(0.0) as usize).min(199)] += 1;
+        self.own[(own.max(0.0) as usize).min(199)] += 1;
+        if self.n == Self::FRAMES {
+            let at = |h: &[u16; 200], share: f32| {
+                let mut left = (Self::FRAMES as f32 * share) as i32;
+                h.iter().position(|c| { left -= *c as i32; left < 0 }).unwrap_or(199)
+            };
+            let (g, o) = (&self.gap, &self.own);
+            let what = alloc::format!("nothing, this is how the menus move: ms per frame {} typical, {} worst tenth, {} worst hundredth; of that the app {}, {}, {}",
+                at(g, 0.5), at(g, 0.9), at(g, 0.99), at(o, 0.5), at(o, 0.9), at(o, 0.99));
+            cx.post_quiet("/api/client/report", serde_json::json!({ "kind": "tv-pace", "detail": what }));
+        }
+    }
 }
 
 static mut APP: Option<App> = None;
@@ -548,11 +578,13 @@ impl App {
     }
 
     fn frame(&mut self, t: f64) {
+        let (began, gap) = (host::time(), if self.last_frame > 0.0 { t - self.last_frame } else { 0.0 });
         let cx = &mut self.cx;
         cx.now = t;
         let dt = if self.last_frame > 0.0 { ((t - self.last_frame) / 1000.0) as f32 } else { 1.0 / 60.0 };
         // After a pause the first step is a normal one, so easing starts smoothly instead of jumping.
-        cx.dt = if dt > 0.1 { 1.0 / 60.0 } else { dt.max(0.001) };
+        // (That's last_frame = 0. A slow TV's long frames step the time they took, so nothing moves in slow motion there.)
+        cx.dt = dt.clamp(0.001, 0.07);
         self.last_frame = t;
         cx.dirty = false;
         cx.im.frame += 1;
@@ -593,6 +625,9 @@ impl App {
         let cx = &mut self.cx;
         host::draw(&cx.g.v, cx.g.quads, &cx.g.b);
         cx.im.pump();
+        if gap > 0.0 && !self.stack.iter().any(|s| s.video()) {
+            self.pace.add(cx, gap, host::time() - began);
+        }
         if cx.moving || cx.im.fading {
             cx.redraw();
         } else if cx.ambient && !self.ambient_timer {
@@ -751,7 +786,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         updates: Default::default(),
     };
     unsafe {
-        APP = Some(App { cx, inbox: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false });
+        APP = Some(App { cx, inbox: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false, pace: Pace { gap: [0; 200], own: [0; 200], n: 0 } });
     }
     let a = app();
     // Started over for a newer version: in as the same profile.

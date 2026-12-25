@@ -414,11 +414,12 @@ pub fn page_backdrop(cx: &mut Cx, url: &str, alpha: f32) {
     ui::room(cx);
     let full = rect(0.0, 0.0, 1920.0, 1080.0);
     let big = ui::tmdb_size(url, "w1280");
-    if !ui::backdrop(cx, &big, full, alpha) && big != url {
-        ui::backdrop(cx, url, full, alpha);
+    let shaded = |cx: &mut Cx, url: &str| {
+        ui::backdrop_shaded(cx, url, full, alpha, full, &[(0.0, 1.0), (0.32, 0.9), (0.66, 0.25), (1.0, 0.1)], &[(0.0, 0.0), (0.45, 0.0), (0.94, 1.0), (1.0, 1.0)])
+    };
+    if !shaded(cx, &big) && big != url {
+        shaded(cx, url);
     }
-    cx.g.hgrad(full, &[(0.0, ui::velvet()), (0.32, ui::velvet().alpha(0.9)), (0.66, ui::velvet().alpha(0.25)), (1.0, ui::velvet().alpha(0.1))]);
-    cx.g.vgrad(full, &[(0.0, ui::velvet().alpha(0.0)), (0.45, ui::velvet().alpha(0.0)), (0.94, ui::velvet()), (1.0, ui::velvet())]);
 }
 
 /// A title as its logo art when TMDB has one, else in big letters. Returns the height used.
@@ -659,12 +660,9 @@ impl Screen for TitleScreen {
     }
     fn draw(&mut self, cx: &mut Cx) {
         let back = String::from(if !s(&self.t, "backdrop").is_empty() { s(&self.t, "backdrop") } else { s(&self.t, "poster") });
-        page_backdrop(cx, &back, 0.62);
         let sy = self.scroll.step(cx, 12.0);
-        if sy > 0.5 {
-            // Further down the page the picture steps back behind the rows.
-            cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), ui::velvet().alpha((sy / 520.0).min(1.0) * 0.72));
-        }
+        // Further down the page the picture steps back behind the rows.
+        page_backdrop(cx, &back, 0.62 * (1.0 - (sy / 520.0).min(1.0) * 0.72));
         let x = PAGE_X;
         let mut y = 112.0 - sy;
         let name = String::from(s(&self.t, "title"));

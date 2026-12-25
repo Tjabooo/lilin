@@ -8,8 +8,14 @@
         "kind": "new",
         "title": "The whole TV app has a new look",
         "text": "Discover, title pages, search and the player now match Who’s watching?: calmer colours, cut corners and one line that shows where you are. What you’re on is bright, the rest steps back a little. Everything is where it was and the remote works the same. The TV gets it the next time Lilin starts or updates itself."
+      },
+      {
+        "kind": "fix",
+        "title": "The TV app moves more smoothly",
+        "text": "Browsing on slower TVs and Fire TVs could stutter, most of all while the big picture behind the titles changed. The app now draws less than half as much for the same look, so moving around should feel quicker."
       }
-    ]
+    ],
+    "push": false
   },
   {
     "id": "2026-12-25-airplay-stays",

@@ -14,6 +14,8 @@ test('nothing is sent unless the server asks for it, and it is off by default', 
     const body = rs.slice(rs.indexOf(fn), rs.indexOf('post_quiet', rs.indexOf(fn)));
     assert.match(body, /!cx\.state\.tv_reports/, fn);
   }
+  const lib = read('tv/rust/src/lib.rs'), pace = lib.slice(lib.indexOf('impl Pace {'), lib.indexOf('post_quiet', lib.indexOf('impl Pace {')));
+  assert.match(pace, /!cx\.state\.tv_reports/, 'how the menus move');
   assert.match(read('src/server.js'), /const TV_REPORTS = \/\^\(on\|1\|true\|yes\)\$\/i\.test/);
   assert.match(read('src/server.js'), /tvReports: TV_REPORTS,/);
   assert.match(read('.env.example'), /^TV_REPORTS=off$/m);

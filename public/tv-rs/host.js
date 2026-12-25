@@ -188,6 +188,22 @@
       '  }',
       '  gl_FragColor = c;',
       '}'].join('\n');
+    // Most boxes are plain ones, pictures and text: no shape to work out, so they get a shader that only looks up a
+    // texture and tints it. A Fire TV's GPU runs either one a few million times a frame.
+    var VS_PLAIN = [
+      'attribute vec2 a_pos; attribute vec2 a_uv; attribute vec4 a_p; attribute vec4 a_col;',
+      'uniform vec2 u_screen;',
+      'varying vec2 v_uv; varying vec4 v_col; varying float v_tex;',
+      'void main() {',
+      '  gl_Position = vec4(a_pos.x / u_screen.x * 2.0 - 1.0, 1.0 - a_pos.y / u_screen.y * 2.0, 0.0, 1.0);',
+      '  v_uv = a_uv; v_col = a_col; v_tex = a_p.w;',
+      '}'].join('\n');
+    var FS_PLAIN = [
+      'precision mediump float;',
+      '#ifdef GL_FRAGMENT_PRECISION_HIGH', 'varying highp vec2 v_uv;', '#else', 'varying vec2 v_uv;', '#endif',
+      'uniform sampler2D u_tex;',
+      'varying vec4 v_col; varying float v_tex;',
+      'void main() { gl_FragColor = v_col * mix(vec4(1.0), texture2D(u_tex, v_uv), v_tex); }'].join('\n');
     var stride = FLOATS * 4;
     var MAX_QUADS = 16000;
     var idx = new Uint16Array(MAX_QUADS * 6);
@@ -195,29 +211,31 @@
       idx[q * 6] = q * 4; idx[q * 6 + 1] = q * 4 + 1; idx[q * 6 + 2] = q * 4 + 2;
       idx[q * 6 + 3] = q * 4 + 2; idx[q * 6 + 4] = q * 4 + 1; idx[q * 6 + 5] = q * 4 + 3;
     }
-    var prog, vbo, white;
+    var prog, plain, using, vbo, white;
     // Everything the GPU holds: built at the start and again after the context was lost (see glLost below).
     function glSetup() {
-      prog = gl.createProgram();
-      gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
-      gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-      gl.useProgram(prog);
+      var names = ['a_pos', 'a_uv', 'a_box', 'a_p', 'a_col']; // the same slots in both programs
+      var program = function (vs, fs) {
+        var p = gl.createProgram();
+        gl.attachShader(p, shader(gl.VERTEX_SHADER, vs));
+        gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+        names.forEach(function (n, i) { gl.bindAttribLocation(p, i, n); });
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        gl.useProgram(p);
+        gl.uniform2f(gl.getUniformLocation(p, 'u_screen'), W, H);
+        gl.uniform1i(gl.getUniformLocation(p, 'u_tex'), 0);
+        return p;
+      };
+      prog = program(VS, FS);
+      using = plain = program(VS_PLAIN, FS_PLAIN);
       vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      var attr = function (name, size, type, norm, offset) {
-        var loc = gl.getAttribLocation(prog, name);
-        gl.enableVertexAttribArray(loc);
-        gl.vertexAttribPointer(loc, size, type, norm, stride, offset);
-      };
-      attr('a_pos', 2, gl.FLOAT, false, 0);
-      attr('a_uv', 2, gl.FLOAT, false, 8);
-      attr('a_box', 4, gl.FLOAT, false, 16);
-      attr('a_p', 4, gl.FLOAT, false, 32);
-      attr('a_col', 4, gl.UNSIGNED_BYTE, true, 48);
-      gl.uniform2f(gl.getUniformLocation(prog, 'u_screen'), W, H);
-      gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+      [[2, gl.FLOAT, false, 0], [2, gl.FLOAT, false, 8], [4, gl.FLOAT, false, 16], [4, gl.FLOAT, false, 32], [4, gl.UNSIGNED_BYTE, true, 48]]
+        .forEach(function (at, i) {
+          gl.enableVertexAttribArray(i);
+          gl.vertexAttribPointer(i, at[0], at[1], at[2], stride, at[3]);
+        });
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
       gl.enable(gl.BLEND);
@@ -247,6 +265,9 @@
     // from a GPU canvas (Chrome moves those over 256x256 px there) each read stalls the GPU, the video's too.
     var tc = document.createElement('canvas'), tx = tc.getContext('2d', { willReadFrequently: true }) || tc.getContext('2d');
     var mc = document.createElement('canvas').getContext('2d');
+    // An engine that knows that option never moves this canvas to the GPU: its pixels go straight into the atlas.
+    var inMemory = false;
+    try { inMemory = tx.getContextAttributes().willReadFrequently === true; } catch (e) { /* older: read them back */ }
     function newPage() {
       var t = newTexture();
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS, ATLAS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -317,11 +338,23 @@
       }
       return q;
     }
+    // The room: a screen starts with one flat box over everything. Then the screen is simply cleared to that colour, which
+    // costs the GPU next to nothing. Its colour (r, g, b, a), or null.
+    function roomColour(f, quads) {
+      if (!quads || f[0] !== 0 || f[1] !== 0 || f[39] !== W || f[40] !== H || f[8] || f[9] || f[10] || f[11]) return null;
+      var c = new Uint32Array(f.buffer, f.byteOffset, QUAD), k = c[12];
+      if (k >>> 24 !== 255 || c[25] !== k || c[38] !== k || c[51] !== k) return null;
+      return [(k & 255) / 255, (k >>> 8 & 255) / 255, (k >>> 16 & 255) / 255, 1];
+    }
+    function wipe(c) {
+      gl.clearColor(c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? 1 : 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
     // The background among them: up to the last big box (small ones after it, a card or a button, are about to move).
     // screens: how much painting it saves, in whole screens.
-    function backdropEnd(f, still, quads) {
+    function backdropEnd(f, from, still, quads) {
       var n = 0, px = 0, at = 0;
-      for (var q = 0; q < still && q < quads; q++) {
+      for (var q = from; q < still && q < quads; q++) {
         var o = q * QUAD, a = (f[o + 39] - f[o]) * (f[o + 40] - f[o + 1]) / (W * H);
         px += a;
         // (gfx.rs shade() is a grid of plain boxes with square corners: those count from much smaller.)
@@ -330,14 +363,25 @@
       }
       return { n: n, screens: at };
     }
-    // Draws the frame's boxes from..to, one call per run on the same texture.
-    function boxes(bt, nb, from, to) {
+    // Draws the frame's boxes from..to: one call per run on the same texture and shader.
+    function boxes(f, bt, nb, from, to) {
       for (var i = 0; i < nb; i++) {
         var kind = bt[i * 4], tex = bt[i * 4 + 1], a = Math.max(from, bt[i * 4 + 2]), z = Math.min(to, bt[i * 4 + 2] + bt[i * 4 + 3]);
         if (z <= a) continue;
         gl.bindTexture(gl.TEXTURE_2D, (kind === 1 ? images[tex + idBase] : kind === 2 ? pages[tex] : white) || white);
-        gl.drawElements(gl.TRIANGLES, (z - a) * 6, gl.UNSIGNED_SHORT, a * 12);
+        while (a < z) {
+          var p = shaped(f, a) ? prog : plain, n = a + 1;
+          while (n < z && (shaped(f, n) ? prog : plain) === p) n++;
+          if (p !== using) { gl.useProgram(p); using = p; }
+          gl.drawElements(gl.TRIANGLES, (n - a) * 6, gl.UNSIGNED_SHORT, a * 12);
+          a = n;
+        }
       }
+    }
+    // Rounded, soft, a ring, light, or a picture's shape only: what the big shader is for.
+    function shaped(f, q) {
+      var o = q * QUAD + 8;
+      return f[o] !== 0 || f[o + 1] !== 0 || f[o + 2] !== 0 || (f[o + 3] !== 0 && f[o + 3] !== 1);
     }
 
     // ---------- images: fetched as blobs (no CORS taint), decoded off the main thread ----------
@@ -404,8 +448,24 @@
       frameAsked = false;
       if (failed) return;
       try { ex.frame(t); } catch (e) { giveUp('frame: ' + (e && e.message || e)); }
+      if (uploads.length) uploadOne();
+    }
+    // Pictures ready for the GPU. Handing one over holds the page up for some milliseconds: while things move it's one a
+    // frame, or a row's posters landing together would stop the row mid-slide.
+    var uploads = [];
+    function uploadOne() {
+      var next = uploads.shift();
+      if (next && !failed) next();
+      if (uploads.length) env.request_frame();
     }
 
+    // Under the canvas (which can be see-through, for the video) the browser lays the page itself, every frame. The
+    // shell's page is two gradients for its splash: one flat colour is less to paint.
+    var FLAT = '#0E070E';
+    function pageBack(bg) {
+      document.documentElement.style.background = bg;
+      document.body.style.background = bg;
+    }
     var env = {
       log: function (p, n) { try { console.log('[lilin] ' + str(p, n)); } catch (e) { /* none */ } },
       now: function () { return root.performance ? performance.now() : Date.now(); },
@@ -480,7 +540,7 @@
         gl.bindTexture(gl.TEXTURE_2D, pages[at.page]);
         // Upload the pixels, not the canvas: Chrome 69 (Samsung TVs) moves canvases over 256x256 px of area to the GPU,
         // and a texSubImage2D straight from such a canvas comes out blank there (long subtitle lines went missing).
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, at.x, at.y, gl.RGBA, gl.UNSIGNED_BYTE, tx.getImageData(0, 0, w, h));
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, at.x, at.y, gl.RGBA, gl.UNSIGNED_BYTE, inMemory ? tc : tx.getImageData(0, 0, w, h));
         var sc = scratch();
         sc[0] = at.page; sc[1] = at.x; sc[2] = at.y; sc[3] = w; sc[4] = h; sc[5] = pad; sc[6] = width;
         return 1;
@@ -523,6 +583,14 @@
           });
         }
         get('default').catch(function (err) { return retry(0, err); }).then(decode).then(guard(function (pic) {
+          uploads.push(guard(function () { upload(pic); }));
+          if (!frameAsked) uploadOne();
+        })).catch(guard(function () {
+          if (!loading[id]) return;
+          delete loading[id];
+          ex.image_done(id, 0, 0, 0);
+        }));
+        function upload(pic) {
           if (!loading[id]) { if (pic.close) pic.close(); return; }
           delete loading[id];
           var t = newTexture();
@@ -531,11 +599,7 @@
           var w = pic.width, h = pic.height;
           if (pic.close) pic.close();
           ex.image_done(id, 1, w, h);
-        })).catch(guard(function () {
-          if (!loading[id]) return;
-          delete loading[id];
-          ex.image_done(id, 0, 0, 0);
-        }));
+        }
       },
       image_free: function (id) {
         delete loading[id];
@@ -553,7 +617,7 @@
         if (!shownB || shownB.length < nb * 4) shownB = new Int32Array(nb * 4 + 256);
         shown.set(now); shownB.set(bt);
         shownWords = words; shownBatches = nb * 4; shownEpoch = texEpoch;
-        if (!quads) { layer.n = 0; gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return; }
+        if (!quads) { layer.n = 0; wipe(null); return; }
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
         gl.bufferData(gl.ARRAY_BUFFER, (quads + 1) * 4 * stride, gl.STREAM_DRAW);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Uint8Array(mem.buffer, vp, quads * 4 * stride));
@@ -561,31 +625,29 @@
         // once into a texture and laid down as one box from then on. A Fire TV Stick's GPU can't paint the whole
         // screen six times over 60 times a second, and nothing looks any different: it's the same pixels.
         if (still < layer.n) layer.n = 0;
-        var to = backdropEnd(new Float32Array(mem.buffer, vp, words), still, quads);
+        var f = new Float32Array(mem.buffer, vp, words), room = roomColour(f, quads), first = room ? 1 : 0;
+        var to = backdropEnd(f, first, still, quads);
         if (to.n > layer.n && to.screens - layer.screens * (layer.n ? 1 : 0) > 0.8 && layerReady()) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fb);
-          gl.clearColor(0, 0, 0, 0);
-          gl.clear(gl.COLOR_BUFFER_BIT);
-          boxes(bt, nb, 0, to.n);
+          wipe(room);
+          boxes(f, bt, nb, first, to.n);
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);
           layer.n = to.n; layer.screens = to.screens;
         }
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
+        wipe(room);
         if (layer.n) {
+          if (using !== plain) { gl.useProgram(plain); using = plain; }
           gl.bufferSubData(gl.ARRAY_BUFFER, quads * 4 * stride, LAYER_BOX);
           gl.disable(gl.BLEND); // a plain copy, see-through parts and all
           gl.bindTexture(gl.TEXTURE_2D, layer.tex);
           gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, quads * 12);
           gl.enable(gl.BLEND);
         }
-        boxes(bt, nb, layer.n, quads);
+        boxes(f, bt, nb, layer.n || first, quads);
       },
       // The page under the canvas: velvet normally, see-through while a video plays (AVPlay draws below the page).
       video_mode: function (on) {
-        var bg = on ? 'transparent' : '';
-        document.documentElement.style.background = bg;
-        document.body.style.background = bg;
+        pageBack(on ? 'transparent' : FLAT);
       },
       exit_app: function () { try { tizen.application.getCurrentApplication().exit(); } catch (e) { /* a desktop browser */ } },
       reload_js: function () { giveUp('asked for the JavaScript app'); },
@@ -809,7 +871,7 @@
       if (failed) return;
       document.body.appendChild(canvas);
       // The splash goes once Rust has drawn its first frame.
-      setTimeout(function () { if (app && !failed) { splash = app.innerHTML || splash; opts.splash = splash; app.innerHTML = ''; } }, 300);
+      setTimeout(function () { if (app && !failed) { if (!document.body.style.background) pageBack(FLAT); splash = app.innerHTML || splash; opts.splash = splash; app.innerHTML = ''; } }, 300);
       // A minute without stopping: the next stop starts the wait from the beginning again.
       setTimeout(function () { if (!failed) try { root.sessionStorage.removeItem('lilin:tv-crashes'); } catch (e) { /* blocked */ } }, 60000);
     }).catch(function (e) { giveUp(e && e.message || String(e)); });

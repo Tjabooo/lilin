@@ -286,17 +286,16 @@ pub fn bar(cx: &mut Cx, r: Rect, p: Option<f32>, track: Rgba) {
 /// A picture covering `r`, rounded, fading in when it arrives. Placeholder: `bg` (None = nothing).
 pub fn picture(cx: &mut Cx, url: &str, r: Rect, radius: f32, bg: Option<Rgba>, alpha: f32) -> bool {
     // `radius` 0: a plain box; anything else: how far in the corners are cut.
-    if let Some(bg) = bg {
+    let got = if url.is_empty() || !cx.g.visible(&r) { None } else { cx.picture(url) };
+    // (Once the picture is all there, nothing is painted under it.)
+    if let (Some(bg), true) = (bg, got.as_ref().map(|p| p.fade < 1.0).unwrap_or(true)) {
         if radius > 0.0 {
             cx.g.cut(r, radius, bg.alpha(alpha));
         } else {
             cx.g.fill(r, bg.alpha(alpha));
         }
     }
-    if url.is_empty() || !cx.g.visible(&r) {
-        return false;
-    }
-    match cx.picture(url) {
+    match got {
         Some(p) => {
             let uv = img::cover(p.w, p.h, r.w, r.h);
             if radius > 0.0 {
@@ -332,6 +331,22 @@ pub fn backdrop_fade(cx: &mut Cx, url: &str, r: Rect, alpha: f32, shape: &dyn Fn
         Some(p) => {
             let uv = img::cover_top(p.w, p.h, r.w, r.h);
             cx.g.image_fade(p.id, r, uv, WHITE.alpha(p.fade * alpha), 8, 6, shape);
+            true
+        }
+        None => false,
+    }
+}
+/// A backdrop with the room's own shades over it (gfx.rs image_shaded): `over` is the box they run across, and nothing
+/// is painted outside it.
+#[allow(clippy::too_many_arguments)]
+pub fn backdrop_shaded(cx: &mut Cx, url: &str, r: Rect, alpha: f32, over: Rect, across: &[(f32, f32)], down: &[(f32, f32)]) -> bool {
+    if url.is_empty() {
+        return false;
+    }
+    match cx.picture(url) {
+        Some(p) => {
+            let uv = img::cover_top(p.w, p.h, r.w, r.h);
+            cx.g.image_shaded(p.id, r, uv, WHITE.alpha(p.fade * alpha), over, across, down);
             true
         }
         None => false,
@@ -454,14 +469,14 @@ impl Wave {
 }
 fn wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f32) {
     let flat = half + 12.0;
-    let n = libm::ceilf((x1 - x0) / 10.0).max(1.0) as usize;
+    // A point every 12 px where it swings, none along the straight stretch: it's drawn anew on every frame that moves.
+    let n = libm::ceilf((x1 - x0) / 12.0).max(1.0) as usize;
     let pts: alloc::vec::Vec<(f32, f32)> = (0..=n)
-        .map(|i| {
-            let x = x0 + (x1 - x0) * i as f32 / n as f32;
-            (x, y + high * smooth(flat, flat + 190.0, libm::fabsf(x - mid)) * libm::sinf((x - mid * 0.2) / 30.0))
-        })
+        .map(|i| x0 + (x1 - x0) * i as f32 / n as f32)
+        .filter(|x| libm::fabsf(x - mid) > flat - 24.0 || *x <= x0 || *x >= x1)
+        .map(|x| (x, y + high * smooth(flat, flat + 190.0, libm::fabsf(x - mid)) * libm::sinf((x - mid * 0.2) / 30.0)))
         .collect();
-    cx.g.stroke(&pts, 2.0, edge(0.2));
+    cx.g.stroke(&pts, 2.0, edge(0.26));
     cx.g.fill(rect(mid - half, y - 2.0, half * 2.0, 4.0), bulb());
 }
 
@@ -508,16 +523,8 @@ impl Ambient {
         self.text_in = self.t.step01(cx, 9.0);
         switched
     }
-    pub fn draw(&mut self, cx: &mut Cx, r: Rect, alpha: f32) {
-        self.draw_with(cx, r, alpha, None);
-    }
-    pub fn draw_with(&mut self, cx: &mut Cx, r: Rect, alpha: f32, shape: Option<&dyn Fn(f32, f32) -> f32>) {
-        let paint = |cx: &mut Cx, url: &str, a: f32| -> bool {
-            match shape {
-                Some(sh) => backdrop_fade(cx, url, r, a, sh),
-                None => backdrop(cx, url, r, a),
-            }
-        };
+    /// `paint(cx, url, opacity)` draws one picture: the one before while the new one comes in, then only the new one.
+    pub fn draw_with(&mut self, cx: &mut Cx, alpha: f32, paint: &dyn Fn(&mut Cx, &str, f32) -> bool) {
         let cur = self.cur.clone();
         // Drop the old picture before this frame is painted once the new one is fully in: cleared after painting,
         // the last frame drawn (nothing moves after it) kept the old one showing through the new (a double exposure,

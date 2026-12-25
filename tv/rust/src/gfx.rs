@@ -277,23 +277,23 @@ impl Gfx {
             self.quad(q, [0.0; 4], [c; 4], r, s, PLAIN, 0);
         }
     }
+    /// Each stretch in four: two shades together don't fall off in a straight line, and this is under half a step of 255.
+    fn steps(s: &[(f32, f32)]) -> Vec<(f32, f32)> {
+        const N: usize = 4;
+        let mut out = Vec::new();
+        for w in s.windows(2) {
+            let n = if w[0].1 == w[1].1 { 1 } else { N };
+            for k in 0..n {
+                let t = k as f32 / n as f32;
+                out.push((w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t));
+            }
+        }
+        out.extend(s.last());
+        out
+    }
     /// Two shades of one colour over each other, `across` and `down` (position 0..1, opacity), painted as one.
     pub fn shade(&mut self, r: Rect, c: Rgba, across: &[(f32, f32)], down: &[(f32, f32)]) {
-        // Each stretch in four: the two together don't fall off in a straight line, and this is under half a step of 255.
-        const N: usize = 4;
-        let split = |s: &[(f32, f32)]| -> Vec<(f32, f32)> {
-            let mut out = Vec::new();
-            for w in s.windows(2) {
-                let n = if w[0].1 == w[1].1 { 1 } else { N };
-                for k in 0..n {
-                    let t = k as f32 / n as f32;
-                    out.push((w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t));
-                }
-            }
-            out.extend(s.last());
-            out
-        };
-        let (xs, ys) = (split(across), split(down));
+        let (xs, ys) = (Self::steps(across), Self::steps(down));
         let a = |x: f32, y: f32| c.alpha(1.0 - (1.0 - x) * (1.0 - y));
         for v in ys.windows(2) {
             for h in xs.windows(2) {
@@ -302,6 +302,24 @@ impl Gfx {
                 let (y0, y1) = (libm::roundf(r.y + r.h * v[0].0), libm::roundf(r.y + r.h * v[1].0));
                 let cell = rect(x0, y0, x1 - x0, y1 - y0);
                 self.quad(cell, [0.0; 4], [a(h[0].1, v[0].1), a(h[1].1, v[0].1), a(h[0].1, v[1].1), a(h[1].1, v[1].1)], cell, FLAT, PLAIN, 0);
+            }
+        }
+    }
+    /// A picture with two such shades over it in the room's own colour, laid straight on the room: the same pixels as the
+    /// picture first and the shades after it, painted once instead of twice. `over`: the box the shades run across.
+    #[allow(clippy::too_many_arguments)]
+    pub fn image_shaded(&mut self, id: u32, r: Rect, uv: [f32; 4], tint: Rgba, over: Rect, across: &[(f32, f32)], down: &[(f32, f32)]) {
+        let (xs, ys) = (Self::steps(across), Self::steps(down));
+        let a = |x: f32, y: f32| tint.alpha((1.0 - x) * (1.0 - y));
+        for v in ys.windows(2) {
+            for h in xs.windows(2) {
+                let (x0, x1) = (libm::roundf(over.x + over.w * h[0].0), libm::roundf(over.x + over.w * h[1].0));
+                let (y0, y1) = (libm::roundf(over.y + over.h * v[0].0), libm::roundf(over.y + over.h * v[1].0));
+                let at = |x: f32, y: f32| (uv[0] + (uv[2] - uv[0]) * (x - r.x) / r.w, uv[1] + (uv[3] - uv[1]) * (y - r.y) / r.h);
+                let ((u0, v0), (u1, v1)) = (at(x0, y0), at(x1, y1));
+                let cell = rect(x0, y0, x1 - x0, y1 - y0);
+                let cols = [a(h[0].1, v[0].1), a(h[1].1, v[0].1), a(h[0].1, v[1].1), a(h[1].1, v[1].1)];
+                self.quad(cell, [u0, v0, u1, v1], cols, cell, Shape { r: 0.0, f: 0.0, ring: 0.0, mode: 1.0 }, IMAGE, id as i32);
             }
         }
     }
@@ -482,7 +500,8 @@ impl Gfx {
             let m = normal(pts[i.saturating_sub(1)], pts[(i + 1).min(n - 1)]);
             (pts[i].0 + m.0 * d, pts[i].1 + m.1 * d)
         };
-        let (solid, edge) = ((w / 2.0 - 0.5).max(0.0), w / 2.0 + 0.5);
+        // Up to 2 px there's hardly a solid middle: two slopes meeting in it look the same and are a box less each.
+        let (solid, edge) = (if w <= 2.0 { 0.0 } else { w / 2.0 - 0.5 }, w / 2.0 + 0.5);
         for i in 1..n {
             for (d0, d1, c0, c1) in [(-edge, -solid, none, c), (-solid, solid, c, c), (solid, edge, c, none)] {
                 if d1 > d0 {

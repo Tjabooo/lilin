@@ -5,6 +5,10 @@
       "The whole TV app has a new look": {
         "title": "Hela tv-appen har fått ett nytt utseende",
         "text": "Upptäck, titelsidorna, sökningen och spelaren ser nu ut som Vem tittar?: lugnare färger, snedskurna hörn och en linje som visar var du är. Det du står på lyser upp och resten tar ett steg tillbaka. Allt sitter där det satt och fjärrkontrollen fungerar likadant. Tv:n får det nästa gång Lilin startar eller uppdaterar sig."
+      },
+      "The TV app moves more smoothly": {
+        "title": "Tv-appen rör sig mjukare",
+        "text": "På långsammare tv-apparater och Fire TV kunde det hacka när du bläddrade, mest när den stora bilden bakom titlarna byttes. Appen ritar nu mindre än hälften så mycket för samma utseende, så det ska kännas snabbare att ta sig runt."
       }
     }
   },
