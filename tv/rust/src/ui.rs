@@ -280,23 +280,34 @@ pub const SPLASH_LINE: f32 = 560.0;
 pub fn wordmark_w(size: f32) -> f32 {
     size * 0.82 * 2098.0 / 1016.0
 }
-/// The splash's line on its way (`e` 0..1) to where `signal` draws it: it sinks, takes the width of what has focus,
-/// and the wave spreads out from it.
-pub fn signal_from_splash(cx: &mut Cx, e: f32, mid: f32, half: f32) {
-    if e >= 1.0 {
-        return signal(cx, mid, half);
-    }
+/// The splash's line, `t` seconds into turning into the one `signal` draws: it sinks straight down and stretches out
+/// into the wave, and the accent comes up under what has focus.
+pub fn signal_from_splash(cx: &mut Cx, t: f32, mid: f32, half: f32) {
+    let e = soft((t - 0.1) / 1.0);
     let y = SPLASH_LINE + (LINE_Y - SPLASH_LINE) * e;
-    let m = 960.0 + (mid - 960.0) * e;
     let from = wordmark_w(SPLASH_SIZE) / 2.0 + 40.0;
-    let h = from + (half - from) * e;
-    cx.g.push_alpha(e);
-    wave(cx, 0.0, 1920.0, y, 15.0 * e, m, h);
+    let h = from + (1000.0 - from) * e;
+    let calm = smooth(0.35, 1.0, e);
+    if calm < 1.0 {
+        let r = rect(960.0 - h, y - 1.5, h * 2.0, 3.0);
+        cx.g.glow(r, 1.5, 22.0, bulb().alpha(0.45 * (1.0 - e) * (1.0 - calm)));
+        cx.g.fill(r, bulb().alpha(1.0 - calm));
+    }
+    if t < 0.35 {
+        cx.g.push_alpha(1.0 - smooth(0.0, 0.35, t));
+        running_light(cx, 960.0, y, from * 2.0);
+        cx.g.pop_alpha();
+    }
+    cx.g.push_alpha(calm);
+    wave_line(cx, 0.0, 1920.0, y, 15.0 * smooth(0.5, 1.0, e), mid, half);
     cx.g.pop_alpha();
-    let thick = 3.0 + e;
-    let r = rect(m - h, y - thick / 2.0, h * 2.0, thick);
-    cx.g.glow(r, 1.5, 22.0, bulb().alpha(0.45 * (1.0 - e)));
-    cx.g.fill(r, bulb());
+    let lit = half * soft((t - 0.8) / 0.6);
+    cx.g.fill(rect(mid - lit, y - 2.0, lit * 2.0, 4.0), bulb());
+}
+/// 0..1 with a slow start and a slow stop (softer than `smooth`).
+fn soft(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
 }
 /// The light that runs along the splash's line while things load. host.js runs the same one on the page's splash
 /// (same clock, same pace), so it carries on without a jump when the app takes over.
@@ -526,6 +537,11 @@ impl Wave {
     }
 }
 fn wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f32) {
+    wave_line(cx, x0, x1, y, high, mid, half);
+    cx.g.fill(rect(mid - half, y - 2.0, half * 2.0, 4.0), bulb());
+}
+/// Only its quiet part: flat around `mid`, without the accent.
+fn wave_line(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f32) {
     let flat = half + 12.0;
     // A point every 12 px where it swings, none along the straight stretch: it's drawn anew on every frame that moves.
     let n = libm::ceilf((x1 - x0) / 12.0).max(1.0) as usize;
@@ -535,7 +551,6 @@ fn wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f32) {
         .map(|x| (x, y + high * smooth(flat, flat + 190.0, libm::fabsf(x - mid)) * libm::sinf((x - mid * 0.2) / 30.0)))
         .collect();
     cx.g.stroke(&pts, 2.0, edge(0.26));
-    cx.g.fill(rect(mid - half, y - 2.0, half * 2.0, 4.0), bulb());
 }
 
 /// A backdrop that follows the focus: it switches once the focus has rested a moment (pictures are slow

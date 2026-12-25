@@ -17,7 +17,7 @@
       {
         "kind": "fix",
         "title": "Starting Lilin on the TV looks smoother",
-        "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then the logo glides up to its corner while the line settles under the profile you’re on."
+        "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then it sinks and stretches out as the profiles fade in."
       }
     ],
     "push": false

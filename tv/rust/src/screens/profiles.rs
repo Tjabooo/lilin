@@ -163,27 +163,25 @@ pub struct Picker {
     intro: Option<f64>,
 }
 /// How long the splash takes to become this screen.
-const INTRO_MS: f64 = 700.0;
+const INTRO_MS: f64 = 1400.0;
 impl Picker {
-    /// Right after the splash, which turns into this screen: its wordmark goes up to the corner, its line sinks to
-    /// under the focus, and the rest comes in around them.
+    /// Right after the splash, which turns into this screen: its wordmark fades where it is, its line sinks and
+    /// stretches out into the wave, and the profiles come in over it.
     pub fn after_splash(cx: &mut Cx, list: Vec<Profile>, home_ok: bool) -> Picker {
         let mut p = Picker::new(cx, list, home_ok);
         p.intro = Some(0.0);
         p.shown = Ease::at(1.0);
         p
     }
-    /// How far along that is, 0..1 (by the clock, so a slow TV takes no longer over it).
-    fn arrived(&mut self, cx: &mut Cx) -> f32 {
-        let Some(t0) = self.intro else { return 1.0 };
+    /// How many seconds into that it is (by the clock, so a slow TV takes no longer over it); None once it's done.
+    fn arriving(&mut self, cx: &mut Cx) -> Option<f32> {
+        let t0 = self.intro?;
         let t0 = if t0 > 0.0 { t0 } else { cx.now };
-        let t = (cx.now - t0) / INTRO_MS;
-        self.intro = if t < 1.0 { Some(t0) } else { None };
-        if t >= 1.0 {
-            return 1.0;
-        }
+        let t = cx.now - t0;
+        self.intro = if t < INTRO_MS { Some(t0) } else { None };
+        self.intro?;
         cx.moving = true;
-        ui::smooth(0.0, 1.0, t as f32)
+        Some((t / 1000.0) as f32)
     }
     pub fn new(cx: &mut Cx, list: Vec<Profile>, home_ok: bool) -> Picker {
         let sid = cx.sid();
@@ -247,13 +245,16 @@ impl Screen for Picker {
     fn draw(&mut self, cx: &mut Cx) {
         cx.g.fill(SCREEN, ui::deep());
         self.shown.set(1.0);
-        let e = self.arrived(cx);
+        let arriving = self.arriving(cx);
         let a = self.shown.step01(cx, 7.0);
         cx.g.push_alpha(a);
-        let size = ui::SPLASH_SIZE + (46.0 - ui::SPLASH_SIZE) * e;
-        let x = 960.0 - ui::wordmark_w(ui::SPLASH_SIZE) / 2.0;
-        ui::wordmark(cx, x + (ui::EDGE - x) * e, ui::SPLASH_Y + (62.0 - ui::SPLASH_Y) * e, size);
-        cx.g.push_alpha(ui::smooth(0.72, 1.0, e));
+        if let Some(t) = arriving.filter(|t| *t < 0.6) {
+            cx.g.push_alpha(1.0 - ui::smooth(0.0, 0.6, t));
+            ui::wordmark(cx, 960.0 - ui::wordmark_w(ui::SPLASH_SIZE) / 2.0, ui::SPLASH_Y, ui::SPLASH_SIZE);
+            cx.g.pop_alpha();
+        }
+        cx.g.push_alpha(arriving.map_or(1.0, |t| ui::smooth(0.65, 1.35, t)));
+        ui::wordmark(cx, ui::EDGE, 62.0, 46.0);
         let title = if self.managing { t!("Manage profiles") } else { t!("Who’s watching?") };
         cx.tx.draw_center(&mut cx.g, display(64.0, 700), title, 960.0, 242.0, ui::paper());
 
@@ -315,7 +316,10 @@ impl Screen for Picker {
         half.set(focus.1);
         let (mid, half) = (mid.step(cx, 14.0), half.step(cx, 14.0));
         cx.g.pop_alpha();
-        ui::signal_from_splash(cx, e, mid, half);
+        match arriving {
+            Some(t) => ui::signal_from_splash(cx, t, mid, half),
+            None => ui::signal(cx, mid, half),
+        }
         cx.g.pop_alpha();
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
