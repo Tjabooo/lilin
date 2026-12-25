@@ -31,6 +31,9 @@ const CATEGORY: u32 = 4000;
 const CAT_ALL: u32 = 5000;
 const VIBE_TILE: u32 = 6000;
 
+/// The words follow the focus sooner than the picture (ui::ART_REST).
+const WORDS_REST: f64 = 220.0;
+
 /// The hero: what the focused title is. It changes once the focus rests a moment (pictures are slow on
 /// the TV), the backdrop crossfading and the words fading in.
 #[derive(Default)]
@@ -73,14 +76,17 @@ impl Hero {
             }
         }
         if let Some((k, t, b)) = self.next.clone() {
-            if cx.now - self.since >= 220.0 {
+            if cx.now - self.since >= WORDS_REST {
                 self.next = None;
                 self.apply(cx, k, &t, &b, docs, false);
             } else {
                 cx.moving = true;
             }
         }
-        self.amb.step(cx, 0.0);
+        if self.next.is_some() {
+            self.amb.hold(cx); // already on another card: this one's picture isn't wanted any more
+        }
+        self.amb.step(cx, ui::ART_REST - WORDS_REST); // counted from when the words changed
         self.text_in.set(1.0);
         self.text_in.step01(cx, 9.0);
     }

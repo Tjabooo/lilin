@@ -34,6 +34,10 @@
       "Subtitle size and style, and hidden spoilers": {
         "title": "Undertexternas storlek och stil, och dolda spoilers",
         "text": "Tryck Ner i tv:ns spelare för att välja hur stora undertexterna är och om de har skugga, kontur eller ruta. Vill du slippa se bilder och beskrivningar för avsnitt du inte har kommit till slår du på Dölj spoilers i tv:ns inställningar, under Vem tittar?. Det är av tills du slår på det."
+      },
+      "Lighter on slow TVs": {
+        "title": "Lättare för långsamma tv-apparater",
+        "text": "Tv-appen laddar färre och mindre bilder medan du bläddrar, och släpper de flesta när en video startar, så att tv:n har mer minne kvar till videon. Den stora bilden högst upp väntar nu tills du stannar på en titel."
       }
     }
   },

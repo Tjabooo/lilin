@@ -162,7 +162,7 @@ impl Screen for Home {
         // The focused title's backdrop, softly, top right: the room takes on its colour.
         let back = if self.at_top { String::new() } else { self.rows.current().map(|c| c.back.clone()).unwrap_or_default() };
         self.amb.want(cx, &back);
-        self.amb.step(cx, 260.0);
+        self.amb.step(cx, ui::ART_REST);
         let art = rect(520.0, 0.0, 1400.0, 788.0);
         let shape = |x: f32, y: f32| ui::smooth(0.0, 0.55, x) * (1.0 - ui::smooth(0.35, 1.0, y)) * (0.55 + 0.45 * x);
         self.amb.draw_with(cx, 0.4, &|cx, url, a| ui::backdrop_fade(cx, url, art, a, &shape));

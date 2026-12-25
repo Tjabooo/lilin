@@ -38,6 +38,8 @@ pub struct Images {
     bytes: f64,
     /// A picture is still fading in: keep drawing frames.
     pub fading: bool,
+    /// A video is on screen: it needs the TV's memory more than the menus under it do.
+    video: bool,
 }
 
 pub struct Got {
@@ -50,6 +52,8 @@ pub struct Got {
 
 const MAX_INFLIGHT: u32 = 6;
 const BUDGET: f64 = 48.0 * 1024.0 * 1024.0; // ~60 posters and a few backdrops: Fire TV Sticks have 1 GB for everything
+/// While a video plays: enough for the page Back returns to (its backdrop and a few posters), and for the player's own.
+const VIDEO_BUDGET: f64 = 12.0 * 1024.0 * 1024.0;
 const FADE_MS: f64 = 260.0;
 /// Loads before a picture counts as broken; the wait before another try grows with each one.
 const TRIES: u8 = 4;
@@ -66,7 +70,12 @@ fn key(url: &str) -> u64 {
 
 impl Images {
     pub fn new() -> Images {
-        Images { pics: BTreeMap::new(), ids: BTreeMap::new(), queue: Vec::new(), next: 1, frame: 0, inflight: 0, bytes: 0.0, fading: false }
+        Images { pics: BTreeMap::new(), ids: BTreeMap::new(), queue: Vec::new(), next: 1, frame: 0, inflight: 0, bytes: 0.0, fading: false, video: false }
+    }
+    /// A video opens (the pictures drawn longest ago make room for it straight away) or closes.
+    pub fn video(&mut self, on: bool) {
+        self.video = on;
+        self.evict();
     }
     /// The picture if it's ready; otherwise it's asked for and None comes back for now.
     pub fn get(&mut self, url: &str, now: f64) -> Option<Got> {
@@ -157,7 +166,8 @@ impl Images {
         }
     }
     fn evict(&mut self) {
-        if self.bytes <= BUDGET {
+        let budget = if self.video { VIDEO_BUDGET } else { BUDGET };
+        if self.bytes <= budget {
             return;
         }
         let frame = self.frame;
@@ -165,7 +175,7 @@ impl Images {
             self.pics.iter().filter(|(_, p)| p.st == St::Ready && p.used + 1 < frame).map(|(k, p)| (p.used, *k)).collect();
         ready.sort();
         for (_, k) in ready {
-            if self.bytes <= BUDGET * 0.8 {
+            if self.bytes <= budget * 0.8 {
                 break;
             }
             if let Some(p) = self.pics.remove(&k) {

@@ -14,6 +14,10 @@ use serde_json::Value;
 
 pub const ROW_MAX: usize = 60;
 pub const GRID_MAX: usize = 300;
+/// A wide picture in TMDB's size for a Kind::Wide card (448 px across): w780 is 2.4 times the pixels to decode and hold.
+fn wide_art(url: &str) -> String {
+    if url.contains("/w780/") { ui::tmdb_size(url, "w500") } else { String::from(url) }
+}
 pub const CARD_GAP: f32 = 32.0;
 pub const ROW_WIDTH: f32 = 1920.0 - 2.0 * ui::EDGE;
 
@@ -259,7 +263,7 @@ pub fn continue_card(cx: &Cx, f: &Value, up_next: bool) -> Option<Card> {
         Some(sh) if !s(sh, "backdrop").is_empty() => String::from(s(sh, "backdrop")),
         _ => img.clone(),
     };
-    c.img = img;
+    c.img = wide_art(&img);
     let left = match p {
         Some(p) if !up_next => logic::minutes_left(p),
         _ => String::from(t!("Up next")),
@@ -285,6 +289,7 @@ pub fn play_now_card(r: &crate::logic::PlayNowResume) -> Card {
     let mut c = Card::new(alloc::format!("playnow:{}", p.key), Kind::Wide, p.title.clone(), Act::PlayNow(p.key.clone(), r.season, r.episode));
     c.img = if !p.backdrop.is_empty() { p.backdrop.clone() } else { p.poster.clone() };
     c.back = c.img.clone();
+    c.img = wide_art(&c.img);
     let ep = if p.tv && r.season > 0 { t!("S{0} E{1}", logic::pad2(r.season), logic::pad2(r.episode)) } else { String::new() };
     c.sub = ep;
     c.tail = logic::minutes_left(&r.progress);
@@ -388,7 +393,11 @@ pub fn draw_card(cx: &mut Cx, c: &Card, x: f32, y: f32, lit: f32) {
     }
     // Pictures without the focus step back into the room.
     let full = REST + (1.0 - REST) * lit;
-    let mut shown = ui::picture(cx, &c.img, r, k, Some(ui::deep().mix(ui::curtain(), 1.0)), full);
+    // The frame where you stopped takes over from the picture under it as it fades in. Once it's all there that one is left
+    // alone: it isn't painted (it shone through a card without the focus) and its memory can go.
+    let framed = if c.frame.is_empty() || !cx.g.visible(&r) { 0.0 } else { cx.picture(&c.frame).map(|p| p.fade).unwrap_or(0.0) };
+    let under = full * (1.0 - framed) / (1.0 - full * framed).max(0.001); // together they stay as bright as one picture
+    let mut shown = framed < 1.0 && ui::picture(cx, &c.img, r, k, Some(ui::deep().mix(ui::curtain(), 1.0)), under);
     if !c.frame.is_empty() {
         shown |= ui::picture(cx, &c.frame, r, k, None, full);
     }
