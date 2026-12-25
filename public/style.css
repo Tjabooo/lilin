@@ -145,7 +145,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
   html::after { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 9000; pointer-events: none; background: var(--velvet); }
   html:not(.scrolled):not(.bk-lock):not(.mg-lock):has(> body.has-billboard:not(.searching):not(:has(#sheet:not([hidden]))))::after { display: none; }
   html:has(> body.in-player)::after { background: #000; }
-  .top::before { background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body .top::before { background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none; } /* body: has to beat the glass on .top::before further down */
 }
 /* Firefox (html.no-glass, set in index.html): every backdrop blur is re-rendered on scroll and under moving video, which made
    Lilin lag on fast desktops. The panels keep their tinted see-through backgrounds, just without the blur. */
@@ -759,7 +759,7 @@ main {
 /* Soft edges (app.js carousel): a row fades out on a side with more to scroll, instead of a hard cut. */
 .shelf-items { --fade-w: calc(var(--gutter) + 28px); --fade-l: 0px; --fade-r: 0px; }
 @media (max-width: 599px) { .shelf-items { --fade-w: 30px; } }
-@media (max-width: 599px) { .shelf-items .title-card .popular-why:not(.is-seen) > span:last-child { white-space: normal; } } /* a liker's name stays whole on a narrow poster */
+@media (max-width: 599px) { .popular-why.is-one > .faces { display: none; } } /* one liker on a narrow poster: "♥ name" on one line, the face gives its room to the name */
 .shelf-items.fade-start { --fade-l: var(--fade-w); }
 .shelf-items.fade-end { --fade-r: var(--fade-w); }
 .shelf-items:is(.fade-start, .fade-end) {
