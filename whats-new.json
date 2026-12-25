@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-25-hold-speed",
+    "date": "2026-12-25",
+    "title": "Hold for 2×, tidied up",
+    "items": [
+      {
+        "kind": "fix",
+        "title": "No more magnifying glass when you hold for 2×",
+        "text": "On iPhone and iPad, tapping the picture and then holding it could bring up the text magnifier over the video. It stays away now, and 2× starts a little sooner after you press."
+      }
+    ]
+  },
+  {
     "id": "2026-12-25-tv-look",
     "date": "2026-12-25",
     "title": "A new look for Lilin on TV",
