@@ -4863,7 +4863,7 @@ async function partialAccess(user, id) {
 // The signed Play now stream once the start of the video is there; { ready: false, status } before that.
 // audio: a stream index from `tracks` (the player's Audio menu); without one, someone who asked for this anime dubbed
 // gets the English track, everyone else the file's default.
-async function partialLink(req, id, { audio = null, user = null } = {}) {
+async function partialLink(req, id, { audio = null, user = null, sub = null } = {}) {
   let opened;
   try { opened = await partialStreams.open(id); }
   catch (e) { throw new HttpError(e.status || 500, e.message); }
@@ -4876,12 +4876,21 @@ async function partialLink(req, id, { audio = null, user = null } = {}) {
   if (!chosen && audio == null && user && tracks.length > 1 && wantsDub(user, infoFor(entry.file)?.title)) chosen = tracks.find((t) => /^(en|eng|english)$/i.test(t.language || '')) || null;
   // A dub first (a Russian voice-over on an English film): their language / the original instead.
   if (!chosen && audio == null && tracks.length > 1) chosen = await audioPreference(user, entry.finalFile || entry.file, tracks).catch(() => null);
-  const variant = chosen ? `phone1080-a${chosen.index}` : 'phone1080';
+  if (sub) await partialSubtitle(id, sub); // fails here, before the TV is asked to play anything
+  const variant = `phone1080${chosen ? `-a${chosen.index}` : ''}${sub ? `-s${sub}` : ''}`;
   const abr = chosen ? `abr-a${chosen.index}` : 'abr';
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
-  return { ready: true, status, url: `/play/part/${id}/${variant}/${exp}/${signPlay('part', id, variant, exp)}/index.m3u8`,
+  return { ready: true, status, ...(sub && { burned: sub }), url: `/play/part/${id}/${variant}/${exp}/${signPlay('part', id, variant, exp)}/index.m3u8`,
     adaptiveUrl: `/play/part/${id}/${abr}/${exp}/${signPlay('part', id, abr, exp)}/master.m3u8`,
     sourceHeight: entry.info.height || null, tracks, audio: chosen ? chosen.index : (pickAudio(entry.info.audios || [])?.index ?? null) };
+}
+// The .srt drawn into a still-downloading video's stream for a TV (AirPlay), from where the player's own subtitles are kept.
+async function partialSubtitle(id, lang) {
+  if (!subtitles.validLang(lang)) throw new HttpError(400, 'Unknown language.');
+  const { file, info, partial } = await subsTarget(null, 'part', id);
+  const srt = await subtitles.ensureSubtitle(file, info, lang, { pending: partial, showNow: true });
+  if (!srt || !fs.existsSync(srt)) throw new HttpError(404, 'Those subtitles aren’t on the server.');
+  return srt;
 }
 // A still-downloading video's audio tracks, the way the player's Audio menu lists them.
 function partialTracks(info) {
@@ -5456,7 +5465,7 @@ const PIECE_HOLD_MS = 20_000;
 const PIECE_BEAT_MS = 15_000;
 async function sendPartialPiece(req, res, url, { id, variant }) {
   const name = url.pathname.split('/').pop();
-  const [, quality, audio] = PHONE_VARIANT.exec(variant);
+  const [, quality, audio, burnLang] = PHONE_VARIANT.exec(variant);
   const sig = url.pathname.split('/').at(-2);
   let opened;
   try { opened = await partialStreams.open(id); }
@@ -5465,7 +5474,8 @@ async function sendPartialPiece(req, res, url, { id, variant }) {
   if (!entry.info) throw new HttpError(503, 'This video is still starting.');
   const input = await partialStreams.inputUrl(entry);
   const label = `${streamLabel(entry.file)} · ${quality}p`;
-  const session = await phoneStreams.open(sig, { file: input, info: entry.info, quality, audioIndex: audio == null ? null : Number(audio), label, linear: () => partialStreams.linearStart(entry) });
+  const burn = burnLang && !phoneStreams.sessions.has(sig) ? await partialSubtitle(id, burnLang) : null;
+  const session = await phoneStreams.open(sig, { file: input, info: entry.info, burn, quality, audioIndex: audio == null ? null : Number(audio), label, linear: () => partialStreams.linearStart(entry) });
   const headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
   if (name === 'index.m3u8') {
     const body = phoneStreams.playlist(session);
@@ -8720,7 +8730,8 @@ async function handleApi(req, res, url) {
     await partialAccess(user, id);
     if (p === '/api/part/open') {
       const audio = url.searchParams.get('audio');
-      const link = await partialLink(req, id, { audio: audio != null && /^\d{1,5}$/.test(audio) ? Number(audio) : null, user });
+      const link = await partialLink(req, id, { audio: audio != null && /^\d{1,5}$/.test(audio) ? Number(audio) : null, user,
+        sub: String(url.searchParams.get('sub') || '').toLowerCase() || null });
       return sendJson(res, link.ready ? 200 : 202, link);
     }
     let opened;

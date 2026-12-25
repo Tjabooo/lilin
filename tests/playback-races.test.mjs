@@ -169,7 +169,7 @@ function casting({ subs = null } = {}) {
     refitAfterCast: async () => false, browserVariant: () => 'browser', playbackPulse: { note() {} },
     // Subtitles on the TV (burned in): off unless the test turns them on.
     burnedOnTv: null, TV_FILES: ['mp4', 'm4v', 'mov'], toast() {}, renderCues() {}, leaveBurned() {},
-    castBurnLang: () => subs, canBurnForTv: () => true,
+    castBurnLang: () => subs, canBurnForTv: () => true, canBurnSubs: () => true,
     slowLine: () => null, phoneQuality: () => null, liveStream: () => null,
     watchTvStart() {},
     tvLink: () => { const request = deferred(); requests.push(request); return request.promise; },
@@ -321,4 +321,31 @@ test('Play now on a TV stays on its stream when the download finishes', async ()
   const partial = await fs.readFile(new URL('../public/player-partial.js', import.meta.url), 'utf8');
   assert.match(partial, /if \(fullReady && !ctx\.casting\?\.\(\)/);
   assert.match(partial, /!fullOffered && !ctx\.casting\?\.\(\)/);
+});
+
+// ebi 12-25: opened while the TV was already connected, the TV ignored the jump and the swap took 0:00 along.
+test('a resume point not reached yet on the TV goes along to the TV’s stream', () => {
+  const video = { currentTime: 0, duration: 3600, webkitCurrentPlaybackTargetIsWireless: true, addEventListener() {}, removeEventListener() {} };
+  const context = vm.createContext({ video, burnedOnTv: null, onTvVersion: false, current: { ready: true, sourceUrl: 'a', resumeTarget: 1897 }, Date, setTimeout: () => 1, clearTimeout() {} });
+  vm.runInContext(between('const TV_SPOT_MS', 'function restorePlayback('), context);
+  const time = () => vm.runInContext('capturePlayback().time', context);
+  assert.equal(time(), 1897);
+  video.webkitCurrentPlaybackTargetIsWireless = false;
+  assert.equal(time(), 0, 'only on a TV');
+  video.webkitCurrentPlaybackTargetIsWireless = true; context.current.resumeSettled = true;
+  assert.equal(time(), 0, 'back to the start on purpose stays there');
+  assert.match(source, /\|\| unreachedOnTv\(current\)\) return;/, 'and the start is not saved over it');
+});
+
+test('Play now on a TV gets its subtitles drawn into the stream, and loses them again back on the phone', async () => {
+  const h = casting({ subs: 'en' }), asked = [];
+  Object.assign(h.context, { canBurnForTv: () => false, canBurnSubs: () => true, tvLink: async () => { asked.push('en'); return { url: '/part-sen/index.m3u8' }; } });
+  h.context.current = { kind: 'part' };
+  await h.wireless(true);
+  assert.deepEqual(h.swaps, ['/part-sen/index.m3u8']);
+  h.context.tvLink = async (session, lang = null) => { asked.push(lang); return { url: '/part/index.m3u8' }; };
+  await h.wireless(false);
+  assert.deepEqual(h.swaps, ['/part-sen/index.m3u8', '/part/index.m3u8']);
+  assert.deepEqual(asked, ['en', null]);
+  assert.equal(h.requests.length, 0, 'never the finished-file link');
 });

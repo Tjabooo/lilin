@@ -4751,6 +4751,7 @@ export default {
   "The source is slow, but the download is still running.": "Källan är seg, men nedladdningen pågår fortfarande.",
   "This browser can’t send the subtitles along. Use Play on TV or Safari for subtitles on the TV.": "Den här webbläsaren kan inte skicka med undertexterna. Använd Spela på TV eller Safari för undertexter på TV:n.",
   "The TV couldn’t take the stream with subtitles. Tap cast again to send it without them.": "TV:n kunde inte ta emot strömmen med undertexter. Tryck på casta igen för att skicka den utan.",
+  "The subtitles can’t be sent to the TV right now.": "Undertexterna kan inte skickas till TV:n just nu.",
   "Cast again to change the subtitles on the TV.": "Casta igen för att byta undertexter på TV:n.",
   "Design": "Design",
   "The same Lilin in another design. Your colours come along; the page reloads.": "Samma Lilin i en annan design. Dina färger följer med; sidan laddas om.",

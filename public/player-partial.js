@@ -340,11 +340,12 @@ export async function playPartial(session, ctx) {
   };
   // A new signed link for the stream being played (same audio track); null when it isn't ready. Throws when the
   // download is gone.
-  let currentAudio = null;
+  let currentAudio = null, burned = null; // burned: the subtitles drawn into the picture for a TV (partLink)
+  const burnQuery = (lang = burned) => (lang ? `&sub=${encodeURIComponent(lang)}` : '');
   const freshLink = async () => {
     const party = room();
     const link = await api(party ? `${party.base}/play-link?clientId=${encodeURIComponent(party.clientId)}`
-      : `/api/part/open?${query}${currentAudio != null ? `&audio=${currentAudio}` : ''}`, { signal });
+      : `/api/part/open?${query}${currentAudio != null ? `&audio=${currentAudio}` : ''}${burnQuery()}`, { signal });
     return link?.ready ? link.url : null;
   };
 
@@ -462,6 +463,15 @@ export async function playPartial(session, ctx) {
     }
   };
   currentAudio = opened.audio ?? null;
+  // AirPlay can't show the page's own subtitles: the same stream with that language drawn in, or without again (null).
+  // The app swaps the source itself, so the spot is kept like for a finished video.
+  session.partLink = async (lang = null) => {
+    const link = await api(`/api/part/open?${query}${currentAudio != null ? `&audio=${currentAudio}` : ''}${burnQuery(lang)}`, { signal });
+    if (!link?.ready || (link.burned || null) !== lang) throw new Error(T('The subtitles can’t be sent to the TV right now.'));
+    burned = lang;
+    sourceUrl = link.url;
+    return link;
+  };
   attach(opened.url, onMetadata);
   // Several audio tracks (a dual-audio anime): the player's Audio menu. Picking one makes the live stream again with
   // that track and carries on at the same spot.
@@ -480,7 +490,7 @@ export async function playPartial(session, ctx) {
       let link;
       try {
         for (let tries = 0; ; tries++) {
-          link = await api(`/api/part/open?${query}&audio=${index}`, { signal });
+          link = await api(`/api/part/open?${query}&audio=${index}${burnQuery()}`, { signal });
           if (link.ready || tries >= 10 || signal.aborted) break;
           await sleep(OPEN_MS, signal);
         }

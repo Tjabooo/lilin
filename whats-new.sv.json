@@ -151,6 +151,10 @@
       "AirPlay no longer drops when a download finishes": {
         "title": "AirPlay bryts inte längre när en nedladdning blir klar",
         "text": "Om du startade en video medan den laddades ner och skickade den till en tv kunde Lilin byta till den färdiga filen och koppla bort tv:n. Nu är den kvar på tv:n, och full kvalitet erbjuds när du är tillbaka på mobilen. AirPlay-knappen försvinner inte heller längre när du öppnar en ny video."
+      },
+      "Episodes, your place and subtitles over AirPlay": {
+        "title": "Avsnitt, din plats och undertexter över AirPlay",
+        "text": "Nästa avsnitt fungerar nu när du tittar på en tv, så det kan starta av sig självt medan Lilin är öppet på mobilen. En video du var mitt i börjar där du slutade, inte från början. Och något som fortfarande laddas ner får nu med sig undertexterna till tv:n."
       }
     }
   },

@@ -249,6 +249,15 @@ test('Next waits for the real end without a credits start and is suppressed in i
   h.run('stopAutoplay(current)');
 });
 
+test('Up next and its countdown work while AirPlay shows the picture on a TV', () => {
+  const h = playbackHarness(); h.video.currentTime = 850;
+  h.video.webkitCurrentPlaybackTargetIsWireless = true; h.context.onTvVersion = true;
+  h.run('updateUpNext()');
+  assert.equal(h.$('#up-next').hidden, false);
+  assert.ok(h.context.current.autoLeft > 0, 'counting down');
+  h.run('stopAutoplay(current)');
+});
+
 function fakeClock() {
   let now = 1e6, id = 0; const timers = new Map();
   return {

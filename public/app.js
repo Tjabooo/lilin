@@ -7255,7 +7255,7 @@ function saveProgress(force = false) {
   }
   if (plainMedia(current) && current.kind !== 'part') return; // clips and note videos have no resume point
   if (!current?.ready || !sourceIsCurrent(current) || !video.duration || !isFinite(video.duration)) return;
-  if (current.tvSpot && video.currentTime < 5) return; // the TV hasn't jumped to the spot yet (holdTvSpot)
+  if ((current.tvSpot && video.currentTime < 5) || unreachedOnTv(current)) return; // the TV hasn't jumped to the spot yet (holdTvSpot)
   const now = Date.now();
   if (!force && now - lastSave < 5000) return;
   lastSave = now;
@@ -7611,7 +7611,11 @@ function watchStreamErrors(Hls, hls, session) {
 // and until it has landed the start is neither saved nor taken along to the next source.
 const TV_SPOT_MS = 20_000;
 const lostTvSpot = (session) => Boolean(session?.tvSpot) && (video.currentTime || 0) < 5;
-const spotNow = (session) => (lostTvSpot(session) ? session.tvSpot.time : video.currentTime || 0);
+// A video opened with a resume point while the TV was already connected: until it has got there, that point is the spot
+// (12-25: the swap to the TV's stream took 0:00 along, and that was saved over their place).
+const unreachedOnTv = (session) => Boolean(session?.resumeTarget && !session.resumeSettled) && (video.currentTime || 0) < 5
+  && Boolean(video.webkitCurrentPlaybackTargetIsWireless || burnedOnTv || onTvVersion);
+const spotNow = (session) => (lostTvSpot(session) ? session.tvSpot.time : unreachedOnTv(session) ? session.resumeTarget : video.currentTime || 0);
 function holdTvSpot(session, time) {
   // burnedOnTv/onTvVersion: right after a swap Safari may not call it AirPlay yet.
   if (!session || !(video.webkitCurrentPlaybackTargetIsWireless || burnedOnTv || onTvVersion) || !(time > 10)) return;
@@ -7777,10 +7781,13 @@ async function refitAfterCast(session, generation) {
 }
 const castBurnLang = () => (ccActive && ccActive !== 'und' ? ccActive : null);
 const canBurnForTv = (s) => Boolean(s) && ['lib', 'dl'].includes(s.kind) && !s.live && !party;
+// Subtitles can also be burned into the stream of a video that's still downloading (AirPlay only: player-partial.js partLink).
+const canBurnSubs = (s) => canBurnForTv(s) || Boolean(hasAirPlay && s?.kind === 'part' && s.partLink && !party);
 // What the TV gets (the server's tvLink): the audio heard now, and no more than a slow connection was given (the TV
 // streams over the same line). lang: subtitles to burn in, or null. stream: the TV refused the file.
 const slowLine = (s) => (['1080', '720', '480'].includes(String(s.speedStream)) ? String(s.speedStream) : null);
 const tvLink = (s, lang = null) => {
+  if (s.kind === 'part') return s.partLink(lang);
   // Kept from when the cast began: a new source resets the player's own idea of which track is playing.
   if (!s.tvTrack && s.audio?.actual != null && s.audio.source) s.tvTrack = { index: s.audio.actual, source: s.audio.source };
   return api(`/api/play-link?kind=${s.kind}&id=${encodeURIComponent(mediaId(s))}&variant=tv&cast=1`
@@ -7853,7 +7860,7 @@ function watchTvStart(session) { // it took the file but nothing moves
   }, TV_STUCK_MS);
 }
 async function followSubsOnTv(session) {
-  if (!castingNow() || !canBurnForTv(session)) return;
+  if (!castingNow() || !canBurnSubs(session)) return;
   const lang = castBurnLang();
   if (lang === (burnedOnTv?.lang || null)) return;
   if (!hasAirPlay) { toast(T('Cast again to change the subtitles on the TV.')); return; }
@@ -7926,7 +7933,7 @@ async function onWireless(on) {
   if (!on && await refitAfterCast(session, generation)) { onTvVersion = false; burnedOnTv = null; renderCues(); return; }
   if (current !== session || generation !== castGeneration) return;
   // AirPlay with subtitles on: the TV gets them burned in (it can't show the page's own track).
-  if (hasAirPlay && on && castBurnLang() && canBurnForTv(session)) {
+  if (hasAirPlay && on && castBurnLang() && canBurnSubs(session)) {
     // "On" again after our own swap: the TV has this stream already. Swapping once more would never end (ebi 12-24:
     // 15 streams in 35 seconds, and nothing on the TV).
     if (burnedOnTv?.lang === castBurnLang()) { onTvVersion = true; renderAudioControls(); return; }
@@ -7945,7 +7952,7 @@ async function onWireless(on) {
   if (!hasAirPlay || on === onTvVersion) return;
   if (on && (!canBurnForTv(session) || slowLine(session) || !maySwapForTv(`${session.kind}:${mediaId(session)}:file`))) return; // what plays now goes along
   try {
-    const link = on ? await tvLink(session)
+    const link = on || session.kind === 'part' ? await tvLink(session)
       : await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}`);
     if (current !== session || generation !== castGeneration) return;
     if (on && link.name === session.browserName && TV_FILES.includes(link.ext) && !phoneQuality(session) && !liveStream(session)) return; // the TV has it already
@@ -10979,13 +10986,14 @@ function updateUpNext() {
   if (sleep?.kind === 'episode' && session?.ready && !party && seeking == null && !video.seeking
     && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt })) sleepPause();
   const next = session && upNextFor(session);
-  const externalPlayer = nativeSubs || video.webkitDisplayingFullscreen || inPip()
-    || video.webkitCurrentPlaybackTargetIsWireless || video.remote?.state === 'connected' || onTvVersion;
+  // AirPlay: this page is the TV's remote, so Up next and its countdown show here (the picture isn't, so no credits card).
+  const airPlaying = Boolean(video.webkitCurrentPlaybackTargetIsWireless || onTvVersion);
+  const externalPlayer = nativeSubs || video.webkitDisplayingFullscreen || inPip() || video.remote?.state === 'connected';
   const show = Boolean(session?.ready && next && !party && !session.upNextDismissed && !externalPlayer && seeking == null && !video.seeking
     && upNextShowing({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt, creditsGuess: session.creditsGuess }));
   upNextEl.hidden = !show;
   playerEl.classList.toggle('has-up-next', show);
-  creditsCard.sync(session, creditsState(session, show, externalPlayer, next));
+  creditsCard.sync(session, creditsState(session, show, externalPlayer || airPlaying, next));
   // The countdown starts the moment the card does: at the credits, or at the end of the file.
   const counting = show && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt })
     && !session.upNextBusy && !session.upNextError && autoplayNextOn() && !dozeUI.holds(session, autoChain) // doze: Still watching?

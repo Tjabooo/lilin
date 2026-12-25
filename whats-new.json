@@ -189,11 +189,17 @@
     "id": "2026-12-25-airplay-stays",
     "date": "2026-12-25",
     "title": "AirPlay fixes",
+    "push": false,
     "items": [
       {
         "kind": "fix",
         "title": "AirPlay no longer drops when a download finishes",
         "text": "If you started a video while it was still downloading and sent it to a TV, Lilin could switch to the finished file and cut the TV off. Now it stays on the TV, and offers full quality once you’re back on your phone. The AirPlay button also no longer goes missing when you open another video."
+      },
+      {
+        "kind": "fix",
+        "title": "Episodes, your place and subtitles over AirPlay",
+        "text": "Up next now works while you watch on a TV, so the next episode can start by itself while Lilin is open on your phone. A video you were in the middle of starts where you left off, not from the beginning. And something still downloading now takes its subtitles along to the TV."
       }
     ]
   },
