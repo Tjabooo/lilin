@@ -1009,13 +1009,10 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 .title-card:focus-visible .poster, .title-card:focus-visible .wide-art { box-shadow: none; }
 .poster-progress { z-index: 3; }
 
-/* 3a. section headers as panel titles: number · title · a hairline with ticks · a count readout · SEE ALL */
+/* 3a. section headers (the row's number, count and title: round 2i, below) */
 #discover-body .shelf-head h3, #discover-body .holiday-shelf .shelf-head h3 { flex: 1 1 auto; align-items: center; }
 #discover-body .shelf-head h3::before, #discover-body .holiday-shelf .shelf-head h3::before { padding: 0; min-width: 0; background: none; -webkit-mask: none; mask: none;
   font: 800 11px/1 var(--display); letter-spacing: .08em; color: var(--ph-warn); }
-#discover-body .shelf-head h3::after { content: ""; flex: 1 1 24px; min-width: 24px; height: 7px; margin-left: 4px; align-self: center;
-  background: linear-gradient(var(--hairline-2), var(--hairline-2)) left center / 100% 1px no-repeat,
-    repeating-linear-gradient(90deg, var(--hairline-2) 0 1px, transparent 1px 8px) left bottom / 100% 3px no-repeat; }
 .shelf-head .see-all { font: 700 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; }
 /* 3b. shelves as panels */
 #discover-body .shelf { position: relative; }
@@ -1044,19 +1041,22 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 }
 
 /* ================= round 2d · the second Fleming set (bw-s*): panels, status cells, meters, targets, node chains ================= */
-/* shelves are soft grey panels on the near-black room: a small square marks the panel's corner, two dots sit outside it */
+/* shelves are soft grey panels on the near-black room */
 #discover-body .shelf:not(.vibes-shelf) { margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); padding: 14px var(--gutter) 30px;
-  background:
-    linear-gradient(color-mix(in srgb, var(--paper) 55%, transparent), color-mix(in srgb, var(--paper) 55%, transparent)) 8px 8px / 4px 4px no-repeat,
-    color-mix(in srgb, var(--paper) 3.5%, transparent); }
+  background: color-mix(in srgb, var(--paper) 3.5%, transparent); }
 #discover-body :is(.shelf:not(.vibes-shelf), .row-slot) + .shelf { margin-top: 14px; }
-/* the status cell (row number over a tiny count), left of every shelf title */
+/* no mark before a shelf title */
 #discover-body .shelf-head h3::before, #discover-body .holiday-shelf .shelf-head h3::before { content: none; }
-.ph-cell { flex: none; display: grid; place-items: center; align-content: center; width: 44px; height: 38px; margin-right: 2px; pointer-events: none;
-  background: linear-gradient(color-mix(in srgb, var(--paper) 16%, transparent), color-mix(in srgb, var(--paper) 16%, transparent)) top / 100% 3px no-repeat,
-    color-mix(in srgb, var(--paper) 7%, transparent); }
-.ph-cell b { font: 300 17px/1 var(--display); letter-spacing: .08em; color: var(--text); font-variant-numeric: tabular-nums; }
-.ph-cell small { margin-top: 3px; font: 700 10px/1 var(--body); letter-spacing: .02em; color: var(--text-2); text-transform: uppercase; }
+/* round 2i (ebi 12-25, her pick B): a small line, "06 - 20 titles", over a bigger title; SEE ALL stands on the title's last line */
+#discover-body .shelf-head:has(> .ph-cell) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+.ph-cell { display: contents; }
+.ph-cell b { grid-area: 1 / 1; font: 750 12px/1 var(--display); letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--ph-you-ink, var(--bulb)); }
+.ph-cell small { grid-area: 1 / 2; font: 600 11.5px/1 var(--body); letter-spacing: .02em; color: var(--text-2); }
+.ph-cell small::before { content: ""; display: inline-block; vertical-align: middle; width: 22px; height: 1px; margin: -2px 8px 0 0; background: var(--hairline-2); }
+#discover-body .shelf-head:has(> .ph-cell) h3 { grid-area: 2 / 1 / auto / span 2; margin-top: 7px; font-size: max(22px, var(--t-h2)); }
+#discover-body .shelf-head:has(> .ph-cell) .carousel-controls { grid-area: 2 / 3; align-self: end; }
+#discover-body .vibes-shelf .shelf-head h3 { font-size: max(22px, var(--t-h2)); }
+@media (max-width: 699px) { #discover-body .fit-shelf .shelf-head:has(> .ph-cell) .carousel-controls { grid-area: 3 / 1 / auto / -1; margin-top: 10px; } }
 /* the title block: a square bullet on the micro label (billboard window, title page, You) */
 .ph-kick::before { width: 5px; height: 5px; border-radius: 0; background: var(--text); }
 .ph-marks b:nth-of-type(1)::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-right: 7px; background: currentColor; vertical-align: 1px; }
@@ -1115,7 +1115,6 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 /* density (2d fix): panels add little height, so a phone still shows two to three rows */
 #discover-body .shelf:not(.vibes-shelf) { padding-top: 10px; padding-bottom: 16px; }
 #discover-body :is(.shelf:not(.vibes-shelf), .row-slot) + .shelf { margin-top: 8px; }
-.ph-cell { height: 34px; width: 60px; white-space: nowrap; }
 
 /* ================= round 2e · You and profiles as a control panel ================= */
 :root { --ph-pnl: color-mix(in srgb, var(--paper) 3.5%, transparent); --ph-pnl2: color-mix(in srgb, var(--paper) 7%, transparent);
@@ -2006,12 +2005,10 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 @media (max-width: 599px) {
   #discover-body .shelf-head h3, #discover-body .holiday-shelf .shelf-head h3, #discover-body .daypart-shelf .shelf-head h3 {
     display: block; text-wrap: balance; }
-  #discover-body .shelf-head h3::after { content: none; }
   #discover-body .daypart-shelf .shelf-head h3::before { display: inline-block; margin-right: 10px; vertical-align: .12em; }
   /* narrow Androids (~360px): tighter gaps and SEE ALL tracking give the title ~20px back, so two-word titles like
      "Snowed-in Christmas" stay on one line (ebi 12-10) */
   #discover-body .shelf-head { gap: 8px; }
-  #discover-body .shelf-head .ph-cell { margin-right: 0; }
   #discover-body .shelf-head .see-all { letter-spacing: .12em; }
   #discover-body .carousel-controls .see-all { margin-right: 0; }
 }
