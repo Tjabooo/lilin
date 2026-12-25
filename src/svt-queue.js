@@ -172,6 +172,7 @@ export function createSvtQueue(deps) {
   const sameTitle = (a, b) => a.path === b.path;
 
   function pump() {
+    if (deps.held?.()) return; // Pause all downloads: what's being copied finishes, nothing new starts
     const busy = [...jobs.values()].filter((j) => j.state === 'metaDL' || j.state === 'downloading').length;
     let free = MAX_RUNNING - busy;
     for (const job of jobs.values()) {
@@ -190,6 +191,7 @@ export function createSvtQueue(deps) {
   const stop = (hash) => { running.get(hash)?.kill('SIGKILL'); };
 
   const queue = {
+    pump, // the pause is over
     // spec: { videoId, path, title, kind, year, season, episode, episodeName, tmdbId, showId, showKey, poster, backdrop, requester }
     add(spec) {
       const hash = svtHash(spec.videoId);

@@ -29,6 +29,7 @@ export function createTvVersion({ dir, android = () => null, file = null }) {
     const now = app();
     return { app: now, android: android()?.versionCode || null, ...(now && now === pushed ? { now: true } : {}) };
   };
+  version.pushed = () => { const now = app(); return Boolean(now) && now === pushed; }; // is the newest one being pushed?
   version.push = () => {
     const now = app();
     if (!now) return false;

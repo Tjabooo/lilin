@@ -31,6 +31,11 @@
     "items": [
       {
         "kind": "new",
+        "title": "Send a title from your phone to the TV",
+        "text": "Found something on your phone or computer? Press ⋯ on its page, then “Open on TV”, and the same page opens in the Lilin app on your TV, ready to play. The TV has to be on, with a menu in Lilin showing. It never interrupts something that’s playing. The TV app needs its next update before this works, and it gets that by itself."
+      },
+      {
+        "kind": "new",
         "title": "Episodes in the player",
         "text": "Press Up while an episode plays on the TV and the show’s episodes slide in at the bottom. Pick another one, or another season, without leaving the video."
       },

@@ -27,7 +27,7 @@ import * as house from './house.js';
 import * as pulse from './pulse.js'; // pulse: playback health (House → Pulse)
 import * as diskForecast from './disk-forecast.js'; // pulse: “Full in about N days” next to the Media drive
 import { createTvPairing } from './tv.js';
-import { createTvProfiles, DEVICE_HEADER as TV_DEVICE_HEADER } from './tv-profiles.js';
+import { createTvProfiles, hashKey as tvHashKey, DEVICE_HEADER as TV_DEVICE_HEADER } from './tv-profiles.js';
 import { tvPlay } from './tv-play.js'; // the TV apps' Play (play first)
 import { createTvForYou } from './tv-for-you.js'; // Discover's For you rows, ready to draw on a TV
 import { createCopyCheck } from './copy-check.js'; // only cinema recordings of a recent film? (warned before Play)
@@ -84,6 +84,10 @@ import * as mangaEpub from './manga-epub.js'; // read: chapters as an EPUB for a
 import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { createTvVersion } from './tv-version.js';
+import { createTvOpen, cleanTitle } from './tv-open.js'; // Open on TV: a title page from a phone onto the TV
+import { createDownloadPause, CHOICES as PAUSE_CHOICES } from './download-pause.js'; // Pause all downloads
+import { checkup } from './checkup.js'; // "Is everything okay?"
+import { checkTmdb, checkOpenSubtitles } from './setup/integrations.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
 import { createOidc } from './oidc.js';
 import * as shows from './shows.js';
@@ -514,6 +518,20 @@ setInterval(runUpdatePushes, 120000).unref();
 // The preview switch (preview.js): a second web app this browser can opt into at /preview.
 const PREVIEW_DIR = preview.previewDir();
 const androidTv = createAndroidTv({ port: () => PORT }); // the Android TV app's install page and file (tv/android)
+const tvOpen = createTvOpen();
+lifecycle.onDrain(() => tvOpen.close());
+const agentOf = (req) => String(req.headers['user-agent'] || '').slice(0, 300) || null;
+// "LG TV", "Fire TV", …; null for a computer's browser trying the TV app.
+const tvKind = (agent) => { const os = osOf(agent); return !os || ['Windows', 'Mac', 'Linux', 'iPhone', 'iPad'].includes(os) ? null : os === 'Android' ? 'Android TV' : os; };
+const tvIdOf = (device) => device.slice(0, 16); // what pages see; the device itself is only known here
+const tvReach = new Map(); // page id -> device
+const tvDeviceOf = (id) => tvReach.get(id);
+function tvsFor(user, req) {
+  const list = tvOpen.reachable({ userId: user.id, atHome: !req.auth.remote });
+  for (const tv of list) tvReach.set(tvIdOf(tv.device), tv.device);
+  return list.map((tv) => ({ id: tvIdOf(tv.device), name: tv.name, home: tv.home }));
+}
+const downloadPause = createDownloadPause({ file: path.join(DATA_DIR, '.lilin-download-pause.json') });
 const tvVersion = createTvVersion({ dir: path.join(PUBLIC_DIR, 'tv-rs'), android: androidTv.app, file: path.join(DATA_DIR, '.lilin-tv-update.json') });
 const webBuildFor = (req) => (preview.inPreview(req, PREVIEW_DIR) ? preview.previewBuild(PREVIEW_DIR) : WEB_BUILD);
 screenTime.initScreenTime({ dataDir: DATA_DIR });
@@ -1405,6 +1423,7 @@ const svtQueue = MEDIA_DIR ? createSvtQueue({
   onChange: () => live.publish('library'),
   onSaved: svtSaved,
   log: (line) => console.log(line),
+  held: () => downloadPause.active(),
 }) : null;
 if (svtQueue) process.on('exit', () => svtQueue.stopAll());
 
@@ -3601,7 +3620,7 @@ let orderBusy = false;
 const lastStalled = new Map();
 const STALL_MEMORY = 30 * 60e3;
 async function episodeOrderRound() {
-  if (!QBIT_URL || !episodeOrder.size || orderBusy) return;
+  if (!QBIT_URL || !episodeOrder.size || orderBusy || downloadPause.active()) return;
   orderBusy = true;
   try {
     // Someone is watching these with Play now: they run, and their season's order goes on from them.
@@ -6246,14 +6265,18 @@ async function handleApi(req, res, url) {
     if (req.auth.remote && !req.tvGateway) throw new HttpError(403, 'Sign in a TV from the home network.');
     return sendJson(res, 200, tvPairing.poll(url.searchParams.get('id')));
   }
-  if (p === '/api/tv/version' && req.method === 'GET') return sendJson(res, 200, tvVersion());
+  if (p === '/api/tv/version' && req.method === 'GET') {
+    const q = url.searchParams;
+    tvProfiles.beat(req.headers[TV_DEVICE_HEADER], { app: q.get('app'), video: q.get('on') === 'video', who: req.auth.email || req.auth.via || null, agent: agentOf(req) });
+    return sendJson(res, 200, tvVersion());
+  }
   // Profiles on a TV (tv-profiles.js): the TV checks in with its device key (a new one if it has none) and gets
   // the profiles someone added for it, each a TV session of its own. From the home network, through the TV gateway,
   // or with a TV's own session.
   if (p === '/api/tv/profiles/inbox' && req.method === 'GET') {
     if (req.auth.remote && !req.tvGateway && req.auth.via !== 'session') throw new HttpError(403, 'Sign in a TV from the home network.');
     if (req.auth.remote && !tvProfiles.knows(req.headers[TV_DEVICE_HEADER]) && !tvDeviceLimit(addressBucket(clientAddress(req)))) throw Object.assign(new HttpError(429, 'Too many sign-in codes. Wait a few minutes and try again.'), { retryAfter: 600 });
-    const got = tvProfiles.inbox(req.headers[TV_DEVICE_HEADER], { address: clientAddress(req), who: req.auth.email || req.auth.via || '',
+    const got = tvProfiles.inbox(req.headers[TV_DEVICE_HEADER], { address: clientAddress(req), who: req.auth.email || req.auth.via || '', agent: agentOf(req),
       home: !req.auth.remote && req.auth.via === 'home' });
     const profiles = got.drops.map((d) => {
       const u = accounts.userById(d.userId);
@@ -7218,9 +7241,8 @@ async function handleApi(req, res, url) {
     const report = await house.houseReport();
     if (Array.isArray(report?.server?.disks)) report.server = { ...report.server, disks: diskForecast.withForecasts(report.server.disks) }; // pulse: when each drive fills
     if (Array.isArray(report?.server?.services)) report.server = { ...report.server, services: report.server.services.map((x) => ({ ...x, detail: translate(x.detail) })) };
-    // "Server: FlareSolverr: no answer at …" ends in a service's own detail line.
-    const speakIssue = (line) => { const whole = translate(line); return whole !== line ? whole : line.replace(/^(.*: )(.*)$/, (m, head, tail) => head + translate(tail)); };
     if (Array.isArray(report?.issues)) report.issues = report.issues.map(speakIssue);
+    report.tvs = { newest: tvVersion().app, updating: tvVersion.pushed(), list: tvProfiles.list(tvKind).map(({ who, ...tv }) => ({ ...tv, name: who?.includes('@') ? accounts.displayNameFor(who) : null })) };
     report.machines = report.machines.map((x) => ({ ...x, failed: x.failed.map((line) => translate(line)) })); // "3 one-off jobs failed"
     return sendJson(res, 200, report);
   }
@@ -7241,6 +7263,28 @@ async function handleApi(req, res, url) {
     if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can update the TVs.');
     if (!tvVersion.push()) throw new HttpError(503, 'The TV app isn’t on the server right now. Try again in a minute.');
     return sendJson(res, 200, { ok: true });
+  }
+  // Open on TV (tv-open.js). The TV asks (GET) while a menu is up; a phone or computer lists the TVs it can reach and
+  // sends one a title. Answers once the TV has the page up, or says it didn't.
+  if (p === '/api/tv/open' && req.method === 'GET') {
+    const key = req.headers[TV_DEVICE_HEADER];
+    if (!tvProfiles.knows(key)) throw new HttpError(404, 'Not found.');
+    return sendJson(res, 200, await tvOpen.listen(tvHashKey(key), { userId: user.id, home: req.auth.via === 'home', name: tvKind(agentOf(req)) || 'TV' },
+      { got: url.searchParams.get('got'), onGone: (fn) => res.once('close', fn) }));
+  }
+  if (p === '/api/tv/reach' && req.method === 'GET') return sendJson(res, 200, { tvs: tvsFor(user, req) });
+  if (p === '/api/tv/send' && req.method === 'POST') {
+    const body = await readJson(req);
+    const title = cleanTitle(body.title);
+    if (!title) throw new HttpError(400, 'That title can’t be opened on a TV.');
+    const tv = tvsFor(user, req).find((x) => x.id === String(body.tv || ''));
+    if (!tv) throw new HttpError(404, 'Lilin isn’t open on that TV any more.');
+    return sendJson(res, 200, { opened: await tvOpen.send(tvDeviceOf(tv.id), title) });
+  }
+  // Is everything okay? (checkup.js): one press on House looks at the server, drives, downloads, subtitles and the rest.
+  if (p === '/api/house/checkup' && req.method === 'POST') {
+    if (!activity.isAdmin(req)) throw new HttpError(403, 'Only the server’s owner can see the house.');
+    return sendJson(res, 200, await runCheckup());
   }
   // Owner popups (notices.js): shown once to everyone but restricted people the next time they open Lilin.
   if (p === '/api/notices' || p.startsWith('/api/notices/')) {
@@ -8550,7 +8594,19 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { magnet: await torrents.magnetFor1337x(url.searchParams.get('ref')) });
   }
   if (p === '/api/downloads') {
-    return sendJson(res, 200, { items: await listDownloads(user, user.isOwner && url.searchParams.get('all') === '1') });
+    return sendJson(res, 200, { items: await listDownloads(user, user.isOwner && url.searchParams.get('all') === '1'), pausedUntil: downloadPause.until() });
+  }
+  // Pause all downloads (download-pause.js): owners, for a while.
+  if ((p === '/api/downloads/pause-all' || p === '/api/downloads/start-all') && req.method === 'POST') {
+    if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can pause every download.');
+    if (p === '/api/downloads/start-all') { await endDownloadPause(`${user.name || 'an owner'} started them again`); return sendJson(res, 200, { pausedUntil: null }); }
+    const { choice } = await readJson(req);
+    if (!PAUSE_CHOICES.includes(choice)) throw new HttpError(400, 'Pick how long to pause for.');
+    if (!QBIT_URL) throw new HttpError(404, 'Downloads aren’t set up on this server.');
+    const until = downloadPause.begin(choice);
+    console.log(`[pause] every download waits until ${new Date(until).toLocaleString('sv-SE')}`);
+    await downloadPauseRound();
+    return sendJson(res, 200, { pausedUntil: until });
   }
   if ((m = p.match(/^\/api\/downloads\/([a-f0-9]{40}|[a-f0-9]{64})\/(pause|resume|retry|delete)$/i)) && req.method === 'POST') {
     const body = await readJson(req).catch(() => ({}));
@@ -8567,6 +8623,13 @@ async function handleApi(req, res, url) {
     if (!t) throw new HttpError(404, 'That download no longer exists.');
     if (!user.isOwner && !accounts.sameLibrary(torrentOwner(t), user.id)) throw new HttpError(403, 'That’s someone else’s download.');
     if (['resume', 'retry'].includes(m[2]) && !user.canDownload) throw new HttpError(403, 'Downloads have been turned off for you. Ask the server’s owner before resuming this download.');
+    // Everything is paused for a while (download-pause.js): owners can still start one; what someone pauses stays paused.
+    if (downloadPause.active()) {
+      if (['resume', 'retry'].includes(m[2])) {
+        if (!user.isOwner) throw new HttpError(409, 'All downloads are paused for a while. They start again by themselves.');
+        downloadPause.allow(t.hash);
+      } else downloadPause.forget(t.hash);
+    }
     releaseEpisodeOrder(t.hash); // pausing, resuming or removing it yourself overrides the episode order
     if (m[2] === 'delete') {
       await deleteDownload(t, body.files !== false, user);
@@ -9339,6 +9402,7 @@ function meOut(user, req) {
   const out = { ...accounts.publicUser(user), via: req.auth.via };
   out.titleActivityFriends = true; // You → Privacy offers Friends for title pages (an older server only knew on and off)
   if (out.email) Object.assign(out, { handle: profiles.profileOf(user).handle, signIn: usernames.signInName(out.email), usernameSignIn: isAccountId(out.email), canSwitchToUsername: !USERNAMES_PAUSED && Boolean(oidc.configured) && !isAccountId(out.email) && auth.hasPassword(out.email) });
+  if (tvProfiles.uses(user.email, tvKind) || (!req.auth.remote && tvProfiles.uses('home', tvKind))) out.tv = true; // Open on TV shows on title pages
   // Medialog (medialog.js): the player's Medialog button and the rating popup need to know it's connected.
   if (!req.viewAs && nightfall.armedFor(user.id)) out.fx = { nightfall: true }; // nightfall (src/nightfall.js)
   if (medialog.configured() && profiles.canHaveProfile(user)) out.medialog = { linked: medialog.isLinked(user.id), origin: medialog.origin() };
@@ -9584,10 +9648,12 @@ async function handleRequest(req, res) {
     if (await viewAs.apply(req, res, url)) return;
     const allowed = req.method === 'GET' || req.method === 'HEAD'
       || (req.method === 'POST' && (url.pathname.startsWith('/api/cast/') || url.pathname === '/api/downloads/add' || url.pathname === '/api/downloads/smart' || url.pathname === '/api/svt/add' || url.pathname === '/api/subs/fetch' || url.pathname === '/api/subs/sync' || url.pathname === '/api/subs/off' || url.pathname === '/api/library/delete' || url.pathname === '/api/library/delete-many' || url.pathname === '/api/library/delete-many-info' || /^\/api\/downloads\/\w+\/(pause|resume|retry|delete|leave)$/.test(url.pathname) || /^\/api\/media\/\w+\/[\w-]+\/sync$/.test(url.pathname)
-        || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename|favorite)$/.test(url.pathname)
+        || /^\/api\/(house\/(report|boot|power|checkup|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename|favorite)$/.test(url.pathname)
         || /^\/api\/editor\/(projects(?:\/[a-f0-9]{12}(?:\/(?:delete|render|render\/cancel))?)?|audio(?:\/[a-f0-9]{12}\/delete)?|uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?)$/.test(url.pathname) // editor
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || /^\/api\/waits(?:\/[a-f0-9]{10}\/cancel)?$/.test(url.pathname) // Get it when it's out (waits.js)
+        || url.pathname === '/api/tv/send' // Open on TV
+        || url.pathname === '/api/downloads/pause-all' || url.pathname === '/api/downloads/start-all'
         || url.pathname === '/api/tv/update' // House → Server rules → Update the TVs
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)
@@ -9968,6 +10034,11 @@ async function deleteMany(ids, user, everyone) {
 
 // Pause or resume a download. qBittorrent 5 calls these stop/start; older versions pause/resume.
 async function setPaused(hash, paused) {
+  // Pause all downloads: nothing Lilin does by itself starts one meanwhile; it starts when the pause ends.
+  if (!paused && downloadPause.active() && !runsThroughPause(hash)) {
+    if (!coldStarts?.isSpare(hash)) downloadPause.hold(hash);
+    return;
+  }
   const body = () => new URLSearchParams({ hashes: hash });
   try {
     await qbitRequest(`/api/v2/torrents/${paused ? 'stop' : 'start'}`, { method: 'POST', body: body() });
@@ -9975,6 +10046,95 @@ async function setPaused(hash, paused) {
     if (e.status !== 502) throw e;
     await qbitRequest(`/api/v2/torrents/${paused ? 'pause' : 'resume'}`, { method: 'POST', body: body() });
   }
+}
+
+// ---- Pause all downloads (download-pause.js) ----
+// What keeps coming: what someone is watching (its player is open), what someone just asked for while Lilin is still
+// finding a copy that can play (cold-start.js; it's paused after that if nobody opened the player), and downloads an
+// owner started anyway.
+function runsThroughPause(hash) {
+  hash = String(hash || '').toLowerCase();
+  return downloadPause.allowed(hash) || partialStreams.entriesOf(hash).some((e) => e.opened)
+    || Boolean(coldStarts?.list().some((c) => !c.ended && !c.settled && (c.hash === hash || c.spares.some((s) => s.hash === hash))));
+}
+const COMING = /^(downloading|forcedDL|stalledDL|queuedDL|metaDL|forcedMetaDL|allocating)$/;
+let pauseBusy = false;
+async function downloadPauseRound() {
+  if (!QBIT_URL || pauseBusy || !downloadPause.active()) return;
+  if (downloadPause.over()) { await endDownloadPause('its time is up'); return; }
+  pauseBusy = true;
+  try {
+    const list = await qbit('/api/v2/torrents/info?filter=downloading');
+    const stop = list.filter((t) => COMING.test(t.state || '') && !(t.progress >= 1) && !runsThroughPause(t.hash)).map((t) => t.hash.toLowerCase());
+    if (!stop.length || !downloadPause.active()) return;
+    downloadPause.hold(stop.filter((h) => !coldStarts?.isSpare(h))); // written down first: a restart in between still starts them again
+    await setPaused(stop.join('|'), true);
+    torrentInventory.at = 0;
+    live.publish('library', { audience: 'all' });
+  } catch (e) { console.warn(`[pause] ${e.message}`); } finally { pauseBusy = false; }
+}
+async function endDownloadPause(why) {
+  const held = downloadPause.end();
+  // Speeds and waits measured across the pause say nothing about a swarm: nothing is judged slow or dead by them.
+  swarmClock.down();
+  for (const [hash, probe] of swarmProbes) if (probe !== 'done') swarmProbes.delete(hash);
+  if (held.length) {
+    try {
+      const list = await qbit(`/api/v2/torrents/info?hashes=${held.join('|')}`);
+      const start = list.filter((t) => t.progress < 1 && /^(paused|stopped)/.test(t.state || '')).map((t) => t.hash);
+      if (start.length) await setPaused(start.join('|'), false);
+    } catch (e) {
+      // qBittorrent didn't answer: they stay on the list and the next round tries again.
+      downloadPause.begin('1h');
+      downloadPause.hold(held);
+      downloadPause.due();
+      console.warn(`[pause] couldn’t start the downloads again yet: ${e.message}`);
+      return;
+    }
+  }
+  console.log(`[pause] over (${why}): ${held.length} download(s) start again`);
+  svtQueue?.pump();
+  torrentInventory.at = 0;
+  live.publish('library', { audience: 'all' });
+}
+setInterval(() => { downloadPauseRound().catch((e) => console.warn(`[pause] ${e.message}`)); }, 5000).unref();
+
+// ---- Is everything okay? (checkup.js) ----
+async function canWrite(dir) {
+  const f = path.join(dir, `.lilin-tmp-check-${process.pid}`);
+  try { await fs.promises.writeFile(f, 'ok'); return true; } catch { return false; } finally { await fs.promises.rm(f, { force: true }).catch(() => {}); }
+}
+// "Server: FlareSolverr: no answer at …" ends in a service's own detail line.
+function speakIssue(line) { const whole = translate(line); return whole !== line ? whole : line.replace(/^(.*: )(.*)$/, (m, head, tail) => head + translate(tail)); }
+async function runCheckup() {
+  const report = house.houseReport();
+  const outside = process.env.PUBLIC_URL?.replace(/\/+$/, '');
+  return checkup({
+    lilin: async () => { auth.store.db.prepare('SELECT 1').get(); return { writable: await canWrite(DATA_DIR), uptime: Math.round(process.uptime()) }; },
+    drives: MEDIA_DIR ? async () => Promise.all((await report).server.disks.map(async (d) => ({ label: d.label, size: d.size, used: d.used, writable: d.dir === MEDIA_DIR ? await canWrite(d.dir) : undefined }))) : null,
+    downloads: QBIT_URL ? async () => {
+      const tunnel = await tunnelState(TORRENT_VPN_STATUS);
+      try {
+        const [info, list] = await Promise.all([qbit('/api/v2/transfer/info'), qbit('/api/v2/torrents/info')]);
+        return { tunnel, answers: true, connection: info?.connection_status, failed: list.filter((t) => /^(error|missingFiles)$/.test(t.state || '')).length,
+          active: list.filter((t) => COMING.test(t.state || '')).length, pausedUntil: downloadPause.until() };
+      } catch { return { tunnel, answers: false }; }
+    } : null,
+    subtitles: async () => {
+      const r = await checkOpenSubtitles(process.env);
+      return r && { ok: r.ok, refused: /rejected/.test(r.detail), left: subtitles.downloadsLeftToday() };
+    },
+    titles: () => checkTmdb(process.env),
+    video: () => new Promise((resolve) => execFile(process.env.FFMPEG || 'ffmpeg', ['-version'], { timeout: 8000, windowsHide: true }, (e) => resolve({ ok: !e }))),
+    // The way in from the internet: Lilin's own address, asked for from outside its own network path.
+    outside: outside ? async () => ({ ok: (await fetch(`${outside}${TV_GATEWAY}/api/health`, { signal: AbortSignal.timeout(9000), redirect: 'manual' }).catch(() => null))?.ok === true }) : null,
+    machines: async () => {
+      const r = await report;
+      // What House lists under Needs you, minus the drives: they have rows of their own here.
+      const issues = r.issues.filter((x) => !/^Server: .* drive is /.test(x)).map(speakIssue);
+      return issues.length || r.agents ? { issues, count: r.machines.filter((m) => !m.away).length } : null;
+    },
+  });
 }
 
 // Removes a download from qBittorrent, with its files (and Lilin's copies and subtitles) unless keepFiles.

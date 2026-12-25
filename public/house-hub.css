@@ -160,3 +160,24 @@
 
 /* House tiles on phones: as tall as their words, not a fixed block (six rows of empty space otherwise) */
 @media (max-width: 599px) { #house-body .tool-grid > .tool { min-height: 0; } }
+
+/* ---------- Is everything okay? (checkup.js), the TVs card and Pause all downloads: a line and its button, then rows ---------- */
+.checkup { margin-bottom: 22px; }
+.checkup-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.checkup-head > :first-child { flex: 1 1 220px; min-width: 0; }
+.checkup-head h3, .checkup-head p { margin: 0; }
+.checkup-head .chip { flex: none; }
+.checkup .set-hint.is-said { color: var(--text); }
+.checkup .set-hint.is-bad { color: var(--alert); }
+.checkup-rows { padding-top: 10px; border-top: 1px solid var(--hairline); }
+.checkup-rows li, .tvs-card .house-services li { align-items: flex-start; }
+.checkup-rows .activity-dot, .tvs-card .activity-dot { margin-top: 6px; }
+.checkup-rows[aria-busy="true"] { opacity: .5; }
+:is(#view-house, #activity-body) .activity-dot.is-look { background: transparent; box-shadow: inset 0 0 0 2px var(--alert); }
+.tvs-foot { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+.lib-actions + .dl-pause-slot > .lib-actions { margin-top: 0; }
+.dl-pause { margin-bottom: var(--s4, 16px); }
+.dl-pause-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 599px) { .checkup-head > .dl-pause-btns { flex: 1 1 100%; } }
+.open-tv-none { display: grid; gap: 6px; padding: 12px 0; }
+.open-tv-none p { margin: 0; }
