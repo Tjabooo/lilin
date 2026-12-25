@@ -25,6 +25,19 @@ const DAY = 86400000;
 const PAGE_SIZE = 24;
 const FILTERS = new Set(['all', 'watch', 'review', 'read']);
 const db = () => database();
+
+// The season an activity line or a playing episode is in (the last one, for a line that runs over two), or null.
+export function seasonOf(item) {
+  const season = item?.season ?? item?.episodes?.at(-1)?.[0] ?? null;
+  return Number.isInteger(season) ? season : null;
+}
+// That season's own poster path: TMDB gives a show its newest season's poster, wrong for someone still on season 1.
+export function seasonPosterPath(item, show) {
+  const season = seasonOf(item);
+  return season == null ? null : show?.seasons?.find((s) => s.season_number === season)?.poster_path || null;
+}
+// Playback is only known by its name, "True Detective S1 E5".
+const seasonInTitle = (title) => { const m = /\bS(\d{1,4}) ?E\d/.exec(String(title || '')); return m ? Number(m[1]) : null; };
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const ITEM = /^[wrbc]\|[^\u0000-\u001f]{1,220}$/;
 
@@ -265,13 +278,13 @@ export function now(viewer, { nowFor, readingFor, friends = visibleFriends(viewe
     const r = recent ? readingFor(f.user.email) : null;
     if (room && mayShow(roomKey)) {
       const playback = key && key === roomKey ? p : null;
-      out.push({ kind: 'watch', who, key: roomKey, title: playback?.title || room.media.title, paused: !room.playing,
+      out.push({ kind: 'watch', who, key: roomKey, season: room.media.season ?? null, title: playback?.title || room.media.title, paused: !room.playing,
         time: playback?.time ?? null, duration: playback?.duration ?? null, at: playback?.at ?? Date.now(),
         since: playback?.since ?? null, room: join(room) });
       continue;
     }
     if (p && mayShow(key) && (!p.paused || !r || p.at > r.at)) {
-      out.push({ kind: 'watch', who, key, title: p.title, paused: p.paused, time: p.time, duration: p.duration, at: p.at, since: p.since });
+      out.push({ kind: 'watch', who, key, season: seasonInTitle(p.title), title: p.title, paused: p.paused, time: p.time, duration: p.duration, at: p.at, since: p.since });
       continue;
     }
     if (r) out.push({ kind: r.kind, who, title: r.title, id: r.id, part: r.part, percent: r.percent, at: r.at,
