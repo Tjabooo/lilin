@@ -141,7 +141,7 @@ const sleep = (ms, signal) => new Promise((resolve) => {
 
 // ctx: video, playerEl, seekEl, api, $, isCurrent(session), setSource(url, session, onMetadata),
 // setHlsSource(hls, url, session, onMetadata), onMetadata(session), setSpinner(on), showNote(text), hideNote(),
-// showError(text, { gone }), fullItem(libraryId), switchToFull(item, { audioLanguage }), leave(), toast(text), starting(status, ready) (optional),
+// casting() (optional): a TV plays the picture. showError(text, { gone }), fullItem(libraryId), switchToFull(item, { audioLanguage }), leave(), toast(text), starting(status, ready) (optional),
 // fullPlays(libraryId) (optional): resolves true once the finished file plays here as it is (its sound converted).
 // In Watch Together: room() = the WatchSession (or null); the room starts playback, not this.
 // The room then decides when everyone plays and waits (the server holds it for the download), so the hold and
@@ -277,7 +277,8 @@ export async function playPartial(session, ctx) {
     // The download has finished and its file plays here: a stall on the live stream switches to that file at the same
     // spot instead of holding. steake 12-13 (Samsung TV): 30 s frozen behind the "Full quality is ready" popup until
     // she pressed Switch now; the finished file then played without a stall.
-    if (fullReady && !room() && notice.started && ctx.isCurrent(session) && !signal.aborted) {
+    // Not while a TV plays it: loading another file drops AirPlay (ebi 12-25).
+    if (fullReady && !ctx.casting?.() && !room() && notice.started && ctx.isCurrent(session) && !signal.aborted) {
       const item = fullReady;
       fullReady = null;
       hidePopup();
@@ -305,7 +306,8 @@ export async function playPartial(session, ctx) {
       if (!ctx.isCurrent(session)) return;
       paintStatus(status);
       if (status.done && status.libraryId && !party) finishedId = status.libraryId;
-      if (status.done && status.libraryId && !fullOffered && (!party || party.isHost)) {
+      // On a TV the offer waits until the picture is back here: switching would drop the TV.
+      if (status.done && status.libraryId && !fullOffered && !ctx.casting?.() && (!party || party.isHost)) {
         // A guest may not have it in their library: the room's switch doesn't need that.
         const item = party ? { id: status.libraryId } : ctx.fullItem(status.libraryId);
         // Not before the file plays here as it is: a sound track this browser can't play (Dolby Digital Plus) gets a

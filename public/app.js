@@ -7404,6 +7404,7 @@ let onTvVersion = false;   // AirPlay is playing the TV version (original audio)
 let burnedOnTv = null;
 let castWatch = null;
 let castGeneration = 0;
+let airPlayNearby = false; // what Safari last said about TVs on this network
 
 airplayBtn.setAttribute('aria-label', hasAirPlay ? 'AirPlay' : T('Cast to a TV'));
 airplayBtn.addEventListener('click', () => {
@@ -7413,7 +7414,8 @@ airplayBtn.addEventListener('click', () => {
 });
 if (hasAirPlay) {
   video.addEventListener('webkitplaybacktargetavailabilitychanged', (e) => {
-    airplayBtn.hidden = Boolean(party) || e.availability !== 'available';
+    airPlayNearby = e.availability === 'available';
+    airplayBtn.hidden = Boolean(party) || !airPlayNearby;
   });
   video.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', () => onWireless(video.webkitCurrentPlaybackTargetIsWireless));
 }
@@ -7423,7 +7425,15 @@ if (hasRemotePlayback) {
 }
 
 function watchCastTargets() {
-  if (!hasRemotePlayback || !current) return; // Safari reports availability through its own event
+  // Safari only reports a TV when that changes, and once to every new listener. Each video starts with the button
+  // hidden (resetCasting), so ask again, or it stays gone from the second video on (ebi 12-25).
+  if (hasAirPlay && current) {
+    const ask = () => {};
+    video.addEventListener('webkitplaybacktargetavailabilitychanged', ask);
+    video.removeEventListener('webkitplaybacktargetavailabilitychanged', ask);
+    airplayBtn.hidden = Boolean(party) || !(airPlayNearby || castingNow());
+  }
+  if (!hasRemotePlayback || !current) return;
   const session = current;
   const token = castWatch = {};
   video.remote.watchAvailability((available) => {
@@ -10549,12 +10559,14 @@ async function loadPlayerMedia(f, opts = {}) {
     const watchSession = opts.watchRoom ? attachWatchRoom(opts.watchRoom, opts.roomJoined) : null;
     renderParty();
     seekPreview.load(null);
+    if (hasAirPlay && !watchSession) watchCastTargets();
     playPartial(session, {
       video, playerEl, seekEl, api, $,
       isCurrent: (s) => current === s,
       setSource: setPlayerSource,
       setHlsSource,
       room: () => party,
+      casting: castingNow,
       onMetadata: (s) => {
         // Subtitles once the stream is open (before that the download may not even have its file list). They come
         // from OpenSubtitles and are saved where the finished file goes, so they stay on after switching to it.

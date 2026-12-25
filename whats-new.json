@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-25-airplay-stays",
+    "date": "2026-12-25",
+    "title": "AirPlay fixes",
+    "items": [
+      {
+        "kind": "fix",
+        "title": "AirPlay no longer drops when a download finishes",
+        "text": "If you started a video while it was still downloading and sent it to a TV, Lilin could switch to the finished file and cut the TV off. Now it stays on the TV, and offers full quality once you’re back on your phone. The AirPlay button also no longer goes missing when you open another video."
+      }
+    ]
+  },
+  {
     "id": "2026-12-25-tv-who",
     "date": "2026-12-25",
     "title": "A new Who’s watching? on TV",

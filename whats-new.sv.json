@@ -1,4 +1,13 @@
 {
+  "2026-12-25-airplay-stays": {
+    "title": "AirPlay-fixar",
+    "items": {
+      "AirPlay no longer drops when a download finishes": {
+        "title": "AirPlay bryts inte längre när en nedladdning blir klar",
+        "text": "Om du startade en video medan den laddades ner och skickade den till en tv kunde Lilin byta till den färdiga filen och koppla bort tv:n. Nu är den kvar på tv:n, och full kvalitet erbjuds när du är tillbaka på mobilen. AirPlay-knappen försvinner inte heller längre när du öppnar en ny video."
+      }
+    }
+  },
   "2026-12-25-tv-who": {
     "title": "Nya Vem tittar? på tv:n",
     "items": {

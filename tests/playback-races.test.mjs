@@ -298,3 +298,27 @@ test('a TV that starts a new source from 0:00 is sent back to the spot, and the 
   assert.equal(context.current.tvSpot, null);
   assert.equal(listeners.size, 0);
 });
+
+// ebi 2026-12-25: AirPlay dropped when Play now swapped to the finished file, and the button was gone in the next video.
+test('AirPlay: the button is back for every new video, not only when Safari reports a change', () => {
+  const button = { hidden: true, classList: { remove() {} } };
+  let asked = 0;
+  const context = vm.createContext({
+    hasAirPlay: true, hasRemotePlayback: false, current: { id: 'second' }, party: null, airPlayNearby: true, castingNow: () => false,
+    airplayBtn: button, castWatch: null, video: { addEventListener() { asked++; }, removeEventListener() {} },
+  });
+  vm.runInContext(between('function watchCastTargets(', 'function resetCasting('), context);
+  vm.runInContext('watchCastTargets()', context);
+  assert.equal(button.hidden, false);
+  assert.equal(asked, 1, 'Safari is asked again');
+  vm.runInContext('airPlayNearby = false; watchCastTargets()', context);
+  assert.equal(button.hidden, true, 'no TV, no button');
+  vm.runInContext('airPlayNearby = true; party = {}; watchCastTargets()', context);
+  assert.equal(button.hidden, true, 'not in a room');
+});
+
+test('Play now on a TV stays on its stream when the download finishes', async () => {
+  const partial = await fs.readFile(new URL('../public/player-partial.js', import.meta.url), 'utf8');
+  assert.match(partial, /if \(fullReady && !ctx\.casting\?\.\(\)/);
+  assert.match(partial, /!fullOffered && !ctx\.casting\?\.\(\)/);
+});
