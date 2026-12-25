@@ -46,11 +46,15 @@
     }
   },
   "2026-12-25-hold-speed": {
-    "title": "Håll för 2×, uppsnyggat",
+    "title": "Skönare på telefonen",
     "items": {
       "No more magnifying glass when you hold for 2×": {
         "title": "Inget förstoringsglas när du håller för 2×",
         "text": "På iPhone och iPad kunde textens förstoringsglas dyka upp över videon när du tryckte på bilden och sedan höll in. Nu håller det sig borta."
+      },
+      "Less empty space on Discover": {
+        "title": "Mindre tomrum på Upptäck",
+        "text": "På telefoner och surfplattor ligger raderna på Alla, Filmer, Serier, Anime och Asiatiskt drama nu tätare, med samma avstånd mellan dem hela vägen ner. Du ser fler titlar utan att bläddra lika långt."
       }
     }
   },
