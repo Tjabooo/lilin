@@ -101,7 +101,7 @@ fn digit(k: &Key) -> Option<u32> {
 }
 
 /// This TV's id in a room: kept, so a restart rejoins as the same viewer.
-fn tv_client() -> String {
+pub fn tv_client() -> String {
     if let Some(v) = host::load(CLIENT_KEY) {
         let v = String::from(v.trim_matches('"'));
         if (16..=80).contains(&v.len()) && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {

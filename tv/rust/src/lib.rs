@@ -16,6 +16,7 @@ mod phone;
 pub mod platform;
 pub mod screens;
 pub mod shield;
+pub mod sleep;
 pub mod stinger;
 pub mod subs;
 pub mod text;
@@ -334,6 +335,8 @@ pub struct Cx {
     /// When Back on the first screen last asked "Press Back again to leave Lilin" (0 = not asked).
     leave_asked: f64,
     pub updates: updates::Updates,
+    /// The sleep timer (the player's button), across episodes.
+    pub sleep: sleep::Sleep,
 }
 
 impl Cx {
@@ -817,6 +820,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         idle: Default::default(),
         leave_asked: 0.0,
         updates: Default::default(),
+        sleep: Default::default(),
     };
     unsafe {
         APP = Some(App { cx, inbox: Default::default(), phone: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false, pace: Pace { gap: [0; 200], own: [0; 200], n: 0 } });

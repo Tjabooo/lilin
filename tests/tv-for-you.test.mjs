@@ -44,3 +44,17 @@ test('For you: one title page that can’t be had doesn’t take the rows with i
   });
   assert.equal((await forYou({ id: 1, settings: {} })).forYou.length, 8);
 });
+
+test('For you on the Anime tab: anime only, from the anime you watch', async () => {
+  const anime = (id) => film(id, { type: 'tv', lang: 'ja', genres: [16] });
+  const asked = [];
+  const forYou = createTvForYou({
+    seeds: async (id, type) => { asked.push(type); return [{ type: 'tv', id: 1, title: 'Frieren' }]; },
+    similar: async () => ({ title: 'Frieren', similar: [film(50), film(51, { genres: [16], lang: 'en' }), ...Array.from({ length: 12 }, (_, i) => anime(100 + i))] }),
+    genres: async () => [], popular: async () => [],
+  });
+  const out = await forYou({ id: 1, settings: {} }, { type: 'anime' });
+  assert.deepEqual(asked, ['anime']);
+  assert.equal(out.forYou.length, 12);
+  assert.ok(out.forYou.every((t) => t.lang === 'ja'));
+});

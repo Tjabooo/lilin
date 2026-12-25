@@ -1,6 +1,7 @@
 //! Discover and Documentaries: the focused title fills the top half (backdrop, title, facts, description),
 //! rows that keep loading as you move along them scroll underneath.
 use super::browse::{self, Act, Card, Fetch, Kind, Row, Rows};
+use super::together;
 use super::grid::{GridScreen, Source};
 use crate::gfx::{rect};
 use crate::text::{body, display};
@@ -22,6 +23,15 @@ const AGAIN_T: u32 = 6;
 /// For you and Because you watched (src/tv-for-you.js).
 const FOR_YOU: u32 = 7;
 
+/// This person's own rows on the first screen: My list, what aired lately in their shows, and rooms to watch in.
+const LIST: u32 = 8;
+const AIRED: u32 = 9;
+const ROOMS: u32 = 10;
+const PARTIES: u32 = 11;
+/// Asks again who's watching something together, while this screen shows.
+const ROOMS_T: u32 = 12;
+const ROOMS_EVERY: f64 = 30_000.0;
+
 /// + the mood's place in the row: its titles, for the hero.
 const VIBE_HERO: u32 = 900;
 const SEE_ROW: u32 = 1000;
@@ -30,6 +40,7 @@ const GENRE_ALL: u32 = 3000;
 const CATEGORY: u32 = 4000;
 const CAT_ALL: u32 = 5000;
 const VIBE_TILE: u32 = 6000;
+const ROOM_CARD: u32 = 7000;
 
 /// The words follow the focus sooner than the picture (ui::ART_REST).
 const WORDS_REST: f64 = 220.0;
@@ -119,16 +130,26 @@ enum Tab {
     Live,
     Type(usize),
     Docs,
+    Pick,
     Switch,
+    Settings,
 }
 
 fn tabs_bar(cx: &mut Cx, name: &str, tabs: &[&str], active: Option<usize>, lit: &mut Lit, focus: Option<usize>) {
     // Dark enough behind the tabs to read them over a face or a bright sky.
     cx.g.vgrad(rect(0.0, 0.0, 1920.0, 200.0), &[(0.0, ui::velvet().alpha(0.9)), (0.62, ui::velvet().alpha(0.74)), (1.0, ui::velvet().alpha(0.0))]);
-    ui::brand(cx, name, 64.0);
     let pf = body(26.0, 700);
-    let ws: Vec<f32> = tabs.iter().map(|l| ui::pill_w(cx, l, pf, 24.0, 0.0)).collect();
-    let total: f32 = ws.iter().sum::<f32>() + 8.0 * (tabs.len() as f32 - 1.0) + if tabs.len() > 1 { 12.0 } else { 0.0 };
+    let gaps = 8.0 * (tabs.len() as f32 - 1.0) + if tabs.len() > 1 { 12.0 } else { 0.0 };
+    let words: f32 = tabs.iter().map(|l| cx.tx.width(pf, l)).sum::<f32>() + gaps;
+    let brand = ui::wordmark_w(46.0) + 40.0;
+    // Many tabs: the screen's name gives way first, then the air around the words.
+    let named = brand + cx.tx.width(display(32.0, 500), name) + 28.0;
+    let n2 = tabs.len() as f32 * 2.0;
+    let name = if words + 24.0 * n2 + named > browse::ROW_WIDTH { "" } else { name };
+    ui::brand(cx, name, 64.0);
+    let pad = ((browse::ROW_WIDTH - brand - words) / n2).clamp(12.0, 24.0);
+    let ws: Vec<f32> = tabs.iter().map(|l| ui::pill_w(cx, l, pf, pad, 0.0)).collect();
+    let total: f32 = ws.iter().sum::<f32>() + gaps;
     let mut x = 1920.0 - ui::EDGE - total;
     match focus {
         Some(i) => lit.focus(ui::hash(tabs[i])),
@@ -155,8 +176,40 @@ pub fn types() -> [(&'static str, &'static str); 3] {
     [("all", t!("All")), ("movie", t!("Films")), ("tv", t!("Shows"))]
 }
 
+/// The types in the bar, Anime last: only where it's wanted (`anime`).
+fn tab_types() -> [(&'static str, &'static str); 4] {
+    let [a, b, c] = types();
+    [a, b, c, ("anime", t!("Anime"))]
+}
+/// Anime in the bar: as Settings says ("on", "off"), else once they've watched some.
+fn anime(cx: &Cx) -> bool {
+    match cx.state.setting("tvAnime") {
+        "on" => return true,
+        "off" => return false,
+        _ => {}
+    }
+    let st = &cx.state;
+    st.shows.iter().filter(|sh| crate::util::b(sh, "anime")).any(|sh| {
+        let k = alloc::format!("tv:{}", crate::util::id(sh, "tmdbId"));
+        st.finished.get(&k).is_some_and(|v| v.is_object())
+            || st.seen.get(&k).and_then(|v| v.as_array()).is_some_and(|l| !l.is_empty())
+            || st.library.iter().any(|f| s(f, "show") == s(sh, "id") && st.progress.get(crate::logic::progress_ref(f)).is_some())
+    })
+}
+
 pub struct Discover {
     sid: u32,
+    /// The Anime tab is in the bar, and what the setting said then (Settings may change it).
+    anime: bool,
+    anime_set: String,
+    /// My list (/api/watchlist), the latest episode of each show they watch (TMDB id -> { season, episode, date }), and
+    /// rooms somebody is watching in or has planned.
+    list: Vec<Value>,
+    aired: Value,
+    rooms: Vec<Value>,
+    open: Vec<Value>,
+    parties: Vec<Value>,
+    rooms_t: u32,
     ty: &'static str,
     rows: Rows,
     at_top: bool,
@@ -187,6 +240,14 @@ impl Discover {
         let sid = cx.sid();
         let mut d = Discover {
             sid,
+            anime: anime(cx),
+            anime_set: String::from(cx.state.setting("tvAnime")),
+            list: Vec::new(),
+            aired: Value::Null,
+            rooms: Vec::new(),
+            open: Vec::new(),
+            parties: Vec::new(),
+            rooms_t: 0,
             ty: "all",
             rows: Rows::new(0.0, 40.0, display(32.0, 500)),
             at_top: false,
@@ -213,24 +274,138 @@ impl Discover {
         d.root = true;
         d.live = !cx.state.live_off;
         d.ti = d.type_tab();
+        d.load_own(cx);
+        d.rooms_t = cx.timer(ROOMS_EVERY, d.sid, ROOMS_T);
         d
+    }
+    /// What the rows of their own need, the first screen only.
+    fn load_own(&mut self, cx: &mut Cx) {
+        cx.get("/api/watchlist", self.sid, LIST);
+        let ids: Vec<String> = self.watched_shows(cx).iter().map(|sh| crate::util::id(sh, "tmdbId")).take(80).collect();
+        if !ids.is_empty() {
+            cx.get(&alloc::format!("/api/discover/aired?ids={}", ids.join(",")), self.sid, AIRED);
+        }
+        self.load_rooms(cx);
+    }
+    fn load_rooms(&mut self, cx: &mut Cx) {
+        cx.get("/api/watch/open", self.sid, ROOMS);
+        cx.get("/api/watch/parties", self.sid, PARTIES);
+    }
+    /// Shows they really watch: an episode finished, or a real stretch of one (10 min, or a quarter of a short one), as
+    /// the website's New episodes has it (public/app.js newEpisodeItems).
+    fn watched_shows<'a>(&self, cx: &'a Cx) -> Vec<&'a Value> {
+        let st = &cx.state;
+        let mut tried: Vec<&str> = Vec::new();
+        for f in &st.library {
+            let sh = s(f, "show");
+            if sh.is_empty() || tried.contains(&sh) {
+                continue;
+            }
+            let p = st.progress.get(crate::logic::progress_ref(f));
+            let (at, len) = (p.and_then(|p| crate::util::f(p, "time")).unwrap_or(0.0), p.and_then(|p| crate::util::f(p, "duration")).unwrap_or(0.0));
+            if len > 0.0 && at >= (len * 0.25).min(600.0) {
+                tried.push(sh);
+            }
+        }
+        st.shows
+            .iter()
+            .filter(|sh| {
+                let id = crate::util::id(sh, "tmdbId");
+                !id.is_empty() && id != "0" && (tried.contains(&s(sh, "id")) || st.finished.get(alloc::format!("tv:{}", id)).is_some_and(|v| v.is_object()))
+            })
+            .collect()
+    }
+    /// New episodes: out in the last two weeks, in shows they watch, and not seen. Shows in Continue watching stay there;
+    /// one taken out of it stays out until something newer airs.
+    fn new_row(&self, cx: &mut Cx) -> Option<Row> {
+        if !self.root || self.ty == "movie" || !self.aired.is_object() {
+            return None;
+        }
+        let st = &cx.state;
+        let going: Vec<&str> = crate::logic::home_rows(&st.library, &st.shows, &st.progress, &st.continue_hidden, false).cont.iter().map(|f| s(f, "show")).collect();
+        let since = crate::logic::day_of(crate::host::epoch_ms() - 14.0 * 86_400_000.0);
+        let mut out: Vec<(String, Value, i64, i64)> = Vec::new();
+        for sh in self.watched_shows(cx) {
+            if going.contains(&s(sh, "id")) || (self.ty == "anime" && !crate::util::b(sh, "anime")) {
+                continue;
+            }
+            let id = crate::util::id(sh, "tmdbId");
+            let Some(e) = self.aired.get(&id) else { continue };
+            let (se, ep, date) = (crate::util::i(e, "season").unwrap_or(0), crate::util::i(e, "episode").unwrap_or(0), s(e, "date"));
+            let k = alloc::format!("tv:{}", id);
+            let past = st.finished.get(&k).is_some_and(|x| (crate::util::i(x, "season").unwrap_or(0), crate::util::i(x, "episode").unwrap_or(0)) >= (se, ep));
+            let hid = [k.clone(), alloc::format!("show:{}", s(sh, "id"))].iter().filter_map(|k| st.continue_hidden.get(k.as_str()).and_then(|v| v.as_f64())).fold(0.0, f64::max);
+            if date < since.as_str() || past || st.seen_episode(id.parse().unwrap_or(0), se, ep) || (hid > 0.0 && crate::logic::day_of(hid).as_str() >= date) {
+                continue;
+            }
+            let idv: Value = id.parse::<i64>().map(Value::from).unwrap_or(Value::Null);
+            let v = serde_json::json!({ "type": "tv", "id": idv, "title": s(sh, "title"), "year": sh.get("year"), "poster": s(sh, "poster"), "backdrop": s(sh, "backdrop"), "overview": s(sh, "overview") });
+            out.push((String::from(date), v, se, ep));
+        }
+        out.sort_by(|a, b| b.0.cmp(&a.0));
+        let cards: Vec<Card> = out
+            .into_iter()
+            .take(20)
+            .map(|(date, v, se, ep)| {
+                let mut c = browse::title_card(cx, &v);
+                c.badge = false; // the show is here, this episode may not be
+                let day = browse::soon_sub(&serde_json::json!({ "date": date }));
+                c.sub = crate::util::join(&[&t!("S{0} E{1}", crate::logic::pad2(se), crate::logic::pad2(ep)), &day], " · ");
+                c
+            })
+            .collect();
+        if cards.is_empty() { None } else { Some(Row::new(t!("New episodes"), Kind::Tile, cards)) }
+    }
+    fn list_row(&self, cx: &mut Cx) -> Option<Row> {
+        if !self.root || self.ty == "anime" {
+            return None; // (the list doesn't say what's anime)
+        }
+        let cards: Vec<Card> = self.list.iter().filter(|t| self.ty == "all" || s(t, "type") == self.ty).take(40).map(|t| browse::title_card(cx, t)).collect();
+        if cards.is_empty() { None } else { Some(Row::new(t!("My list"), Kind::Tile, cards)) }
+    }
+    fn rooms_row(&self, cx: &mut Cx) -> Option<Row> {
+        if !self.root || self.ty != "all" || self.rooms.is_empty() {
+            return None;
+        }
+        let cards = self.rooms.iter().enumerate().map(|(n, room)| together::card(cx, room, ROOM_CARD + n as u32)).collect();
+        Some(Row::new(t!("Watch together"), Kind::Wide, cards))
+    }
+    /// Their own rows, in the order they stand at the top.
+    fn own_names() -> [&'static str; 4] {
+        [t!("Continue watching"), t!("Watch together"), t!("New episodes"), t!("My list")]
+    }
+    fn own_row(&self, cx: &mut Cx, n: usize) -> Option<Row> {
+        match n {
+            0 => self.cont_row(cx),
+            1 => self.rooms_row(cx),
+            2 => self.new_row(cx),
+            _ => self.list_row(cx),
+        }
+    }
+    fn own_at_top(&self) -> usize {
+        let names = Self::own_names();
+        self.rows.rows.iter().take_while(|r| names.contains(&r.title.as_str())).count()
+    }
+    /// The first `types` tabs of the bar.
+    fn types(&self) -> usize {
+        if self.anime { 4 } else { 3 }
     }
     fn tab_list(&self) -> Vec<Tab> {
         let mut v = alloc::vec![Tab::Search];
         if self.root && self.live {
             v.push(Tab::Live);
         }
-        for n in 0..3 {
+        for n in 0..self.types() {
             v.push(Tab::Type(n));
         }
         v.push(Tab::Docs);
         if self.root {
-            v.push(Tab::Switch);
+            v.extend([Tab::Pick, Tab::Switch, Tab::Settings]);
         }
         v
     }
     fn type_tab(&self) -> usize {
-        let n = types().iter().position(|x| x.0 == self.ty).unwrap_or(0);
+        let n = tab_types().iter().position(|x| x.0 == self.ty).unwrap_or(0);
         self.tab_list().iter().position(|t| *t == Tab::Type(n)).unwrap_or(0)
     }
     /// Continue watching (and the episode after one you finished), for the first screen.
@@ -241,8 +416,10 @@ impl Discover {
         let st = &cx.state;
         let data = crate::logic::home_rows(&st.library, &st.shows, &st.progress, &st.continue_hidden, st.setting("skipFiller") == "skip");
         // Play now videos still downloading first (just watched), then the library's.
-        let mut cards: Vec<Card> = crate::logic::play_now_resumes(&st.pending, &st.library, &st.progress, &st.continue_hidden).iter().map(browse::play_now_card).collect();
-        cards.extend(data.cont.iter().filter_map(|f| browse::continue_card(cx, f, data.up_next.contains(s(f, "id")))));
+        // The Anime tab only has its own.
+        let anime = |f: &Value| self.ty != "anime" || st.shows.iter().any(|sh| s(sh, "id") == s(f, "show") && crate::util::b(sh, "anime"));
+        let mut cards: Vec<Card> = crate::logic::play_now_resumes(&st.pending, &st.library, &st.progress, &st.continue_hidden).iter().filter(|_| self.ty != "anime").map(browse::play_now_card).collect();
+        cards.extend(data.cont.iter().filter(|f| anime(f)).filter_map(|f| browse::continue_card(cx, f, data.up_next.contains(s(f, "id")))));
         if cards.is_empty() {
             None
         } else {
@@ -251,26 +428,42 @@ impl Discover {
             Some(row)
         }
     }
-    /// Back from the player: the Continue watching row catches up, the rest stays where it was.
-    fn update_cont(&mut self, cx: &mut Cx) {
-        let title = String::from(t!("Continue watching"));
-        let at = self.rows.rows.iter().position(|r| r.title == title);
-        match (self.cont_row(cx), at) {
-            (Some(mut row), Some(i)) => {
-                row.index = self.rows.rows[i].index.min(row.cards.len().saturating_sub(1));
-                row.tag = self.rows.rows[i].tag;
-                self.rows.rows[i] = row;
-            }
-            (Some(row), None) => {
-                self.rows.insert(0, row);
-            }
-            (None, Some(i)) => {
-                self.rows.rows.remove(i);
-                if self.rows.r > i || self.rows.r >= self.rows.rows.len() {
-                    self.rows.r = self.rows.r.saturating_sub(1);
+    /// Back from the player, or something of theirs came in: their own rows catch up, the rest stays where it was.
+    fn update_own(&mut self, cx: &mut Cx) {
+        if self.loading || self.empty.is_some() {
+            return; // built() puts them in
+        }
+        let names = Self::own_names();
+        let mut place = 0;
+        for (n, name) in names.iter().enumerate() {
+            let at = self.rows.rows.iter().position(|r| r.title == *name);
+            let row = self.own_row(cx, n);
+            place += row.is_some() as usize;
+            match (row, at) {
+                (Some(mut row), Some(i)) => {
+                    let old = &self.rows.rows[i];
+                    // The same card keeps the focus when others came or went before it.
+                    let on = old.cards.get(old.index).map(|c| c.key.clone()).unwrap_or_default();
+                    row.index = row.cards.iter().position(|c| c.key == on).unwrap_or(old.index).min(row.cards.len().saturating_sub(1));
+                    row.scroll = old.scroll;
+                    row.tag = old.tag;
+                    self.rows.rows[i] = row;
                 }
+                (Some(row), None) => {
+                    self.rows.insert(place - 1, row);
+                    // On the top row with nothing chosen yet: a new first row is where they start.
+                    if place == 1 && self.rows.r == 1 && self.at_top {
+                        self.rows.move_v(-1);
+                    }
+                }
+                (None, Some(i)) => {
+                    self.rows.rows.remove(i);
+                    if self.rows.r > i || self.rows.r >= self.rows.rows.len() {
+                        self.rows.r = self.rows.r.saturating_sub(1);
+                    }
+                }
+                (None, None) => {}
             }
-            (None, None) => {}
         }
         self.rows.update(cx, self.sid);
         cx.redraw();
@@ -325,9 +518,7 @@ impl Discover {
     }
     /// Under Continue watching and the first row, as on the website.
     fn for_you_at(&self) -> usize {
-        let cont = String::from(t!("Continue watching"));
-        let first = self.rows.rows.first().is_some_and(|r| r.title == cont) as usize;
-        (first + 1).min(self.rows.rows.len())
+        (self.own_at_top() + 1).min(self.rows.rows.len())
     }
     fn genres(&self, cx: &Cx) -> Vec<Value> {
         cx.state
@@ -336,6 +527,8 @@ impl Discover {
             .filter(|g| match self.ty {
                 "movie" => crate::util::i(g, "movie").unwrap_or(0) != 0,
                 "tv" => crate::util::i(g, "tv").unwrap_or(0) != 0,
+                // Everything there is animation.
+                "anime" => crate::util::i(g, "tv").unwrap_or(0) != 0 && crate::util::i(g, "tv") != Some(16),
                 _ => true,
             })
             .cloned()
@@ -366,14 +559,13 @@ impl Discover {
         }
         // vibes: the Moods row, after the first row (as on the web)
         let ty = self.ty;
-        self.vibes.retain(|v| ty == "all" || arr(v, "types").is_empty() || arr(v, "types").iter().any(|x| x.as_str() == Some(ty)));
+        self.vibes.retain(|v| ty == "all" || (ty == "anime" && s(v, "id").contains("anime")) || arr(v, "types").is_empty() || arr(v, "types").iter().any(|x| x.as_str() == Some(ty)));
         if self.vibes.len() >= 3 {
             let tiles: Vec<Card> = self.vibes.iter().enumerate().map(|(n, v)| browse::vibe_card(v, n, VIBE_TILE + n as u32)).collect();
             rows.insert(rows.len().min(1), Row::new(t!("Moods"), Kind::Genre(0), tiles));
         }
-        if let Some(row) = self.cont_row(cx) {
-            rows.insert(0, row);
-        }
+        let own: Vec<Row> = (0..4).filter_map(|n| self.own_row(cx, n)).collect();
+        rows.splice(0..0, own);
         let gs = self.genres(cx);
         if !gs.is_empty() {
             let tiles = gs.iter().enumerate().map(|(n, g)| browse::genre_card(s(g, "name"), n, GENRE_TILE + n as u32)).collect();
@@ -388,7 +580,7 @@ impl Discover {
         self.add_for_you(cx);
     }
     fn tabs(&self, cx: &Cx) -> Vec<String> {
-        let ts = types();
+        let ts = tab_types();
         self.tab_list()
             .iter()
             .map(|t| match t {
@@ -402,7 +594,9 @@ impl Discover {
                 }
                 Tab::Type(n) => String::from(ts[*n].1),
                 Tab::Docs => String::from(t!("Documentaries")),
+                Tab::Pick => String::from(t!("Pick for me")),
                 Tab::Switch => String::from(t!("Switch profile")),
+                Tab::Settings => String::from(t!("Settings")),
             })
             .collect()
     }
@@ -425,7 +619,7 @@ impl Discover {
             return;
         }
         let ty = self.ty;
-        let Some(t) = arr(&res.json, "results").iter().find(|t| (ty == "all" || s(t, "type") == ty) && !s(t, "backdrop").is_empty()) else { return };
+        let Some(t) = arr(&res.json, "results").iter().find(|t| (matches!(ty, "all" | "anime") || s(t, "type") == ty) && !s(t, "backdrop").is_empty()) else { return };
         let key = alloc::format!("vibe:{}", s(&res.json, "id"));
         for c in self.rows.rows.iter_mut().flat_map(|r| r.cards.iter_mut()).filter(|c| c.key == key) {
             c.hero = Some(t.clone());
@@ -434,17 +628,23 @@ impl Discover {
         cx.redraw();
     }
     fn local(&mut self, cx: &mut Cx, tag: u32) {
+        if tag >= ROOM_CARD {
+            if let Some(room) = self.rooms.get((tag - ROOM_CARD) as usize).cloned() {
+                together::join(cx, &room);
+            }
+            return;
+        }
         let gs = self.genres(cx);
         if (SEE_ROW..GENRE_TILE).contains(&tag) {
             if let Some((title, k)) = self.data.get((tag - SEE_ROW) as usize).cloned() {
                 let g = GridScreen::new(cx, &title, Source::List(k), "all", false, false);
                 cx.push(Box::new(g));
             }
-        } else if tag >= VIBE_TILE {
+        } else if (VIBE_TILE..ROOM_CARD).contains(&tag) {
             if let Some(v) = self.vibes.get((tag - VIBE_TILE) as usize).cloned() {
                 let types = arr(&v, "types");
                 let both = types.len() != 1;
-                let ty = if both { self.ty } else if types[0].as_str() == Some("tv") { "tv" } else { "movie" };
+                let ty = if both { if self.ty == "anime" { "all" } else { self.ty } } else if types[0].as_str() == Some("tv") { "tv" } else { "movie" };
                 let g = GridScreen::new(cx, s(&v, "name"), Source::Vibe(String::from(s(&v, "id"))), ty, both, false);
                 cx.push(Box::new(g));
             }
@@ -461,7 +661,9 @@ pub fn genre_grid(cx: &mut Cx, g: &Value, ty: &'static str) {
     let m = crate::util::i(g, "movie").filter(|x| *x != 0);
     let tv = crate::util::i(g, "tv").filter(|x| *x != 0);
     let both = m.is_some() && tv.is_some();
-    let ty = if both { ty } else if m.is_some() { "movie" } else { "tv" };
+    // Anime has shows and films under one roof: no type chips there.
+    let both = both && ty != "anime";
+    let ty = if both || ty == "anime" { ty } else if m.is_some() { "movie" } else { "tv" };
     let s = GridScreen::new(cx, s(g, "name"), Source::Genre(m, tv), ty, both, true);
     cx.push(Box::new(s));
 }
@@ -522,13 +724,21 @@ impl Screen for Discover {
                         let s = Docs::new(cx);
                         cx.push(Box::new(s));
                     }
+                    Tab::Pick => {
+                        let s = super::pick::Pick::new(cx);
+                        cx.push(Box::new(s));
+                    }
+                    Tab::Settings => {
+                        let s = super::settings::Settings::new(cx, true);
+                        cx.push(Box::new(s));
+                    }
                     Tab::Switch => {
                         let list = super::profiles::load();
                         let p = super::profiles::Picker::switching(cx, list);
                         cx.push(Box::new(p));
                     }
                     Tab::Type(n) => {
-                        let ty = types()[n].0;
+                        let ty = tab_types()[n].0;
                         if ty != self.ty {
                             self.ty = ty;
                             self.load(cx);
@@ -619,9 +829,27 @@ impl Screen for Discover {
         } else if tag == GENRES {
             self.waiting = self.waiting.saturating_sub(1);
         } else if tag == LIB {
-            if !self.loading {
-                self.update_cont(cx);
+            self.update_own(cx);
+            return;
+        } else if matches!(tag, LIST | AIRED | ROOMS | PARTIES) {
+            // (A server that hasn't been updated yet doesn't answer these: no such rows, nothing said.)
+            if !res.ok() {
+                return;
             }
+            match tag {
+                LIST => self.list = arr(&res.json, "items").iter().filter(|x| crate::util::b(x, "saved")).cloned().collect(),
+                AIRED => self.aired = res.json.get("items").cloned().unwrap_or(Value::Null),
+                ROOMS => self.open = arr(&res.json, "rooms").to_vec(),
+                _ => self.parties = arr(&res.json, "parties").to_vec(),
+            }
+            if matches!(tag, ROOMS | PARTIES) {
+                let rooms = together::list(&self.open, &self.parties);
+                if rooms == self.rooms {
+                    return;
+                }
+                self.rooms = rooms;
+            }
+            self.update_own(cx);
             return;
         }
         if self.waiting == 0 {
@@ -631,6 +859,12 @@ impl Screen for Discover {
     fn on_timer(&mut self, cx: &mut Cx, tag: u32) {
         match tag {
             BUILD_T if self.loading => self.built(cx),
+            ROOMS_T => {
+                if cx.top == self.sid && !cx.hidden {
+                    self.load_rooms(cx);
+                }
+                self.rooms_t = cx.timer(ROOMS_EVERY, self.sid, ROOMS_T);
+            }
             AGAIN_T if self.empty.is_some() && !self.loading => {
                 if cx.top == self.sid && !cx.hidden {
                     if self.ti == self.type_tab() {
@@ -647,8 +881,24 @@ impl Screen for Discover {
     fn refresh(&mut self, cx: &mut Cx) {
         if self.root {
             cx.load_library(Some((self.sid, LIB)));
+            self.load_own(cx);
+            // Settings was here: the Anime tab comes or goes, and with it what the rows may show.
+            let set = String::from(cx.state.setting("tvAnime"));
+            if set != self.anime_set {
+                self.anime_set = set;
+                self.anime = anime(cx);
+                if self.ty == "anime" && !self.anime {
+                    self.ty = "all";
+                }
+                self.ti = self.tab_list().iter().position(|t| *t == Tab::Settings).unwrap_or(0);
+                self.at_top = true;
+                self.load(cx);
+            }
         }
         cx.redraw();
+    }
+    fn leave(&mut self, cx: &mut Cx) {
+        cx.cancel(self.rooms_t);
     }
     fn is_home(&self) -> bool {
         self.root

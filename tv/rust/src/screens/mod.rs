@@ -1,5 +1,6 @@
 //! Every screen of the TV app.
 pub mod browse;
+pub mod controls;
 pub mod discover;
 pub mod doze;
 pub mod grid;
@@ -8,13 +9,16 @@ pub mod live;
 pub mod options;
 pub mod pair;
 pub mod person;
+pub mod pick;
 pub mod player;
 pub mod previews;
 pub mod profiles;
 pub mod ready;
 pub mod screensaver;
 pub mod search;
+pub mod settings;
 pub mod show;
 pub mod strip;
 pub mod svt;
 pub mod title;
+pub mod together;

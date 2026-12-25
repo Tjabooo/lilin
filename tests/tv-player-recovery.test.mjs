@@ -57,12 +57,12 @@ test('the error card says what went wrong in words, and OK tries again', () => {
   assert.match(rs, /t!\("OK: try again   ·   Back: leave"\)/);
 });
 
-test('the remote’s Menu key opens the player’s menu on Android TV and Fire TV', () => {
+test('the remote’s Menu key goes to the player’s buttons on Android TV and Fire TV', () => {
   const main = read('tv/android/app/src/main/java/app/lilin/tv/MainActivity.java');
   assert.match(main, /case KeyEvent\.KEYCODE_MENU: js = JS_MENU; break;/);
   assert.match(main, /JS_MENU = 10135/);
   assert.match(read('tv/rust/src/lib.rs'), /pub const MENU: i32 = 10135;/);
-  assert.match(rs, /key::DOWN \| key::MENU => self\.open_menu\(cx\),/);
+  assert.match(rs, /key::DOWN \| key::MENU => self\.to_buttons\(cx\),/);
   // Stop (the app's Home) leaves with the resume point even with the menu open.
   assert.match(rs, /key::STOP => \{\s*self\.menu = None;\s*self\.leave_player\(cx\);/);
 });

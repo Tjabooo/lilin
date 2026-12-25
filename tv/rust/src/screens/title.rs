@@ -21,6 +21,9 @@ const FOLLOWED: u32 = 8;
 const COPIES: u32 = 9;
 const EP_T: u32 = 10;
 const REVIEWS: u32 = 11;
+/// Is it on My list; and the answer to putting it there or taking it off.
+const LISTED: u32 = 12;
+const LISTING: u32 = 13;
 /// A season's episodes come back tagged EPS + its number.
 const EPS: u32 = 1000;
 const EP_STEP: f32 = 400.0 + browse::CARD_GAP;
@@ -66,6 +69,8 @@ enum Do {
     Play,
     Soon,
     Mine,
+    /// On or off My list.
+    List,
 }
 
 /// A show's button at the top: where you are in it.
@@ -109,6 +114,9 @@ pub struct TitleScreen {
     si: usize,
     at_seasons: bool,
     actions: Vec<Do>,
+    /// On My list? None: not known (or a server that doesn't say): no button.
+    listed: Option<bool>,
+    listing: bool,
     ai: usize,
     status: String,
     status_err: bool,
@@ -201,18 +209,7 @@ fn face(cx: &mut Cx, url: &str, name: &str, r: crate::gfx::Rect) {
 
 /// Today as YYYY-MM-DD (UTC), for telling aired episodes from coming ones.
 pub fn today() -> String {
-    let days = libm::floor(crate::host::epoch_ms() / 86_400_000.0) as i64;
-    // Howard Hinnant's civil_from_days.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    alloc::format!("{:04}-{:02}-{:02}", y, m, d)
+    crate::logic::day_of(crate::host::epoch_ms())
 }
 pub fn not_out(e: &Value, today: &str) -> bool {
     let d = s(e, "airDate");
@@ -296,6 +293,8 @@ impl TitleScreen {
             seasons_err: false,
             si: 0,
             actions,
+            listed: None,
+            listing: false,
             ai: 0,
             status: String::new(),
             status_err: false,
@@ -326,6 +325,7 @@ impl TitleScreen {
             read_at: 0,
         };
         if !me.tid.is_empty() && (ty == "movie" || ty == "tv") {
+            cx.post("/api/watchlist", me.list_body(None), sid, LISTED);
             let key = alloc::format!("{}:{}", ty, me.tid);
             cx.get(&alloc::format!("/api/reviews?key={}&all=1", crate::util::enc(&key)), sid, REVIEWS);
         }
@@ -336,6 +336,42 @@ impl TitleScreen {
         me.find_go(cx);
         me
     }
+    fn list_body(&self, on: Option<bool>) -> Value {
+        let mut b = serde_json::json!({ "type": if self.tv { "tv" } else { "movie" }, "tmdbId": self.tid.parse::<i64>().unwrap_or(0) });
+        if let Some(on) = on {
+            b["saved"] = Value::from(on);
+        }
+        b
+    }
+    /// Shown as done at once; put back if the server says no.
+    fn toggle_list(&mut self, cx: &mut Cx) {
+        let Some(on) = self.listed.filter(|_| !self.listing) else { return };
+        self.listing = true;
+        self.listed = Some(!on);
+        cx.post("/api/watchlist", self.list_body(Some(!on)), self.sid, LISTING);
+    }
+    /// The My list button at (x, y): a plus, or a tick once it's there. Returns its width.
+    fn draw_list(&mut self, cx: &mut Cx, x: f32, y: f32, lit: f32) -> f32 {
+        let on = self.listed == Some(true);
+        let gf = body(30.0, if lit > 0.5 { 700 } else { 500 });
+        let label = t!("My list");
+        let w = cx.tx.width(body(30.0, 700), label) + 112.0;
+        ui::pill(cx, rect(x, y, w, 78.0), "", gf, ui::Pill::Plain, lit);
+        let c = ui::dust().mix(ui::paper(), 0.6 + 0.4 * lit);
+        let (mx, my) = (x + 42.0, y + 39.0);
+        if on {
+            ui::tick(cx, mx, my, 24.0, ui::paper());
+        } else {
+            cx.g.fill(rect(mx - 11.0, my - 1.5, 22.0, 3.0), c);
+            cx.g.fill(rect(mx - 1.5, my - 11.0, 3.0, 22.0), c);
+        }
+        cx.tx.draw(&mut cx.g, gf, label, x + 70.0, y + (78.0 - gf.line()) / 2.0, c);
+        w
+    }
+    /// A show's buttons: is there anything over the seasons to stand on?
+    fn has_top(&self) -> bool {
+        matches!(self.go, Go::To(..)) || self.listed.is_some()
+    }
     fn label(&self, a: Do) -> String {
         match a {
             Do::Play if self.copies == "soon" => String::from(t!("Coming soon")),
@@ -345,12 +381,14 @@ impl TitleScreen {
                 None => String::from(t!("Coming soon")),
             },
             Do::Mine => String::from(t!("Play")),
+            Do::List => String::from(t!("My list")),
         }
     }
     fn act(&mut self, cx: &mut Cx) {
         let Some(a) = self.actions.get(self.ai).copied() else { return };
         match a {
             Do::Play => self.play(cx),
+            Do::List => self.toggle_list(cx),
             Do::Soon => cx.toast(t!("This film isn’t out yet.")),
             Do::Mine => {
                 if let Some(Mine::Film(fid)) = &self.mine {
@@ -943,6 +981,7 @@ impl Screen for TitleScreen {
         y += if on_eps { h.max(120.0) } else { h } + 34.0;
         let focus = match self.zone {
             Zone::Hero if self.at_seasons => 1000 + self.si as u64,
+            Zone::Hero if self.tv && !matches!(self.go, Go::To(..)) => 2, // only My list is there
             Zone::Hero => self.ai as u64 + 1,
             Zone::Episodes => 4000 + self.ei as u64,
             Zone::Cast => 2000 + self.ci as u64,
@@ -952,12 +991,19 @@ impl Screen for TitleScreen {
         self.lit.focus(focus);
         self.lit.step(cx);
         // A show's button. Its place is kept while it isn't known yet, so nothing below it jumps.
-        if self.tv && !matches!(self.go, Go::Nothing) {
+        if self.tv && (!matches!(self.go, Go::Nothing) || self.listed.is_some()) {
+            let mut bx = x;
             if let Some(label) = self.go_label() {
                 let gf = body(30.0, 700);
                 let w = ui::pill_w(cx, &label, gf, 34.0, 270.0);
                 let lit = self.lit.get(1);
                 ui::pill(cx, rect(x, y, w, 78.0), &label, gf, ui::Pill::Gold, lit);
+                bx += w + 18.0;
+            }
+            // (Beside the first one, so it waits until that one is known.)
+            if self.listed.is_some() && !matches!(self.go, Go::Wait) {
+                let lit = self.lit.get(2);
+                self.draw_list(cx, bx, y, lit);
             }
             y += 106.0;
         }
@@ -1001,6 +1047,11 @@ impl Screen for TitleScreen {
         let pf = body(30.0, 700);
         let mut ax = x;
         for (n, a) in self.actions.clone().iter().enumerate() {
+            if *a == Do::List {
+                let lit = self.lit.get(n as u64 + 1);
+                ax += self.draw_list(cx, ax, y, lit) + 18.0;
+                continue;
+            }
             let label = self.label(*a);
             let w = ui::pill_w(cx, &label, pf, 34.0, 270.0);
             let kind = match a {
@@ -1251,17 +1302,26 @@ impl Screen for TitleScreen {
                         self.zone = z;
                     }
                 }
-                key::UP if matches!(self.go, Go::To(..)) => self.at_seasons = false,
+                key::UP if self.has_top() => self.at_seasons = false,
                 key::UP | key::LEFT | key::RIGHT => {}
                 _ => return false,
             }
             return true;
         }
-        if self.tv && !self.seasons.is_empty() {
+        if self.tv && (!self.seasons.is_empty() || self.listed.is_some()) {
+            let go = matches!(self.go, Go::To(..));
             match k.code {
+                key::ENTER if self.listed.is_some() && (self.ai == 1 || !go) => self.toggle_list(cx),
                 key::ENTER => self.go_play(cx),
-                key::DOWN => self.at_seasons = true,
-                key::UP | key::LEFT | key::RIGHT => {}
+                key::DOWN if !self.seasons.is_empty() => self.at_seasons = true,
+                key::DOWN => {
+                    if let Some(z) = down {
+                        self.zone = z;
+                    }
+                }
+                key::LEFT => self.ai = 0,
+                key::RIGHT if self.listed.is_some() => self.ai = 1,
+                key::UP | key::RIGHT => {}
                 _ => return false,
             }
             return true;
@@ -1406,6 +1466,23 @@ impl Screen for TitleScreen {
                         friend: b(r, "friend"),
                     })
                     .collect();
+            }
+            LISTED => {
+                if res.ok() {
+                    self.listed = Some(res.json.get("item").is_some_and(|x| b(x, "saved") || b(x, "follow")));
+                    if !self.tv && !self.actions.contains(&Do::List) {
+                        self.actions.push(Do::List);
+                    }
+                }
+            }
+            LISTING => {
+                self.listing = false;
+                if res.ok() {
+                    cx.toast(if self.listed == Some(true) { t!("On My list") } else { t!("Removed from My list") });
+                } else {
+                    self.listed = self.listed.map(|x| !x);
+                    cx.toast(&res.error());
+                }
             }
             COPIES => {
                 if res.ok() {

@@ -53,6 +53,34 @@
   "2026-12-25-tv-more": {
     "title": "Mer att göra i Lilin på tv:n",
     "items": {
+      "Buttons under the video, on TV": {
+        "title": "Knappar under videon på TV:n",
+        "text": "Tryck nedåt i TV:ns spelare så finns nu en rad knappar: Undertexter, Ljud, Avsnitt, Nästa avsnitt, Sovtimer och Från början. Var och en öppnar en egen liten meny. Du ser också hur mycket som är kvar och när det är slut, och håller du in vänster eller höger går det fortare ju längre du håller."
+      },
+      "A sleep timer on the TV": {
+        "title": "Sovtimer på TV:n",
+        "text": "Somnar du till en serie? Välj Sovtimer i TV:ns spelare så stannar den efter avsnittet, eller om 30 till 90 minuter."
+      },
+      "Watch Together from the sofa": {
+        "title": "Titta tillsammans från soffan",
+        "text": "När någon har ett öppet rum i Titta tillsammans syns det på TV:ns första skärm. Tryck OK för att vara med: ni ser samma ögonblick, och det folk skriver i chatten dyker upp på skärmen."
+      },
+      "My list and new episodes on the TV": {
+        "title": "Min lista och nya avsnitt på TV:n",
+        "text": "TV:ns första skärm har nu Min lista och nya avsnitt i serierna du följer. Filmer och serier har en knapp för Min lista på sin sida, och det är samma lista som på webbplatsen."
+      },
+      "Pick for me": {
+        "title": "Välj åt mig",
+        "text": "Kan du inte bestämma dig? Välj Välj åt mig högst upp i TV-appen, säg hur mycket tid du har, så får du tre saker som passar."
+      },
+      "An Anime tab on the TV": {
+        "title": "En anime-flik på TV:n",
+        "text": "Tittar du på anime har TV-appen en egen flik för det. Du kan alltid visa den, eller aldrig: då hålls anime borta från de andra raderna på TV:n också. Det finns i Inställningar, under Upptäck."
+      },
+      "One Settings menu on the TV": {
+        "title": "En samlad inställningsmeny på TV:n",
+        "text": "Inställningar har nu en egen plats högst upp i TV-appen, med allt sorterat till vänster: tittande, undertexter med förhandsvisning, Upptäck, skärmsläckaren och uppdateringar."
+      },
       "See who that actor is": {
         "title": "Se vem skådespelaren är",
         "text": "Gå ner till Medverkande på en films eller series sida i tv-appen och tryck OK på någon. Du får en kort beskrivning och andra filmer och serier personen varit med i, med dem du har i biblioteket först. Tryck OK på en för att öppna den. Tv:n får det här nästa gång du startar appen."
@@ -83,7 +111,7 @@
       },
       "Subtitle size and style, and hidden spoilers": {
         "title": "Undertexternas storlek och stil, och dolda spoilers",
-        "text": "Tryck Ner i tv:ns spelare för att välja hur stora undertexterna är och om de har skugga, kontur eller ruta. Vill du slippa se bilder och beskrivningar för avsnitt du inte har kommit till slår du på Dölj spoilers i tv:ns inställningar, under Vem tittar?. Det är av tills du slår på det."
+        "text": "Tryck nedåt i TV:ns spelare och välj Undertexter för att bestämma hur stora de är och om de har skugga, kontur eller ruta. Vill du slippa se bilder och beskrivningar för avsnitt du inte har kommit till slår du på Dölj spoilers i TV:ns Inställningar, under Upptäck. Det är av tills du slår på det."
       },
       "Lighter on slow TVs": {
         "title": "Lättare för långsamma tv-apparater",

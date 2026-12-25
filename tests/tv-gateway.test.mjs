@@ -38,7 +38,9 @@ test('every API call in the Rust TV app (Samsung and Android TV) passes the gate
   for (const c of calls) {
     const p = fill(c);
     // A base the app adds to ('/api/media/lib/{}' + '/intro'): its endings must pass.
-    const paths = p === '/api/media/lib/1' ? ['intro', 'recap', 'credits', 'still', 'preview', 'preview/0.jpg'].map((e) => `${p}/${e}`) : [p];
+    const paths = p === '/api/media/lib/1' ? ['intro', 'recap', 'credits', 'still', 'preview', 'preview/0.jpg'].map((e) => `${p}/${e}`)
+      // A room's own calls (together.rs path()).
+      : c === '/api/watch/{}/{}' ? ['play-link', 'heartbeat', 'control', 'leave'].map((e) => p.replace(/1$/, e)) : [p];
     for (const x of paths) assert.ok(gatewayAllows(x), `${c} → ${x}`);
   }
   for (const f of ['/tv-rs/host.js', '/tv-rs/lilin_tv.wasm', '/tv-rs/wordmark.png']) assert.ok(gatewayAllows(f), f);

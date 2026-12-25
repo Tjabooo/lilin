@@ -318,3 +318,27 @@ test('a planned party brought back after a restart keeps counting revisions up f
   assert.equal(after.listed, false);
   assert.ok(after.revision > before, `${after.revision} > ${before}`);
 });
+
+test('a TV app has no event stream: its heartbeats count as being there, and bring the chat', () => {
+  let now = 10000; const rooms = new WatchRooms({ now: () => now });
+  const { token } = rooms.create(a, media, ac, 0);
+  rooms.subscribe(token, a, ac, () => {});
+  rooms.heartbeat(token, a, ac, ready);
+  rooms.control(token, a, ac, 'play', 0);
+  rooms.join(token, b, bc);
+  assert.deepEqual(rooms.snapshot(rooms.room(token)).waitingFor, ['Bob']);
+  rooms.chat(token, a, ac, 'hi there');
+  let state = rooms.heartbeat(token, b, bc, { ...ready, polls: true, chatAfter: 0 });
+  assert.equal(state.playing, true);
+  assert.equal(state.members.find((m) => m.id === bc).connected, true);
+  assert.deepEqual(state.chat.map((c) => c.text), ['hi there']);
+  assert.deepEqual(rooms.heartbeat(token, b, bc, { ...ready, polls: true, chatAfter: state.chat[0].id }).chat, []);
+  assert.deepEqual(rooms.companions(token, a.id), [b.id]);
+  // The host leaves: the TV takes over, and others can find the room.
+  rooms.leave(token, a, ac);
+  assert.equal(rooms.snapshot(rooms.room(token)).host, bc);
+  assert.equal(rooms.openRooms({ id: 3 }, () => true).length, 1);
+  // Switched off at the wall: gone after a while, like any browser.
+  now += 21000; rooms.cleanup();
+  assert.equal(rooms.room(token).members.size, 0);
+});

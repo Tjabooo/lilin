@@ -10,8 +10,8 @@ const SIZES: [f32; 4] = [42.0, 52.0, 65.0, 80.0];
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Look {
-    size: usize,
-    style: usize,
+    pub size: usize,
+    pub style: usize,
 }
 impl Default for Look {
     fn default() -> Look {
@@ -36,21 +36,40 @@ impl Look {
         self.style = (self.style + 1) % 3;
         self.save();
     }
+    /// Settings: this size or style, picked from the list.
+    pub fn pick(&mut self, size: Option<usize>, style: Option<usize>) {
+        self.size = size.unwrap_or(self.size).min(3);
+        self.style = style.unwrap_or(self.style).min(2);
+        self.save();
+    }
     pub fn size_name(self) -> &'static str {
-        match self.size {
-            0 => t!("Small"),
-            2 => t!("Large"),
-            3 => t!("Extra large"),
-            _ => t!("Medium"),
-        }
+        size_name(self.size)
     }
     pub fn style_name(self) -> &'static str {
-        match self.style {
-            1 => t!("Outline"),
-            2 => t!("Box"),
-            _ => t!("Shadow"),
-        }
+        style_name(self.style)
     }
+}
+fn size_name(n: usize) -> &'static str {
+    match n {
+        0 => t!("Small"),
+        2 => t!("Large"),
+        3 => t!("Extra large"),
+        _ => t!("Medium"),
+    }
+}
+fn style_name(n: usize) -> &'static str {
+    match n {
+        1 => t!("Outline"),
+        2 => t!("Box"),
+        _ => t!("Shadow"),
+    }
+}
+/// Every size and style, in order (Settings).
+pub fn sizes() -> alloc::vec::Vec<alloc::string::String> {
+    (0..4).map(|n| size_name(n).into()).collect()
+}
+pub fn styles() -> alloc::vec::Vec<alloc::string::String> {
+    (0..3).map(|n| style_name(n).into()).collect()
 }
 
 /// The lines of one cue, centred, the last one standing on `bottom`.

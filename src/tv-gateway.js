@@ -30,7 +30,7 @@ const SIGNED_IN = [
   /^\/api\/me\/(doze|seen|continue\/hide)$/, // Go back after dozing off; watched marks and Remove from Continue watching (screens/options.rs)
   /^\/api\/downloads$/,
   /^\/api\/downloads\/smart(\/[\w-]+)?$/,
-  /^\/api\/discover\/(genres|genre|home|list)$/,
+  /^\/api\/discover\/(genres|genre|home|list|aired)$/,
   /^\/api\/docs\/(home|category)$/,
   /^\/api\/svt\/(add|title)$/,
   /^\/api\/search$/,
@@ -51,7 +51,11 @@ const SIGNED_IN = [
   /^\/api\/live$/,
   /^\/api\/live\/[\w-]{1,40}\/tune$/,
   /^\/api\/watch\/clock$/,
-  /^\/api\/watch\/[A-Za-z0-9_-]{24}\/(heartbeat|leave)$/,
+  /^\/api\/watch\/[A-Za-z0-9_-]{24}\/(heartbeat|leave|join|control|play-link|part-status)$/,
+  /^\/api\/watch\/(open|parties)$/, // Watch Together: rooms this person may join
+  /^\/api\/watchlist$/, // My list: the row, and the button on a title page
+  /^\/api\/me\/fits$/, // Pick for me (src/time-plan.js)
+  /^\/api\/tv\/settings$/, // the few account settings the TV's Settings may change
   /^\/api\/reviews$/, // a film or show's reviews on its title page (59a62ef)
   /^\/api\/tv\/open$/, // a title page someone sends to this TV from their phone (src/tv-open.js)
   /^\/api\/tv\/for-you$/, // Discover's For you rows (src/tv-for-you.js)

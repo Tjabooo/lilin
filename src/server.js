@@ -647,7 +647,8 @@ const timePlan = createTimePlan({
 });
 // The TV apps' For you and Because you watched rows (the website ranks its own in the browser).
 const tvForYou = createTvForYou({
-  seeds: (userId) => profiles.forYouSeeds(userId), similar: async (type, id) => titlePage(type, await titlePageData(type, id)),
+  seeds: (userId, type) => (type === 'anime' ? tabSeedsFor(userId, 'anime') : profiles.forYouSeeds(userId)),
+  similar: async (type, id) => titlePage(type, await titlePageData(type, id)),
   genres, popular: async (g, type) => (await discoverGenre({ type, movieGenre: g.movie || null, tvGenre: g.tv || null, sort: 'popular', page: 1 })).results || [],
 });
 invites.initInvites({ dataDir: DATA_DIR, onEvent: activity.record, passwordFor: (email) => Boolean(oidc.configured) && auth.hasPassword(email) });
@@ -1263,6 +1264,22 @@ function withoutDisliked(user, data) {
   for (const k of ['featured', 'results', 'items']) if (Array.isArray(out[k])) out[k] = keep(out[k]);
   if (Array.isArray(out.rows)) out.rows = out.rows.map((r) => ({ ...r, items: keep(r.items) })).filter((r) => !Array.isArray(r.items) || r.items.length);
   return out;
+}
+
+// The TV app for someone with Anime off (its Settings, or tools/tv-profiles.mjs): its rows leave anime out.
+const noAnimeOnTv = (req, user) => user?.settings?.tvAnime === 'off' && Boolean(req.headers['x-lilin-tv']);
+const isAnimeCard = (t) => t?.lang === 'ja' && Array.isArray(t.genres) && t.genres.includes(16);
+function browsing(req, user, data) {
+  const out = withoutDisliked(user, data);
+  if (!out || !noAnimeOnTv(req, user)) return out;
+  const keep = (list) => list.filter((t) => !isAnimeCard(t));
+  const copy = { ...out };
+  for (const k of ['featured', 'results', 'items']) if (Array.isArray(copy[k])) copy[k] = keep(copy[k]);
+  if (Array.isArray(copy.rows)) {
+    copy.rows = copy.rows.filter((r) => !String(r.key || '').startsWith('anime'))
+      .map((r) => (Array.isArray(r.items) ? { ...r, items: keep(r.items) } : r)).filter((r) => !Array.isArray(r.items) || r.items.length);
+  }
+  return copy;
 }
 
 // The full TMDB record behind a title page (images, credits, ...), cached 12 h; the billboard reads it too.
@@ -2875,6 +2892,12 @@ function feedRoomKey(media) {
   const title = tv ? shows.knownShow(media.title, media.year) : shows.knownFilm(media.mediaKey, media.title, media.year);
   return title?.id ? `${tv ? 'tv' : 'movie'}:${title.id}` : null;
 }
+// The TV app's Watch together row: each room with its title's pictures ({ poster, backdrop }, null when TMDB doesn't know).
+const roomPictures = (rooms) => Promise.all(rooms.map(async (r) => {
+  const key = feedRoomKey(watchRooms.room(r.token).media);
+  const card = key ? await profileCard(key) : null;
+  return { ...r, card: card && { poster: card.poster, backdrop: card.backdrop } };
+}));
 // Letterboxd export imports run in the background (hundreds of films to look up on TMDB): userId → progress.
 const letterboxdImports = new Map();
 async function letterboxdFilm({ title, year }) {
@@ -6448,13 +6471,17 @@ async function handleApi(req, res, url) {
     activity.record(req, 'watch', `planned a watch party for ${media.title}`);
     return sendJson(res, 200, room);
   }
-  if (p === '/api/watch/parties') return sendJson(res, 200, { parties: watchRooms.parties(user) });
+  if (p === '/api/watch/parties') {
+    const parties = watchRooms.parties(user);
+    return sendJson(res, 200, { parties: req.headers['x-lilin-tv'] ? await roomPictures(parties) : parties });
+  }
   // Live's Watch with someone: rooms going on now that you can join without a link. You see a room when its host is
   // your friend (friends.js), or when you were in it before; the host can take it off with the room panel's switch.
   // friends: restricted people share and join rooms by link only.
   if (p === '/api/watch/open') {
     if (accounts.isRestricted(user)) return sendJson(res, 200, { rooms: [] });
-    return sendJson(res, 200, { rooms: watchRooms.openRooms(user, (room, hostId) => friends.areFriends(user.id, hostId) || room.people.has(user.id)) });
+    const rooms = watchRooms.openRooms(user, (room, hostId) => friends.areFriends(user.id, hostId) || room.people.has(user.id));
+    return sendJson(res, 200, { rooms: req.headers['x-lilin-tv'] ? await roomPictures(rooms) : rooms });
   }
   if (!LIVE_TV && /^\/api\/live(?:\/|$)/.test(p)) throw new HttpError(404, 'Live TV is off on this server.');
   // Live TV: the guide, tuning in (then the room's own /api/watch/<token>/… routes), the owner's channels.
@@ -8158,7 +8185,7 @@ async function handleApi(req, res, url) {
     return pipeFile(res, file);
   }
   if (p === '/api/discover/home') {
-    return sendJson(res, 200, withoutDisliked(user, await discoverHome(url.searchParams.get('type') || 'all')));
+    return sendJson(res, 200, browsing(req, user, await discoverHome(url.searchParams.get('type') || 'all')));
   }
   // comingsoon: everything in Coming soon for the full page (grouped by week and month in public/coming-soon.js)
   if (p === '/api/discover/coming-soon') {
@@ -8179,7 +8206,7 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/discover/list') {
     const page = Math.max(1, Math.min(500, Number(url.searchParams.get('page')) || 1));
-    return sendJson(res, 200, withoutDisliked(user, await discoverList(url.searchParams.get('key'), page)));
+    return sendJson(res, 200, browsing(req, user, await discoverList(url.searchParams.get('key'), page)));
   }
   // The best trailer TMDB knows for a film or show (YouTube only: that's what the title sheet can embed).
   if ((m = p.match(/^\/api\/title\/(movie|tv)\/(\d+)\/trailer$/))) {
@@ -8416,7 +8443,7 @@ async function handleApi(req, res, url) {
     const type = ['movie', 'tv', 'anime', 'drama'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : 'all';
     const id = (k) => (/^\d+$/.test(url.searchParams.get(k) || '') ? Number(url.searchParams.get(k)) : null);
     const page = Math.max(1, Math.min(500, Number(url.searchParams.get('page')) || 1));
-    return sendJson(res, 200, withoutDisliked(user, await discoverGenre({
+    return sendJson(res, 200, browsing(req, user, await discoverGenre({
       type, movieGenre: id('movie'), tvGenre: id('tv'), sort: url.searchParams.get('sort'), page,
     })));
   }
@@ -8489,7 +8516,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, withoutDisliked(user, data));
   }
   // vibes: the Moods chips on Discover and one mood's titles (best first; the page shuffles them)
-  if (p === '/api/vibes') return sendJson(res, 200, { vibes: tmdbOn() ? vibes.list() : [] });
+  if (p === '/api/vibes') return sendJson(res, 200, { vibes: tmdbOn() ? vibes.list().filter((v) => !(noAnimeOnTv(req, user) && String(v.id).includes('anime'))) : [] });
   // Moods on Anime / Asian drama: the tab's categories, ranked by what you watch there.
   if (p === '/api/discover/moods') {
     const tab = ['anime', 'drama'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : null;
@@ -8499,7 +8526,7 @@ async function handleApi(req, res, url) {
     if (!tmdbOn()) throw new HttpError(503, 'Moods need TMDB. Add TMDB_TOKEN to .env and restart.');
     const data = await vibes.vibe(m[1]);
     if (!data) throw new HttpError(404, 'There’s no such mood.');
-    return sendJson(res, 200, withoutDisliked(user, data));
+    return sendJson(res, 200, browsing(req, user, data));
   }
   // pick: Pick together (match.js): start a pick, join one, swipe, invite, watch a match together
   if (p === '/api/match' || p.startsWith('/api/match/')) {
@@ -8541,16 +8568,25 @@ async function handleApi(req, res, url) {
   if (p === '/api/tv/screensaver' && req.method === 'GET') {
     return sendJson(res, 200, screensaver.deckFor(user, await libraryView(user), { nameOf: personName, disliked: social.dislikedKeys(user.id) }));
   }
-  // tv: Discover's For you and Because you watched rows (src/tv-for-you.js). ?type=movie|tv: that tab's only.
+  // tv: what the TV app's Settings may change about the account (not the rest of /api/me: a TV's session lives in a living room)
+  if (p === '/api/tv/settings' && req.method === 'POST') {
+    const body = await readJson(req, 4 * 1024);
+    const patch = Object.fromEntries(['skipIntro', 'skipFiller', 'stillWatching', 'tvAnime'].filter((k) => k in body).map((k) => [k, body[k]]));
+    if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to change.');
+    const next = accounts.updateMe(user, patch);
+    return sendJson(res, 200, { me: meOut(next, req) });
+  }
+  // tv: Discover's For you and Because you watched rows (src/tv-for-you.js). ?type=movie|tv|anime: that tab's only.
   if (p === '/api/tv/for-you' && req.method === 'GET') {
     if (!tmdbOn()) return sendJson(res, 200, { forYou: [], because: [] });
-    const type = ['movie', 'tv'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : 'all';
+    const type = ['movie', 'tv', 'anime'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : 'all';
     const view = await libraryView(user);
     const owned = new Set([...view.items.filter((i) => i.season == null && i.tmdbId).map((i) => `movie:${i.tmdbId}`),
       ...view.shows.filter((s) => s.tmdbId).map((s) => `tv:${s.tmdbId}`)]);
     const rows = await tvForYou(user, { type, owned });
     const gone = social.dislikedKeys(user.id);
-    const keep = (list) => list.filter((t) => !gone.has(`${t.type}:${t.id}`));
+    const noAnime = noAnimeOnTv(req, user);
+    const keep = (list) => list.filter((t) => !gone.has(`${t.type}:${t.id}`) && !(noAnime && isAnimeCard(t)));
     return sendJson(res, 200, { forYou: keep(rows.forYou), because: rows.because.map((r) => ({ ...r, items: keep(r.items) })) });
   }
   // Add videos already on the server to your library (no copy is made).
@@ -9738,6 +9774,7 @@ async function handleRequest(req, res) {
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || /^\/api\/waits(?:\/[a-f0-9]{10}\/cancel)?$/.test(url.pathname) // Get it when it's out (waits.js)
         || url.pathname === '/api/tv/send' // Open on TV
+        || url.pathname === '/api/tv/settings' // the TV app's Settings
         || url.pathname === '/api/downloads/pause-all' || url.pathname === '/api/downloads/start-all'
         || url.pathname === '/api/tv/update' // House → Server rules → Update the TVs
         || url.pathname === '/api/me/username' // Account → Switch to a username

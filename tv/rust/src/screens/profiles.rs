@@ -300,7 +300,7 @@ impl Screen for Picker {
                 cx.tx.draw_center(&mut cx.g, display(26.0, 700), t!("OK again removes"), r.x + size / 2.0, r.b() + 78.0, ui::bulb());
             }
         }
-        // Manage profiles and this TV's Settings (the screensaver: screens/screensaver.rs), side by side; or Done.
+        // Manage profiles and this TV's Settings (screens/settings.rs), side by side; or Done.
         let labels: &[&str] = if self.managing { &[t!("Done")] } else { &[t!("Manage profiles"), t!("Settings")] };
         let widths: Vec<f32> = labels.iter().map(|l| libm::roundf(ui::pill_w(cx, l, ui::cut_font(true), 34.0, 220.0))).collect();
         let mut x = libm::roundf(960.0 - (widths.iter().sum::<f32>() + 24.0 * (labels.len() as f32 - 1.0)) / 2.0);
@@ -353,7 +353,7 @@ impl Screen for Picker {
             }
             key::ENTER => match self.at {
                 None if self.foot == 1 && !self.managing => {
-                    let s = super::screensaver::Settings::new(cx);
+                    let s = super::settings::Settings::new(cx, false);
                     cx.push(Box::new(s));
                 }
                 None => {

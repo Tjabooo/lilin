@@ -2,6 +2,7 @@
 //   node tools/tv-profiles.mjs list                          TVs that checked in, and profiles still waiting
 //   node tools/tv-profiles.mjs add home-tv EMAIL [EMAIL...]   for the TV at home on the shared Home network account
 //   node tools/tv-profiles.mjs add DEVICE EMAIL [EMAIL...]    for one TV (the start of its id from `list`)
+//   node tools/tv-profiles.mjs anime PERSON on|off|auto       their Anime tab in the TV app (off: no anime in its rows either)
 // Each person gets a TV session of their own; the TV picks it up the next time it starts.
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -42,7 +43,15 @@ if (cmd === 'list') {
     db.prepare('INSERT INTO tv_profile_drops (device, token, user_id, created_at) VALUES (?, ?, ?, ?)').run(device, token, user.id, t);
     console.log(`Added ${user.name || email} for ${device === HOME_TV ? 'the home TV' : device.slice(0, 10)}.`);
   }
+} else if (cmd === 'anime' && target && ['on', 'off', 'auto'].includes(emails[0])) {
+  // PERSON: their email, or their name when only one person has it.
+  const found = db.prepare('SELECT id, name, settings FROM users WHERE lower(email) = lower(?) OR lower(name) = lower(?)').all(target, target);
+  if (found.length !== 1) throw new Error(found.length ? 'Several people have that name: use the email.' : `No Lilin person called ${target}.`);
+  const { tvAnime, ...rest } = JSON.parse(found[0].settings || '{}');
+  const next = emails[0] === 'auto' ? rest : { ...rest, tvAnime: emails[0] };
+  db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(next), found[0].id);
+  console.log(`Anime on the TV for ${found[0].name}: ${tvAnime || 'auto'} → ${emails[0]}.`);
 } else {
-  console.log('Usage: node tools/tv-profiles.mjs list | add home-tv|DEVICE EMAIL [EMAIL...]');
+  console.log('Usage: node tools/tv-profiles.mjs list | add home-tv|DEVICE EMAIL [EMAIL...] | anime PERSON on|off|auto');
   process.exitCode = 1;
 }

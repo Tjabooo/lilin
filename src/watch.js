@@ -8,6 +8,9 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const CLIENT = /^[A-Za-z0-9_-]{16,80}$/;
 const STALE = 20000;
 const MIN = 60000;
+// In the room for real: an open event stream, or a TV app, which can't open one (its session is a header) and polls
+// with its heartbeats instead (heartbeat { polls: true }). A TV that goes quiet is dropped after STALE.
+const connected = (m) => m.streams.size > 0 || m.polls === true;
 export const REACTIONS = ['😂', '😮', '😍', '😢', '😱', '👏', '🔥', '👍'];
 const CHAT_KEEP = 50;
 
@@ -170,7 +173,7 @@ export class WatchRooms {
     this.cleanup();
     return [...this.rooms.values()]
       .filter((r) => !r.live && r.media && r.listed && (r.startsAt == null || r.started)
-        && [...r.members.values()].some((m) => m.streams.size)
+        && [...r.members.values()].some(connected)
         && ![...r.members.values()].some((m) => m.userId === viewer.id)
         && sees(r, this.hostId(r)))
       .sort((a, b) => b.members.size - a.members.size || b.created - a.created)
@@ -232,7 +235,7 @@ export class WatchRooms {
     if (existing && existing.userId !== user.id) throw fail(403, 'This viewer belongs to a different account.');
     if (!existing && room.members.size >= (room.live ? 60 : 12)) throw fail(409, room.live ? 'This channel is full right now.' : 'This room is full (12 viewers).');
     if (!existing) room.members.set(client, { id: client, userId: user.id, name: String(user.name || 'Viewer').slice(0, 80), avatar: user.avatar || null,
-      ready: false, buffering: false, blocked: false, rtt: 0, seen: this.now(), streams: new Set() });
+      ready: false, buffering: false, blocked: false, polls: false, rtt: 0, seen: this.now(), streams: new Set() });
     room.members.get(client).seen = this.now();
     room.members.get(client).name = String(user.name || 'Viewer').slice(0, 80);
     room.members.get(client).quiet = Boolean(user.restricted && !user.isOwner); // friends: Restrict (Live TV strip hides their face)
@@ -250,7 +253,7 @@ export class WatchRooms {
     return this.snapshot(room, room.members.get(client));
   }
 
-  blockers(room) { return [...room.members.values()].filter((m) => !m.streams.size || !m.ready || m.buffering || m.blocked); }
+  blockers(room) { return [...room.members.values()].filter((m) => !connected(m) || !m.ready || m.buffering || m.blocked); }
 
   // A video that is still downloading holds the room until the download is far enough ahead (server.js
   // decides, see roomGate in partial-stream.js), so nobody's player runs out mid-scene.
@@ -300,7 +303,7 @@ export class WatchRooms {
       waitingForDownload: Boolean(room.wantPlay && this.downloadHolds(room)),
       download: room.download ? { ...room.download } : null,
       members: this.visibleMembers(room, viewer).map((m) => ({ id: m.id, name: m.name, avatar: m.avatar || null, ready: m.ready,
-        connected: m.streams.size > 0, buffering: m.buffering, blocked: m.blocked, ...(room.live && m.quiet ? { quiet: true } : {}) })) };
+        connected: connected(m), buffering: m.buffering, blocked: m.blocked, ...(room.live && m.quiet ? { quiet: true } : {}) })) };
   }
 
   preview(token, { ids = true } = {}) {
@@ -327,7 +330,7 @@ export class WatchRooms {
     const room = this.room(token);
     const member = this.member(room, user, client);
     member.seen = this.now(); room.touched = this.now();
-    const next = { name: String(user.name || 'Viewer').slice(0, 80), avatar: user.avatar || null, quiet: Boolean(user.restricted && !user.isOwner), ready: status.ready === true, buffering: status.buffering === true, blocked: status.blocked === true };
+    const next = { name: String(user.name || 'Viewer').slice(0, 80), avatar: user.avatar || null, quiet: Boolean(user.restricted && !user.isOwner), ready: status.ready === true, buffering: status.buffering === true, blocked: status.blocked === true, polls: status.polls === true };
     let changed = Object.keys(next).some((k) => member[k] !== next[k]);
     Object.assign(member, next);
     for (const m of room.members.values()) if (m.userId === member.userId && m.quiet !== next.quiet) { m.quiet = next.quiet; changed = true; } // Restrict: all their devices
@@ -335,11 +338,11 @@ export class WatchRooms {
     if (room.live && this.now() > (room.liveEndsAt || 0) + 1000) this.refreshLive(room); // a missed cut (a sleeping timer)
     if (changed) this.changed(room);
     const snap = this.snapshot(room, member);
-    // livechat: the TV apps can't open the event stream (their session is a header), so a channel's new chat
-    // messages ride on their heartbeat: chatAfter = the last message id they have (0: the newest few).
+    // livechat: the TV apps can't open the event stream (their session is a header), so new chat messages (a
+    // channel's or a room's) ride on their heartbeat: chatAfter = the last message id they have (0: the newest few).
     const after = Number(status.chatAfter);
-    if (status.chatAfter != null && Number.isFinite(after) && room.live?.chat && this.hears(room, member)) {
-      snap.chat = room.live.chat.log().filter((c) => c.id > after).slice(-6).map((c) => ({ id: c.id, name: c.name, text: c.text, at: c.at }));
+    if (status.chatAfter != null && Number.isFinite(after) && (room.live?.chat || !room.live) && this.hears(room, member)) {
+      snap.chat = (room.live ? room.live.chat.log() : room.chat).filter((c) => c.id > after).slice(-6).map((c) => ({ id: c.id, name: c.name, text: c.text, at: c.at }));
     }
     return snap;
   }
@@ -452,7 +455,7 @@ export class WatchRooms {
   companions(token, userId) {
     const room = this.rooms.get(token);
     if (!room || ![...room.members.values()].some((m) => m.userId === userId)) return [];
-    return [...new Set([...room.members.values()].filter((m) => m.streams.size && m.userId !== userId).map((m) => m.userId))];
+    return [...new Set([...room.members.values()].filter((m) => connected(m) && m.userId !== userId).map((m) => m.userId))];
   }
 
   leave(token, user, client) {
@@ -463,7 +466,7 @@ export class WatchRooms {
     if (room.live) { if (!room.members.size) clearTimeout(room.liveTimer); this.changed(room); return; }
     if (room.host === client) {
       room.position = this.current(room); room.playing = false; room.wantPlay = false;
-      room.host = [...room.members.values()].find((m) => m.streams.size)?.id || room.members.keys().next().value || null;
+      room.host = [...room.members.values()].find(connected)?.id || room.members.keys().next().value || null;
     }
     this.changed(room);
   }

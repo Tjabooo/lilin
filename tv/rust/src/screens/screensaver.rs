@@ -4,13 +4,13 @@
 //! The logo and the clock move a little with every slide, so nothing stays put on an OLED. OK opens the title on
 //! screen; any other key closes it and the screen below is as it was (`passive`: no refresh).
 //! A still slide costs nothing: frames come only for the crossfade and once a minute for the clock.
-//! The wait (Off, 5 or 15 minutes) is kept on this TV, set in Settings under Who’s watching? (`Settings` below).
+//! The wait (Off, 5 or 15 minutes) is kept on this TV, set in Settings (settings.rs).
 use crate::gfx::{hexa, rect, SCREEN};
 use crate::host;
 use crate::text::display;
-use crate::ui::{self, Lit, WHITE};
+use crate::ui::{self, WHITE};
 use crate::util::{arr, f, i, s};
-use crate::{key, t, updates, AppJob, Cx, Key, Nav, Res, Screen};
+use crate::{key, t, AppJob, Cx, Key, Nav, Res, Screen};
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -18,7 +18,7 @@ use serde_json::json;
 
 /// This TV's choice: "off", "5" or "15" (minutes). Five when never set.
 pub const KEY: &str = "lilin:tv-screensaver";
-const CHOICES: [&str; 3] = ["off", "5", "15"];
+pub const CHOICES: [&str; 3] = ["off", "5", "15"];
 const SLIDE_MS: f64 = 20_000.0;
 const FADE_MS: f64 = 2_400.0;
 const INTRO_MS: f64 = 1_200.0;
@@ -30,9 +30,6 @@ const NEXT_T: u32 = 2;
 const CLOCK_T: u32 = 3;
 /// A slide's title page (logo, textless backdrop) comes back tagged PAGE + its place in the deck.
 const PAGE: u32 = 1000;
-/// Settings: the server's answer to Check for updates.
-const VERSION: u32 = 1;
-const SLOW_T: u32 = 2;
 
 /// The wait in minutes (0 = off).
 pub fn minutes() -> u32 {
@@ -504,188 +501,5 @@ impl Screen for Saver {
     fn leave(&mut self, cx: &mut Cx) {
         cx.cancel(self.next_t);
         cx.cancel(self.clock_t);
-    }
-}
-
-// ---------- Settings (under Who’s watching?, profiles.rs): this TV’s own choices ----------
-pub struct Settings {
-    sid: u32,
-    /// 0: the screensaver's wait, 1: Try it now, 2: hide spoilers, 3: Check for updates.
-    row: usize,
-    col: usize,
-    /// On the spoiler row: the right one of its two choices.
-    hide: bool,
-    /// How the update is going, beside its button.
-    status: String,
-    /// Checking, or a newer version is on its way: OK waits.
-    busy: bool,
-    lit: Lit,
-    shown: ui::Ease,
-}
-impl Settings {
-    pub fn new(cx: &mut Cx) -> Settings {
-        let col = match minutes() {
-            0 => 0,
-            15 => 2,
-            _ => 1,
-        };
-        Settings { sid: cx.sid(), row: 0, col, hide: crate::shield::on(), status: String::new(), busy: false, lit: Lit::default(), shown: ui::Ease::at(0.0) }
-    }
-}
-impl Screen for Settings {
-    fn sid(&self) -> u32 {
-        self.sid
-    }
-    fn overlay(&self) -> bool {
-        true
-    }
-    fn draw(&mut self, cx: &mut Cx) {
-        self.shown.set(1.0);
-        let a = self.shown.step01(cx, 12.0);
-        cx.g.fill(SCREEN, ui::deep().alpha(0.9 * a));
-        cx.g.push_alpha(a);
-        let r = rect(460.0, 50.0 + 20.0 * (1.0 - a), 1000.0, 980.0);
-        // The look of Who's watching?, which it opens over (ui::cut_button).
-        cx.g.cut(r, 40.0, ui::deep().mix(ui::curtain(), 0.6));
-        cx.g.cut_ring(r, 40.0, 2.0, ui::edge(0.2));
-        let x = r.x + 64.0;
-        let inner = r.w - 128.0;
-        let (head, text) = (display(32.0, 700), display(26.0, 500));
-        cx.tx.draw(&mut cx.g, display(48.0, 700), t!("Settings"), x, r.y + 40.0, ui::paper());
-        cx.tx.draw(&mut cx.g, head, t!("Screensaver"), x, r.y + 122.0, ui::paper());
-        cx.tx.para(&mut cx.g, text, t!("When this TV sits on a menu, it shows pictures from the library. OK opens the title; any other button takes you back."),
-            x, r.y + 168.0, inner, 2, 36.0, ui::dust());
-        let saved = match minutes() {
-            0 => 0,
-            15 => 2,
-            _ => 1,
-        };
-        let labels = [String::from(t!("Off")), t!("{0} min", "5"), t!("{0} min", "15")];
-        self.lit.focus(match self.row {
-            0 => self.col as u64 + 1,
-            2 => 20 + self.hide as u64,
-            n => 9 + n as u64,
-        });
-        self.lit.step(cx);
-        let f = ui::cut_font(true);
-        let button = |cx: &mut Cx, x: f32, y: f32, w: f32, label: &str, lit: f32, ticked: bool| {
-            let r = rect(x, r.y + y, libm::roundf(w), ui::FOOT_H);
-            ui::cut_button(cx, r, label, lit, ticked);
-            // The accent's line, under what has focus.
-            cx.g.fill(rect(r.x, r.b() + 10.0, r.w, 4.0), ui::bulb().alpha(lit));
-        };
-        for (n, l) in labels.iter().enumerate() {
-            button(cx, x + n as f32 * 200.0, 262.0, 180.0, l, self.lit.get(n as u64 + 1), n == saved);
-        }
-        let tl = t!("Try it now");
-        let w = ui::pill_w(cx, tl, f, 34.0, 220.0);
-        button(cx, r.r() - 64.0 - w, 262.0, w, tl, self.lit.get(10), false);
-
-        cx.g.fill(rect(x, r.y + 382.0, inner, 2.0), ui::edge(0.2));
-        cx.tx.draw(&mut cx.g, head, t!("Spoilers"), x, r.y + 410.0, ui::paper());
-        cx.tx.para(&mut cx.g, text, t!("Hides the pictures and descriptions of episodes you haven’t got to yet, on this TV."), x, r.y + 456.0, inner, 2, 36.0, ui::dust());
-        let hiding = crate::shield::on();
-        for (n, l) in [t!("Show everything"), t!("Hide spoilers")].iter().enumerate() {
-            button(cx, x + n as f32 * 350.0, 552.0, 330.0, l, self.lit.get(20 + n as u64), (n == 1) == hiding);
-        }
-
-        cx.g.fill(rect(x, r.y + 672.0, inner, 2.0), ui::edge(0.2));
-        cx.tx.draw(&mut cx.g, head, t!("Updates"), x, r.y + 700.0, ui::paper());
-        cx.tx.para(&mut cx.g, text, t!("Lilin updates itself while nobody is using it."), x, r.y + 746.0, inner, 1, 36.0, ui::dust());
-        let ul = t!("Check for updates");
-        let w = ui::pill_w(cx, ul, f, 34.0, 220.0);
-        button(cx, x, 814.0, w, ul, self.lit.get(12), false);
-        if !self.status.is_empty() {
-            let sx = x + w + 30.0;
-            let max = r.r() - 64.0 - sx;
-            let n = cx.tx.wrap(text, &self.status, max, 3).len() as f32;
-            cx.tx.para(&mut cx.g, text, &self.status, sx, r.y + 851.0 - n * 17.0, max, 3, 34.0, ui::paper());
-        }
-        cx.g.pop_alpha();
-    }
-    fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
-        cx.redraw();
-        match k.code {
-            key::LEFT if self.row == 0 => self.col = self.col.saturating_sub(1),
-            key::RIGHT if self.row == 0 && self.col + 1 < CHOICES.len() => self.col += 1,
-            // Off · 5 min · 15 min, then Try it now: one line.
-            key::RIGHT if self.row == 0 => self.row = 1,
-            key::LEFT if self.row == 1 => self.row = 0,
-            key::LEFT if self.row == 2 => self.hide = false,
-            key::RIGHT if self.row == 2 => self.hide = true,
-            key::DOWN => self.row = if self.row < 2 { 2 } else { 3 },
-            key::UP => self.row = if self.row == 3 { 2 } else { 0 },
-            key::ENTER if self.row == 2 => crate::shield::set(self.hide),
-            key::ENTER if self.row == 3 => {
-                if !self.busy {
-                    self.busy = true;
-                    self.status = String::from(t!("Checking…"));
-                    cx.get("/api/tv/version", self.sid, VERSION);
-                }
-            }
-            key::ENTER if self.row == 0 => {
-                host::save(KEY, CHOICES[self.col]);
-                arm(cx);
-            }
-            key::ENTER => {
-                let sv = Saver::new(cx);
-                cx.nav.push(Nav::Replace(Box::new(sv)));
-            }
-            key::BACK => cx.back(),
-            key::LEFT | key::RIGHT => {}
-            _ => return false,
-        }
-        true
-    }
-    fn on_http(&mut self, cx: &mut Cx, tag: u32, res: Res) {
-        if tag != VERSION {
-            return;
-        }
-        self.busy = false;
-        self.status = String::from(if !res.ok() {
-            t!("Couldn’t check. Try again in a moment.")
-        } else {
-            // The Android app itself first: installing it starts everything over anyway.
-            match host::update_android(updates::android(&res)) {
-                2 => {
-                    self.busy = true;
-                    t!("Getting the new version…")
-                }
-                _ if cx.updates.newer(&res) => {
-                    self.busy = true;
-                    updates::restart(false, true);
-                    cx.timer(12_000.0, self.sid, SLOW_T);
-                    t!("Updating…")
-                }
-                1 => t!("A new version installs by itself when you leave Lilin."),
-                _ => t!("You have the newest version."),
-            }
-        });
-        cx.redraw();
-    }
-    fn on_timer(&mut self, cx: &mut Cx, tag: u32) {
-        // Still here: the new version couldn't be fetched, so this one carries on.
-        if tag == SLOW_T {
-            self.busy = false;
-            self.status = String::from(t!("The update didn’t download"));
-            cx.redraw();
-        }
-    }
-    /// The Android app downloading and installing its new version (host.js app_update).
-    fn on_av(&mut self, cx: &mut Cx, kind: i32, value: f64, text: &str) {
-        if kind != 11 {
-            return;
-        }
-        self.busy = matches!(text, "progress" | "allow");
-        self.status = match text {
-            "progress" => alloc::format!("{} {}%", t!("Getting the new version…"), value as i64),
-            "later" => String::from(t!("A new version installs by itself when you leave Lilin.")),
-            "installing" => String::from(t!("Confirm with Install on the screen that opens.")),
-            "allow" => String::from(t!("Turn on Lilin in the list that opened, then press Back. The update carries on by itself.")),
-            "allow-manual" => String::from(t!("In the TV’s settings, allow Lilin to install unknown apps (often under Device preferences → Security). Then update again.")),
-            "denied" => String::from(t!("The update was not installed")),
-            _ => String::from(t!("The update didn’t download")),
-        };
-        cx.redraw();
     }
 }

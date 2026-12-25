@@ -45,6 +45,7 @@ const SERVER_DEFAULTS = {
 export const SKINS = ['phase', 'classic', 'cinema', 'videostore', 'magazine', 'compact'];
 const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play', stillWatching: 3, taste: null, home: null,
   skin: '', skinTip: false, // experiences: the look they picked (public/skins), and whether the banner about it is done
+  tvAnime: 'auto', // the TV app's Anime tab: 'auto' (there once they watch anime), 'on', or 'off' (no tab, and no anime in the TV's other rows)
   spoilers: 'off', recap: true, // spoilers: hide later episodes (spoilers.js); previously: the "Last time" card (previously.js)
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
   shareLiveActivity: true, shareTitleActivity: true, listWatchRooms: true,
@@ -59,6 +60,7 @@ const LIBRARY_SORTS = ['watched', 'newest', 'title']; // watched = Recently watc
 const SKIP_INTRO = ['button', 'auto']; // Skip intro: offer a button, or skip on its own
 const SKIP_FILLER = ['play', 'skip']; // filler: Up next plays anime filler, or passes over it (filler.js)
 const SPOILERS = ['on', 'titles', 'off']; // spoilers: later episodes' pictures and descriptions hidden, their names too, or nothing
+const TV_ANIME = ['auto', 'on', 'off'];
 const STILL_WATCHING = [2, 3, 4, 0]; // doze: ask "Still watching?" after this many autoplayed episodes nobody touched; 0 = never (doze.js)
 const HEX = /^#[0-9a-f]{6}$/i;
 const THEME_KEYS = ['bg', 'surface', 'text', 'accent'];
@@ -471,6 +473,7 @@ export function updateMe(user, patch) {
   if ('skipIntro' in patch && SKIP_INTRO.includes(patch.skipIntro)) s.skipIntro = patch.skipIntro;
   if ('skipFiller' in patch && SKIP_FILLER.includes(patch.skipFiller)) s.skipFiller = patch.skipFiller;
   if ('ambient' in patch) { if (patch.ambient === true) s.ambient = true; else delete s.ambient; } // player-qol: the player's Ambient glow (off unless switched on)
+  if ('tvAnime' in patch && TV_ANIME.includes(patch.tvAnime)) s.tvAnime = patch.tvAnime;
   if ('spoilers' in patch && SPOILERS.includes(patch.spoilers)) s.spoilers = patch.spoilers; // spoilers
   if ('recap' in patch) s.recap = Boolean(patch.recap); // previously: the "Last time" card before playing
   if ('stillWatching' in patch && STILL_WATCHING.includes(Number(patch.stillWatching))) s.stillWatching = Number(patch.stillWatching); // doze
