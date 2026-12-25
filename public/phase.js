@@ -1036,19 +1036,13 @@ function enhanceLive() {
 function enhanceShelves() {
   const shelves = $$('#discover-body .shelf:not(.vibes-shelf)');
   shelves.forEach((sh, i) => {
-    const tag = `${pad2(i + 1)} / ${pad2(shelves.length)}`;
-    if (sh.dataset.phTag !== tag) sh.dataset.phTag = tag;
     const head = $(':scope > .shelf-head', sh), n = $$('.shelf-items > li', sh).length;
     if (!head || !n) return;
     let cell = $(':scope > .ph-cell', head);
     if (!cell) { cell = deco('span', 'ph-cell', '<b></b><small></small>'); head.prepend(cell); }
     if (cell.firstChild.textContent !== pad2(i + 1)) cell.firstChild.textContent = pad2(i + 1);
-    const cl = `${n} ${sv() ? (n === 1 ? 'titel' : 'titlar') : (n === 1 ? 'title' : 'titles')}`;
-    if (cell.lastChild.textContent !== cl) cell.lastChild.textContent = cl;
-    let cnt = $(':scope > .ph-count', head);
-    if (!cnt) { cnt = deco('span', 'ph-count'); const see = $('.see-all, .carousel-controls', head); see ? see.before(cnt) : head.append(cnt); }
-    const want = `${n}|${sv() ? (n === 1 ? 'titel' : 'titlar') : (n === 1 ? 'title' : 'titles')}`;
-    if (cnt.dataset.v !== want) { cnt.dataset.v = want; cnt.innerHTML = `<b>${pad2(n)}</b>${want.split('|')[1]}`; }
+    const word = sv() ? (n === 1 ? 'titel' : 'titlar') : (n === 1 ? 'title' : 'titles'), v = `${n}|${word}`;
+    if (cell.dataset.v !== v) { cell.dataset.v = v; cell.lastChild.innerHTML = `${n}<span> ${word}</span>`; }
   });
 }
 
@@ -1057,7 +1051,6 @@ function enhanceShelves() {
 const viewHidden = (name) => Boolean($(`#view-${name}`)?.hidden);
 function pass() {
   queued = false;
-  numberPosters();
   const onDiscover = !viewHidden('discover');
   const bb = onDiscover && $('#discover-body .billboard');
   if (bb && $('.bb-slide', bb)) enhanceBillboard(bb);
@@ -1072,21 +1065,6 @@ function pass() {
   enhancePlayer();
   relabelSwatches();
   $$('.party-card').forEach(enhanceParty);
-}
-// card index on each poster (bottom left). Set here, not with a CSS counter: Safari scopes counters inside the
-// shelves' content-visibility containment, so every card read 00.
-function numberPosters() {
-  for (const list of $$('.shelf-items, .poster-grid, .grid')) {
-    if (list.closest('.view')?.hidden) continue;
-    let i = 0;
-    for (const li of list.children) {
-      if (li.tagName !== 'LI') continue;
-      i++;
-      const p = li.querySelector('.poster'); if (!p) continue;
-      const v = String(i).padStart(2, '0');
-      if (p.dataset.phIx !== v) p.dataset.phIx = v;
-    }
-  }
 }
 let queued = false;
 const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(pass); } };

@@ -985,8 +985,6 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 
 /* 2. every poster and card: a cut-corner hairline frame, corner brackets, a tiny index; it sharpens on focus.
       One pseudo-element per card (the app's own hairline ::after, redrawn), no animation. */
-.shelf-items, .poster-grid, .grid, .search-results ul, .page-shelf .shelf-items { counter-reset: ph-card; }
-.shelf-items > li, .poster-grid > li, .grid > li { counter-increment: ph-card; }
 .poster, .wide-art { --ph-fr: rgb(255 255 255 / .34); --ph-cutc: 10px; border-radius: 3px;
   clip-path: polygon(var(--ph-cutc) 0, 100% 0, 100% calc(100% - var(--ph-cutc)), calc(100% - var(--ph-cutc)) 100%, 0 100%, 0 var(--ph-cutc)); }
 .poster::after, .wide-art::after {
@@ -998,7 +996,6 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
     linear-gradient(var(--ph-fr), var(--ph-fr)) right 4px top 4px / 9px 1px, linear-gradient(var(--ph-fr), var(--ph-fr)) right 4px top 4px / 1px 9px,
     linear-gradient(var(--ph-fr), var(--ph-fr)) left 4px bottom 4px / 9px 1px, linear-gradient(var(--ph-fr), var(--ph-fr)) left 4px bottom 4px / 1px 9px;
   background-repeat: no-repeat; }
-:is(.shelf-items, .poster-grid, .grid) > li .poster::after { content: attr(data-ph-ix); } /* index set by phase.js numberPosters() */
 /* focus / hover / press: the frame goes bone and one short accent tick lights on the bottom edge */
 :is(.title-card, .ep-art):is(:hover, :focus-visible, :active) :is(.poster, .wide-art) { --ph-fr: rgb(255 255 255 / .9); }
 :is(.title-card, .ep-art):is(:hover, :focus-visible, :active) :is(.poster, .wide-art)::after {
@@ -1019,14 +1016,9 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 #discover-body .shelf-head h3::after { content: ""; flex: 1 1 24px; min-width: 24px; height: 7px; margin-left: 4px; align-self: center;
   background: linear-gradient(var(--hairline-2), var(--hairline-2)) left center / 100% 1px no-repeat,
     repeating-linear-gradient(90deg, var(--hairline-2) 0 1px, transparent 1px 8px) left bottom / 100% 3px no-repeat; }
-.ph-count { flex: none; font: 700 11px/1 var(--body); letter-spacing: .04em; color: var(--text-2); text-transform: uppercase; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ph-count b { font: 800 11px/1 var(--display); color: var(--text); margin-right: 4px; letter-spacing: .04em; }
 .shelf-head .see-all { font: 700 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; }
-/* 3b. shelves as FUI panels: corner brackets above and below each row, micro-label in the bottom corner */
+/* 3b. shelves as panels */
 #discover-body .shelf { position: relative; }
-#discover-body .shelf:not(.vibes-shelf)::after { content: attr(data-ph-tag); position: absolute; right: 0; bottom: -14px; padding-top: 3px; pointer-events: none; white-space: nowrap;
-  font: 700 11px/1 var(--body); letter-spacing: .02em; color: var(--text-3); text-transform: uppercase;
-  border-top: 1px solid var(--hairline-2); width: 46px; text-align: right; }
 /* 3c. status words in tracked caps */
 .title-state, .ep-new, .new-badge, .party-when-text, .season-head .muted, .continue-card .sub:last-child, .set-hint .tag, .chip.is-svt {
   letter-spacing: .14em; text-transform: uppercase; font-size: 11px; font-weight: 700; }
@@ -1057,11 +1049,9 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   background:
     linear-gradient(color-mix(in srgb, var(--paper) 55%, transparent), color-mix(in srgb, var(--paper) 55%, transparent)) 8px 8px / 4px 4px no-repeat,
     color-mix(in srgb, var(--paper) 3.5%, transparent); }
-#discover-body .shelf:not(.vibes-shelf)::after { right: var(--gutter); bottom: 8px; }
 #discover-body :is(.shelf:not(.vibes-shelf), .row-slot) + .shelf { margin-top: 14px; }
 /* the status cell (row number over a tiny count), left of every shelf title */
 #discover-body .shelf-head h3::before, #discover-body .holiday-shelf .shelf-head h3::before { content: none; }
-.shelf-head .ph-count { display: none; }
 .ph-cell { flex: none; display: grid; place-items: center; align-content: center; width: 44px; height: 38px; margin-right: 2px; pointer-events: none;
   background: linear-gradient(color-mix(in srgb, var(--paper) 16%, transparent), color-mix(in srgb, var(--paper) 16%, transparent)) top / 100% 3px no-repeat,
     color-mix(in srgb, var(--paper) 7%, transparent); }
@@ -1313,10 +1303,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 :root:root :is(.play-btn, .btn-primary):not(.player *):focus-visible, #sheet .sheet-content .play-btn:not(:disabled):focus-visible { box-shadow: inset 0 0 0 2px var(--on-bulb-bold); }
 :root:root .btn-glass:not(.player *):focus-visible, #sheet .sheet-close:focus-visible, :root #picker .sheet-close:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
 
-/* poster corners (round 2h): the index moves to the bottom-left, above the progress meter, so it never meets the
-   top-left "Plays instantly" mark or the top-right New/SVT badges; the badges themselves become chamfered cells */
-:is(.shelf-items, .poster-grid, .grid) > li .poster::after { padding: 0 0 13px 13px; display: flex; align-items: flex-end; }
-:is(.shelf-items, .poster-grid, .grid) > li .poster:has(.poster-progress)::after { padding-bottom: 16px; }
+/* poster corners (round 2h): the badges are chamfered cells */
 .poster > .instant-mark, .peek-art > .instant-mark { border-radius: 0; box-shadow: none; top: 8px; left: 8px;
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
 .new-badge, .svt-mark { border-radius: 0; box-shadow: none; clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
@@ -1334,8 +1321,6 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   font: 800 11px/20px var(--body); letter-spacing: .08em; text-transform: uppercase; }
 .poster:has(> .instant-mark) > .new-badge { max-width: calc(100% - 46px); }
 @container (max-width: 132px) { .poster > .new-badge { padding: 0 6px; font-size: 10.5px; letter-spacing: 0; } }
-/* friends' faces stand in the corner the index uses */
-:is(.shelf-items, .poster-grid, .grid) > li .poster:has(> .tg-card-faces)::after { content: ""; }
 .poster > .dub-mark { border-radius: 0; border: 0; right: 8px; bottom: 8px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3);
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
 
@@ -2006,13 +1991,12 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 }
 
 /* Phones and tablets: one rhythm down the page (ebi 12-25). A title sits close to its own row, and every row ends the same
-   distance from the next one. The "06 / 15" tag goes here: it kept a strip free under each row and repeated the number
-   beside the title. Before: 45 to 85 px between rows; now ~30, plus a line where a card further along has a long title. */
+   distance from the next one. The old "06 / 15" corner tag kept a strip free under
+   each row and repeated the number beside the title. Before: 45 to 85 px between rows; now ~30, plus a line where a card further along has a long title. */
 @media (max-width: 899px) {
   #discover-body .shelf { margin-bottom: 8px; }
   #discover-body :is(.shelf:not(.vibes-shelf), .row-slot) + .shelf { margin-top: 0; }
   #discover-body .shelf:not(.vibes-shelf) { padding-bottom: 9px; }
-  #discover-body .shelf:not(.vibes-shelf)::after { content: none; }
   #discover-body .vibes-shelf { padding: 14px 0 9px; }
   #discover-body .billboard { margin-bottom: 16px; }
   #discover-body .discover-controls { margin-bottom: 16px; }
@@ -2052,21 +2036,12 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .switch input:focus-visible + span { outline-offset: 2px; }
 
 /* ================= round 3 · reading (Books + Comics) ================= */
-/* Books and Comics in the house language: numbered headings over a sine, ticked hairlines, cut-corner covers with
+/* Books and Comics in the house language: plain headings, ticked hairlines, cut-corner covers with
    corner ticks, grey panels with the 4 px square, chamfered buttons and chips, readout numbers. */
 :root { --ph-cut: polygon(var(--ph-k, 12px) 0, 100% 0, 100% calc(100% - var(--ph-k, 12px)), calc(100% - var(--ph-k, 12px)) 100%, 0 100%, 0 var(--ph-k, 12px));
   --ph-corner: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--ph-fr) calc(50% - .5px), var(--ph-fr) calc(50% + .5px), transparent calc(50% + 1px)); }
 
-/* headings: an index over a sine (as Discover's shelves), then a ticked hairline to the edge */
-.bk, .mg { counter-reset: ph-read; }
-:is(.bk-block-title, .bk-h3, .os-h2, .mg-h3, .mg-list-title) { counter-increment: ph-read; }
-:is(.bk-block-title, .bk-h3, .os-h2, .mg-h3)::before { content: counter(ph-read, decimal-leading-zero); flex: none; display: inline-block; margin-right: 10px; padding: 0 0 9px; min-width: 22px;
-  vertical-align: bottom; font: 800 12px/1 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--ph-warn);
-  background: linear-gradient(var(--ph-warn), var(--ph-warn)) left bottom / 22px 6px no-repeat;
-  -webkit-mask: linear-gradient(#000, #000) left top / 100% calc(100% - 6px) no-repeat, var(--ph-squiggle) left bottom / 22px 6px no-repeat;
-  mask: linear-gradient(#000, #000) left top / 100% calc(100% - 6px) no-repeat, var(--ph-squiggle) left bottom / 22px 6px no-repeat; }
-/* Comics numbers its headings itself (manga.js data-n): its rows skip layout off screen, which walls off counters */
-.mg :is(.bk-block-title, .bk-h3, .os-h2, .mg-h3)[data-n]::before { content: attr(data-n); }
+/* headings: the words over a ticked hairline to the edge */
 .bk-block-title, .bk-h3, .os-h2 { display: flex; align-items: flex-end; }
 .bk-block-head { position: relative; padding-bottom: 10px; }
 .bk-block-head::after, .os-sec-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: var(--ph-ticks); pointer-events: none; }
@@ -2101,21 +2076,11 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   background-repeat: no-repeat; }
 .bk-cover-xs::after, .bk-cover-sm::after { background-size: var(--ph-k) var(--ph-k), var(--ph-k) var(--ph-k), 0 0, 0 0, 0 0, 0 0; }
 :is(.mg-poster, .bk-card, .os-poster, .os-card-link, .os-lead-art, .bk-lead-art, .bk-lead-mini, .mg-hero-cover, .bk-chart-row, .bk-list-row, .bk-cont-card):is(:hover, :focus-visible) :is(.bk-cover, .os-cover, .mg-cover) { --ph-fr: rgb(255 255 255 / .9); }
-/* poster grids count their series in the corner (01, 02 …) like the shelves on Home. Not books: the number landed on the
-   writer's name, which most covers print right there */
-:is(.mg-grid, .mg-rail, .os-rail) { counter-reset: ph-card; }
-.mg-grid > *, :is(.mg-rail, .os-rail) > li { counter-increment: ph-card; }
-.mg-grid > * :is(.mg-cover, .os-cover)::before,
-:is(.mg-rail:not(.mg-top), .os-rail) > li :is(.bk-cover, .mg-cover, .os-cover)::before {
-  content: counter(ph-card, decimal-leading-zero); position: absolute; left: 13px; bottom: 11px; z-index: 3; pointer-events: none;
-  font: 700 11px/1 var(--body); letter-spacing: .02em; color: rgb(255 255 255 / .8); text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
-/* no art: the title stand-in sits above the corner number and the Following tag instead of under them */
-.poster > .poster-fallback { padding-bottom: 32px; }
+/* No numbers on posters, covers or collections, and none before the headings here (ebi 12-25): they landed on the art's own title.
+   Real rankings (Top 10) keep theirs. */
+.bk-track-coll .bk-coll-mark { display: none; }
+/* no art: the title stand-in sits above the Following tag instead of under it */
 :is(.mg-grid, .mg-rail:not(.mg-top)) > * .mg-cover > .mg-cover-empty { bottom: 30px; }
-/* Popular on Lilin cards stay plain, like the films and shows shelf (ebi 12-14) */
-.os-rail.os-pop > li :is(.bk-cover, .mg-cover, .os-cover)::before { content: none; }
-/* a cover that carries its type (Manga, Manhwa…) in that corner: no number on top of the word */
-.mg-grid > * .mg-cover:has(> .mg-kind)::before { content: none; }
 
 /* heroes: cut frame, a hairline inside, corner ticks */
 :is(.bk-hero, .os-hero, .mg-hero) { --ph-k: 22px; border-radius: 0; clip-path: var(--ph-cut); }

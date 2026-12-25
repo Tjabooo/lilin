@@ -30,6 +30,13 @@ export function episodesThatFit(runtimes, budget, { max = 6 } = {}) {
   return { count, minutes };
 }
 
+// The row without what Continue watching already shows right above it (keys like `tv:1399`). When that would leave
+// nothing, everything stays: the question still deserves an answer.
+export function withoutRepeats(items, shown) {
+  const rest = (items || []).filter((i) => !shown?.has(i.key));
+  return rest.length ? rest : items || [];
+}
+
 // What's worth your time, in order. Candidates: { kind: 'finish' | 'next' | 'list' | 'pick', key, instant,
 // minutes (one sitting: the rest of a film, a whole film) or runtimes ([24, 24, 25]: the next episodes in a row),
 // at (when you last watched it), score (how sure the suggestion is) }.
