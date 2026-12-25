@@ -2865,6 +2865,8 @@ export default {
   "More like this": "Mer som det här",
   "No episode details for this season yet.": "Inga avsnittsdetaljer för den här säsongen än.",
   "Airs {0}": "Sänds {0}",
+  "Airs today": "Sänds idag",
+  "Next episodes": "Nästa avsnitt",
   "Choose a title": "Välj en titel",
   "Sound on": "Ljud på",
   "Sound off": "Ljud av",

@@ -630,7 +630,6 @@ function enhanceEpisodes(sheet) {
   const key = eps.map((e) => `${e.dataset.episode}${e.className}`).join(',');
   if (list._phKey === key) return;
   list._phKey = key;
-  const airsPrefix = T('Airs {0}', '').trim();
   let next = null, soon = null, digits = 2;
   eps.forEach((ep) => {
     const n = ep.getAttribute('data-episode');
@@ -640,8 +639,7 @@ function enhanceEpisodes(sheet) {
     if (n && first?.nodeType === 3 && first.data.startsWith(`${n}. `)) { first.data = first.data.slice(n.length + 2); tt.prepend(el('span', 'ph-sr', `${n}. `)); }
     ep.classList.remove('ph-next');
     const watched = ep.classList.contains('is-watched');
-    const meta = $('.ep-meta', ep)?.textContent || '';
-    const upcoming = airsPrefix && meta.includes(airsPrefix);
+    const upcoming = Boolean(ep.dataset.airs);
     ep._phSoon = upcoming;
     if (!next && !watched && !upcoming && (ep.classList.contains('is-mine') || ep.classList.contains('is-here') || $('.poster-progress', ep))) next = ep;
     if (!soon && upcoming) soon = ep;
@@ -655,7 +653,7 @@ function enhanceEpisodes(sheet) {
   // D7: the season as cells
   const sec = list.closest('.page-section') || list.parentElement;
   let cells = $('.ph-cells', sec), keyEl = $('.ph-cells-key', sec);
-  if (eps.length >= 2 && eps.length <= 60) {
+  if (eps.length >= 2 && eps.length <= 60 && !eps.every((e) => e._phSoon)) { // nothing out yet: nothing to count
     if (!cells) { keyEl = deco('div', 'ph-cells-key'); cells = deco('div', 'ph-cells'); list.before(keyEl, cells); }
     const seen = eps.filter((e) => e.classList.contains('is-watched')).length;
     keyEl.innerHTML = `<span><b>${seen}</b> / ${eps.length} ${sv() ? 'sedda' : 'watched'}</span>${next ? `<span><b class="n">${pad2(next.dataset.episode || '')}</b> ${T('Up next')}</span>` : ''}`;
@@ -665,13 +663,15 @@ function enhanceEpisodes(sheet) {
   let band = $('.ph-cd', sec);
   const lab = LAB.countdown && !soon ? LAB.countdown : null; // lab: "E05|2026-11-29" to show the band on any show
   if (soon || lab) {
-    const n = lab ? lab.split('|')[0] : `E${pad2(soon.dataset.episode || '')}`;
-    const label = lab ? T('Airs {0}', new Date(`${lab.split('|')[1]}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) : ($('.ep-meta', soon).textContent.match(new RegExp(`${airsPrefix}[^·]*`)) || [''])[0].trim();
-    const when = lab ? Date.parse(`${lab.split('|')[1]}T12:00:00`) : Date.parse(label.replace(airsPrefix, '').trim());
-    const days = Number.isFinite(when) ? Math.max(0, Math.ceil((when - Date.now()) / 86400000)) : null;
+    const date = lab ? lab.split('|')[1] : soon.dataset.airs;
+    // every episode out that same day: E01, E01–E02
+    const same = lab ? [] : eps.filter((e) => e.dataset.airs === date).map((e) => `E${pad2(e.dataset.episode || '')}`);
+    const n = lab ? lab.split('|')[0] : same.length > 1 ? `${same[0]}–${same.at(-1)}` : same[0];
+    const at = new Date(`${date}T00:00:00`), days = Number.isFinite(+at) ? Math.max(0, Math.ceil((at - Date.now()) / 86400000)) : null;
+    const label = days === 0 ? '' : lab ? T('Airs {0}', at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) : $('.ep-airs', soon)?.textContent || '';
     if (!band) { band = deco('div', 'ph-cd'); (keyEl || cells || list).before(band); }
     band.classList.toggle('is-today', days === 0);
-    band.innerHTML = `<div><span><small>${T('Next episode')} · ${n}</small><small>${label}</small></span>${days == null ? '' : `<b>${days === 0 ? T('Today') : `${days}<small>${W_(days === 1 ? 'day' : 'days')}</small>`}</b>`}</div>`;
+    band.innerHTML = `<div><span><small>${same.length > 1 ? T('Next episodes') : T('Next episode')} · ${n}</small>${label ? `<small>${label}</small>` : ''}</span>${days == null ? '' : `<b>${days === 0 ? T('Today') : `${days}<small>${W_(days === 1 ? 'day' : 'days')}</small>`}</b>`}</div>`;
   } else band?.remove();
 }
 function sheetOpened(sheet) {

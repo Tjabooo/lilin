@@ -16,7 +16,7 @@
       },
       "Slimmer buttons": {
         "title": "Smalare knappar",
-        "text": "Rader med val som Alla, Filmer och Serier är tunnare på alla sidor, och lika lätta att trycka på. På mobilen är Redigera för ”Har du en stund?” nu en penna bredvid rubriken."
+        "text": "Rader med val som Alla, Filmer och Serier är tunnare på alla sidor, och lika lätta att trycka på. På mobilen är Redigera för ”Har du en stund?” nu en penna bredvid rubriken, och rubrikerna på Upptäck sitter närmare raden de hör till."
       },
       "Whole dates in Coming soon": {
         "title": "Hela datum i Kommer snart",
@@ -84,6 +84,10 @@
       "Posters match the season being watched": {
         "title": "Affischen följer säsongen som ses",
         "text": "Vänner och profiler visar nu affischen för säsongen någon tittar på, inte seriens nyaste. Säsong 1 av True Detective dyker inte längre upp som Night Country. En säsong utan egen affisch får fortfarande seriens."
+      },
+      "Tidier episode lists": {
+        "title": "Prydligare avsnittslistor",
+        "text": "Avsnitt som inte har kommit ut än är korta, rena rader i stället för samma bild om och om igen. Nästa avsnitt står på en smal rad ovanför listan, och de små avsnittsmarkeringarna hamnar inte längre ovanpå sina siffror."
       }
     }
   },

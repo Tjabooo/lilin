@@ -22,7 +22,7 @@
       {
         "kind": "improved",
         "title": "Slimmer buttons",
-        "text": "Rows of choices like All, Films and Shows are thinner on every page, and just as easy to tap. On phones, Edit for “Got some time?” is now a pencil beside the title."
+        "text": "Rows of choices like All, Films and Shows are thinner on every page, and just as easy to tap. On phones, Edit for “Got some time?” is now a pencil beside the title, and titles on Discover sit closer to the row they belong to."
       },
       {
         "kind": "fix",
@@ -102,6 +102,7 @@
         "title": "No more magnifying glass when you hold for 2×",
         "text": "On iPhone and iPad, tapping the picture and then holding it could bring up the text magnifier over the video. It stays away now."
       },
+      { "kind": "improved", "title": "Tidier episode lists", "text": "Episodes that aren’t out yet are short, clean rows instead of the same picture again and again. The next episode sits on a slim line above the list, and the small episode markers no longer land on top of their numbers." },
       {
         "kind": "improved",
         "title": "A calmer, tidier Discover",
