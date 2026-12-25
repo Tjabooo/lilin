@@ -16,7 +16,7 @@ non-partner apps run as web apps, so Rust reaches the TV as WebAssembly.
 | File | What |
 | --- | --- |
 | `src/lib.rs` | app core: screen stack, request and timer routing, shared state, frames, exports |
-| `src/gfx.rs` | the renderer (boxes, gradients, clipping, batching) |
+| `src/gfx.rs` | the renderer (boxes, cut corners, lines, gradients, clipping, batching) |
 | `src/text.rs`, `src/img.rs` | text cache (measure, ellipsis, wrap) and picture cache (memory budget, fade-in) |
 | `src/ui.rs` | the look: palette, room light, pills, focus glow, bars, easing |
 | `src/logic.rs` | the rules: Continue watching, Up next, where a show starts, seasons, subtitles |

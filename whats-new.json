@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-25-tv-who",
+    "date": "2026-12-25",
+    "title": "A new Who’s watching? on TV",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Who’s watching? has a new look",
+        "text": "The screen where you choose a profile on the TV is calmer and easier to read, and a line under the row shows who you’re about to pick. The buttons are where they were. The TV gets it the next time Lilin starts or updates itself."
+      }
+    ]
+  },
+  {
     "id": "2026-12-24-stuck-loading",
     "date": "2026-12-24",
     "title": "Smaller fixes",

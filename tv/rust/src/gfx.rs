@@ -131,20 +131,10 @@ impl Gfx {
         self.clip.hits(r)
     }
 
-    /// One box. `area`: where it's drawn; `shape_box`: the box the rounded/feathered shape is measured from.
-    /// cols: top-left, top-right, bottom-left, bottom-right.
-    #[allow(clippy::too_many_arguments)]
-    fn quad(&mut self, area: Rect, uv: [f32; 4], cols: [Rgba; 4], shape_box: Rect, s: Shape, kind: i32, tex: i32) {
-        // (A gradient's see-through stretch paints nothing, but the GPU would still go over every pixel of it.)
-        if self.alpha <= 0.002 || area.w <= 0.0 || area.h <= 0.0 || cols.iter().all(|c| c.3 <= 0.0) {
-            return;
-        }
-        let c = area.and(&self.clip);
-        if c.w <= 0.0 || c.h <= 0.0 {
-            return;
-        }
+    /// Makes room for one more box in the draw call for this texture; false when the frame is full.
+    fn batch(&mut self, kind: i32, tex: i32) -> bool {
         if self.quads >= 15990 {
-            return;
+            return false;
         }
         if kind != PLAIN && (kind != self.kind || tex != self.tex) {
             self.b.extend_from_slice(&[kind, tex, self.quads as i32, 0]);
@@ -158,6 +148,24 @@ impl Gfx {
         let n = self.b.len();
         self.b[n - 1] += 1;
         self.quads += 1;
+        true
+    }
+
+    /// One box. `area`: where it's drawn; `shape_box`: the box the rounded/feathered shape is measured from.
+    /// cols: top-left, top-right, bottom-left, bottom-right.
+    #[allow(clippy::too_many_arguments)]
+    fn quad(&mut self, area: Rect, uv: [f32; 4], cols: [Rgba; 4], shape_box: Rect, s: Shape, kind: i32, tex: i32) {
+        // (A gradient's see-through stretch paints nothing, but the GPU would still go over every pixel of it.)
+        if self.alpha <= 0.002 || area.w <= 0.0 || area.h <= 0.0 || cols.iter().all(|c| c.3 <= 0.0) {
+            return;
+        }
+        let c = area.and(&self.clip);
+        if c.w <= 0.0 || c.h <= 0.0 {
+            return;
+        }
+        if !self.batch(kind, tex) {
+            return;
+        }
         let tx0 = (c.x - area.x) / area.w;
         let tx1 = (c.r() - area.x) / area.w;
         let ty0 = (c.y - area.y) / area.h;
@@ -360,5 +368,79 @@ impl Gfx {
     }
     pub fn glyphs(&mut self, page: u32, r: Rect, uv: [f32; 4], tint: Rgba) {
         self.quad(r, uv, [tint; 4], r, Shape { r: 0.0, f: 0.0, ring: 0.0, mode: 1.0 }, TEXT, page as i32);
+    }
+
+    /// A box with four free corners (top-left, top-right, bottom-left, bottom-right), for slanted edges. It has no soft
+    /// edge of its own and ignores `push_clip`.
+    fn slant(&mut self, at: [(f32, f32); 4], uv: [(f32, f32); 4], cols: [Rgba; 4], mode: f32, kind: i32, tex: i32) {
+        if self.alpha <= 0.002 || cols.iter().all(|c| c.3 <= 0.0) || !self.batch(kind, tex) {
+            return;
+        }
+        for i in 0..4 {
+            self.v.extend_from_slice(&[at[i].0.to_bits(), at[i].1.to_bits(), uv[i].0.to_bits(), uv[i].1.to_bits(), 0, 0, 0, 0, 0, 0, 0, mode.to_bits()]);
+            self.v.push(cols[i].pack(self.alpha));
+        }
+    }
+    /// The corners of `r` with its top-left and bottom-right cut off `k` px in, moved `d` px inwards; clockwise from
+    /// the top edge's left end (so edges 2 and 5 are the slanted ones).
+    fn cut_points(r: Rect, k: f32, d: f32) -> [(f32, f32); 6] {
+        let r = r.grow(-d);
+        let k = (k - d * 0.5858).max(0.0);
+        [(r.x + k, r.y), (r.r(), r.y), (r.r(), r.b() - k), (r.r() - k, r.b()), (r.x, r.b()), (r.x, r.y + k)]
+    }
+    fn cut_box(&mut self, r: Rect, uv: [f32; 4], k: f32, c: Rgba, mode: f32, kind: i32, tex: i32) {
+        // One px inside: `cut_ring` covers the edge, slanted steps and all.
+        let [a, b, br, bl, l, tl] = Self::cut_points(r, k, 1.0);
+        let at = |p: (f32, f32)| (uv[0] + (uv[2] - uv[0]) * (p.0 - r.x) / r.w, uv[1] + (uv[3] - uv[1]) * (p.1 - r.y) / r.h);
+        let (tr, lb) = ((b.0, tl.1), (l.0, br.1));
+        for q in [[a, b, tl, tr], [tl, tr, lb, br], [lb, br, l, bl]] {
+            self.slant(q, [at(q[0]), at(q[1]), at(q[2]), at(q[3])], [c; 4], mode, kind, tex);
+        }
+    }
+    /// A box with its top-left and bottom-right corners cut off (`k` px). Draw `cut_ring` over it: that's its edge.
+    pub fn cut(&mut self, r: Rect, k: f32, c: Rgba) {
+        self.cut_box(r, [0.0; 4], k, c, 0.0, PLAIN, 0);
+    }
+    /// A picture in the same shape.
+    pub fn cut_image(&mut self, id: u32, r: Rect, uv: [f32; 4], k: f32, tint: Rgba) {
+        self.cut_box(r, uv, k, tint, 1.0, IMAGE, id as i32);
+    }
+    /// The edge of a cut box, `width` px wide just inside `r` (on whole pixels; the slants are smoothed).
+    pub fn cut_ring(&mut self, r: Rect, k: f32, width: f32, c: Rgba) {
+        let none = c.alpha(0.0);
+        // (from, to, colours, for the slants?) A slant fades over a pixel on each side and is as wide as the rest.
+        let bands = [(0.0, width, c, c, false), (-0.5, 0.5, none, c, true), (0.5, width - 0.5, c, c, true), (width - 0.5, width + 0.5, c, none, true)];
+        for (d0, d1, c0, c1, slants) in bands {
+            let (o, i) = (Self::cut_points(r, k, d0), Self::cut_points(r, k, d1));
+            for e in 0..6 {
+                if slants == (e == 2 || e == 5) {
+                    let n = (e + 1) % 6;
+                    self.slant([o[e], o[n], i[e], i[n]], [(0.0, 0.0); 4], [c0, c0, c1, c1], 0.0, PLAIN, 0);
+                }
+            }
+        }
+    }
+    /// A smooth line through points, `w` px wide. For lines that run mostly one way: each stretch is a box of its own.
+    pub fn stroke(&mut self, pts: &[(f32, f32)], w: f32, c: Rgba) {
+        let none = c.alpha(0.0);
+        let normal = |a: (f32, f32), b: (f32, f32)| {
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l = libm::sqrtf(dx * dx + dy * dy).max(0.001);
+            (-dy / l, dx / l)
+        };
+        let n = pts.len();
+        // Each point's own direction, from its neighbours, so stretches share their ends.
+        let at = |i: usize, d: f32| {
+            let m = normal(pts[i.saturating_sub(1)], pts[(i + 1).min(n - 1)]);
+            (pts[i].0 + m.0 * d, pts[i].1 + m.1 * d)
+        };
+        let (solid, edge) = ((w / 2.0 - 0.5).max(0.0), w / 2.0 + 0.5);
+        for i in 1..n {
+            for (d0, d1, c0, c1) in [(-edge, -solid, none, c), (-solid, solid, c, c), (solid, edge, c, none)] {
+                if d1 > d0 {
+                    self.slant([at(i - 1, d0), at(i, d0), at(i - 1, d1), at(i, d1)], [(0.0, 0.0); 4], [c0, c0, c1, c1], 0.0, PLAIN, 0);
+                }
+            }
+        }
     }
 }

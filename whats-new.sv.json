@@ -1,4 +1,13 @@
 {
+  "2026-12-25-tv-who": {
+    "title": "Nya Vem tittar? på tv:n",
+    "items": {
+      "Who’s watching? has a new look": {
+        "title": "Vem tittar? har fått ett nytt utseende",
+        "text": "Skärmen där du väljer profil på tv:n är lugnare och lättare att läsa, och en linje under raden visar vem du är på väg att välja. Knapparna sitter där de satt. Tv:n får det nästa gång Lilin startar eller uppdaterar sig."
+      }
+    }
+  },
   "2026-12-24-stuck-loading": {
     "title": "Mindre fixar",
     "items": {
