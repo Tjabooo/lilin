@@ -2587,7 +2587,7 @@ function notOutMessage(title, rel) {
 // background: nobody is about to watch it (Save for later / Follow, the episodes after one being watched); else a
 // film or single episode is a first-time watch (cold-start.js). onAdded(hash): each torrent the job adds.
 // viewer (viewerOf): who it's for, from the request that asked; null for background work (no budget).
-async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null, besides = null, extraUhd = false } = {}) {
+async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null, besides = null, extraUhd = false, overSd = false } = {}) {
   if (!QBIT_URL) throw new HttpError(503, 'Downloads aren’t connected. Add QBIT_URL to .env and restart.');
   const type = body.type === 'tv' ? 'tv' : 'movie';
   const tmdbId = Number(body.tmdbId);
@@ -2681,6 +2681,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
     haveEpisodes: async (key, n, ctx) => {
       const have = await haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId, except: besides ? new Set([String(besides).toLowerCase()]) : null });
+      if (overSd) return Object.assign(new Set(have.queued), { queued: have.queued }); // the soft copy here doesn't count
       return extraUhd ? have.uhd : have;
     },
     finishedEpisodes: (n) => new Set(accounts.database().prepare('SELECT DISTINCT episode FROM watch_log WHERE user_id = ? AND title_key = ? AND season = ? AND finished = 1 AND episode IS NOT NULL')
@@ -2708,6 +2709,26 @@ async function filmQualityHere(tmdbId, user) {
   if (!here.length) throw new HttpError(409, 'This film isn’t on the server yet.');
   if (here[0].quality === '2160p') throw new HttpError(409, 'This film is already here in 4K.');
   return here[0];
+}
+// "Get a sharper copy" on an episode (the TV's Quality menu): a 4K copy of just that one beside the copy that's here
+// (1080p when it's here in 720p or less). Nothing is replaced, unlike Upgrade quality, so anyone who may download can
+// ask, whoever else has the episode; the same rules as the 4K copies Keep ahead fetches (screen, line, disk, no remux).
+async function sharperEpisode(user, body, viewer) {
+  const tmdbId = Number(body.tmdbId), seasonNo = Number(body.season), episode = Number(body.episodes?.[0]);
+  if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0 || !Number.isInteger(seasonNo) || !Number.isInteger(episode)) throw new HttpError(400, 'Which episode?');
+  const details = await tmdb(`/tv/${tmdbId}`);
+  if (anime.isAnimeDetails(details)) throw new HttpError(409, 'Anime hardly ever comes sharper than this.');
+  const key = shows.showKey(details.name || '');
+  const ranks = ((await libraryVisibleItems(await scanLibrary(), user)) || [])
+    .filter((i) => i.season === seasonNo && i.episode != null && (i.episode === episode || season.episodesIn(i.file, seasonNo).includes(episode)) && ofShowItem(i, key, tmdbId))
+    .map((i) => LIFT_RANK[versions.qualityOf(i.file) || '1080p']);
+  if (!ranks.length) throw new HttpError(409, 'This episode isn’t on the server yet.');
+  const best = Math.max(...ranks);
+  if (best >= LIFT_RANK['2160p']) throw new HttpError(409, 'This episode is already here in 4K.');
+  const uhd = best >= LIFT_RANK['1080p'];
+  const quality = uhd ? '2160p' : '1080p';
+  return startSmartFor(user, { type: 'tv', tmdbId, season: seasonNo, episodes: [episode], screen: 'uhd', prefer: quality, quality },
+    { background: true, viewer, onAdded: addFollowUp, extraUhd: uhd, overSd: !uhd });
 }
 // A copy too small for its picture: a 1080p (or lower) film under 5 Mbit/s over its running time (minutes) looks
 // soft on a TV (YTS: ~2.6 Mbit/s). Unknown size or running time: not thin. public/app.js thinCopy says the same.
@@ -8678,13 +8699,15 @@ async function handleApi(req, res, url) {
     if (forId != null && (!user.isOwner || !target)) throw new HttpError(user.isOwner ? 404 : 403, user.isOwner ? 'That person isn’t on Lilin.' : 'Only an owner can download for someone else.');
     // Not the owner's screen or line: 4K when asked for (prefer), else what a background download takes.
     const { asServer, forUser, hevc, mbps, screen, ...rest } = body;
+    const sharper = body.sharper === true && body.type === 'tv';
     const { id, title, type, season: seasonNo, episodes, upgrade, forServer } = target
       ? await startSmartFor(target, { ...rest, ...(rest.prefer ? { screen: 'uhd' } : {}) }, { background: true, onAdded: addFollowUp })
+      : sharper ? await sharperEpisode(user, body, await viewerOf(req, user, body))
       : await startSmartFor(user, body, { viewer: await viewerOf(req, user, body) });
     const what = type === 'tv'
       ? `${title} season ${seasonNo}${episodes?.length ? `, ${episodes.length === 1 ? `episode ${episodes[0]}` : `${episodes.length} episodes`}` : ''}` : title;
     // The server's download (an owner's Download without playing) is Lilin's line in Activity, not theirs.
-    activity.record(forServer ? SYSTEM : req, upgrade ? 'upgrade' : 'download', target ? `${what} for ${target.name}` : what, forServer ? { user: 'Lilin' } : {});
+    activity.record(forServer ? SYSTEM : req, upgrade || (sharper && !target) ? 'upgrade' : 'download', target ? `${what} for ${target.name}` : what, forServer ? { user: 'Lilin' } : {});
     return sendJson(res, 202, { id });
   }
   if ((m = p.match(/^\/api\/downloads\/smart\/([a-f0-9]{12})$/))) {

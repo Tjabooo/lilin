@@ -300,6 +300,8 @@ pub struct Player {
     sharper_job: String,
     sharper_polls: u32,
     sharper_note: String,
+    /// It found one: an episode moves to it too once it's here (films always do).
+    sharper_coming: bool,
     sid: u32,
     f: Value,
     start_at: f64,
@@ -460,6 +462,7 @@ impl Player {
             sharper_job: String::new(),
             sharper_polls: 0,
             sharper_note: String::new(),
+            sharper_coming: false,
             sid,
             f,
             start_at: at,
@@ -835,7 +838,7 @@ impl Player {
     fn try_upgrade(&mut self, cx: &mut Cx) {
         let key = self.upgrade_key();
         let uhd = crate::platform::play_variant().split('&').next() == Some("browser-hevc");
-        if key.is_empty() || self.strip.is_some() || self.asking.is_some() || !uhd || self.adaptive || crate::util::has(&self.f, "season") || !self.playing || self.ended || self.upgrading.is_some() || cx.upgraded.contains(&key) {
+        if key.is_empty() || self.strip.is_some() || self.asking.is_some() || !uhd || self.adaptive || (crate::util::has(&self.f, "season") && !self.sharper_coming) || !self.playing || self.ended || self.upgrading.is_some() || cx.upgraded.contains(&key) {
             return;
         }
         let Some(item) = cx.state.library.iter().find(|x| s(x, "versionKey") == key).cloned() else {
@@ -858,7 +861,16 @@ impl Player {
             s(v, "mediaKey") != s(&self.f, "mediaKey") && s(v, "id") != s(&self.f, "id") && !crate::util::b(v, "converting")
                 && upgrade_rank(s(v, "versionQuality")).is_some_and(|r| r > here) && !(dv && !hdr)
         });
-        let Some(v) = pick else { return };
+        let Some(v) = pick else {
+            // Asked for a sharper copy: look now and then whether it's here (every 2 minutes).
+            if self.sharper_coming {
+                self.upgrade_looks += 1;
+                if self.upgrade_looks % 6 == 0 {
+                    cx.load_library(None);
+                }
+            }
+            return;
+        };
         cx.upgraded.push(key);
         cx.get(&alloc::format!("/api/play-link?kind=lib&id={}&variant={}", crate::util::enc(s(&v, "id")), crate::platform::play_variant()), self.sid, UPGRADE_LINK);
         self.upgrading = Some(v);
@@ -1460,7 +1472,7 @@ impl Player {
             items.push(MenuItem { head: false, note: false, label, on: idx == current, act: MenuAct::Audio(idx as i32) });
         }
     }
-    /// Films only: Quality lists the copies here (when there's more than one) and Get a sharper copy (below 4K).
+    /// Quality lists the copies of this film or episode (when there's more than one) and Get a sharper copy (below 4K).
     fn quality_items(&mut self, cx: &mut Cx, items: &mut Vec<MenuItem>) {
         self.versions.clear();
         let key = self.upgrade_key();
@@ -1475,7 +1487,10 @@ impl Player {
         }
         let rank = |v: &Value| if i(v, "sourceHeight").unwrap_or(0) >= 2000 { 4 } else { upgrade_rank(s(v, "versionQuality")).unwrap_or(2) };
         let best = self.versions.iter().map(rank).max().unwrap_or(2).max(rank(&self.f));
-        let dubbed = crate::util::b(&self.f, "versionDubbed");
+        // (An episode's sharper copy comes without the dub, so a dubbed one isn't offered it.)
+        let dubbed = crate::util::b(&self.f, "versionDubbed")
+            || crate::util::has(&self.f, "season") && (crate::util::b(&self.f, "hasDub") || crate::util::b(&self.f, "dubGrafted"))
+            || !cx.state.can_download();
         if self.versions.len() < 2 && (best >= 4 || dubbed) {
             return;
         }
@@ -1498,14 +1513,20 @@ impl Player {
         }
     }
     fn get_sharper(&mut self, cx: &mut Cx) {
-        let tmdb = crate::util::id(&self.f, "tmdbId");
-        if tmdb.is_empty() || tmdb == "0" {
-            cx.toast(t!("Lilin doesn’t know which film this is, so it can’t look for another copy."));
+        let episode = crate::util::has(&self.f, "season");
+        let tmdb = if episode { show_tmdb(cx, &self.f) } else { crate::util::id(&self.f, "tmdbId").parse::<i64>().unwrap_or(0) };
+        if tmdb <= 0 {
+            cx.toast(if episode { t!("Lilin doesn’t know which show this is, so it can’t look for another copy.") } else { t!("Lilin doesn’t know which film this is, so it can’t look for another copy.") });
             return;
         }
         self.sharper_note = String::from(t!("Looking for a sharper copy…"));
         cx.toast(&self.sharper_note.clone());
-        let body = serde_json::json!({ "type": "movie", "tmdbId": tmdb.parse::<i64>().unwrap_or(0), "upgrade": true, "screen": "uhd" });
+        // An episode: just this one, as another version beside the copy that's here (server.js sharperEpisode).
+        let body = if episode {
+            serde_json::json!({ "type": "tv", "tmdbId": tmdb, "season": i(&self.f, "season"), "episodes": [i(&self.f, "episode")], "sharper": true, "screen": "uhd" })
+        } else {
+            serde_json::json!({ "type": "movie", "tmdbId": tmdb, "upgrade": true, "screen": "uhd" })
+        };
         cx.post("/api/downloads/smart", body, self.sid, SHARPER);
     }
     fn menu_move(&mut self, d: isize) {
@@ -2344,7 +2365,10 @@ impl Screen for Player {
                     }
                     return;
                 }
-                let msg = String::from(if s(&res.json, "message").is_empty() { s(&res.json, "error") } else { s(&res.json, "message") });
+                self.sharper_coming = matches!(s(&res.json, "outcome"), "started" | "partial" | "queued");
+                let msg = if self.sharper_coming && crate::util::has(&self.f, "season") {
+                    String::from(t!("A sharper copy of this episode is on its way. Lilin switches to it when it has downloaded."))
+                } else { String::from(if s(&res.json, "message").is_empty() { s(&res.json, "error") } else { s(&res.json, "message") }) };
                 if !msg.is_empty() {
                     cx.toast(&msg);
                     self.sharper_note = msg;

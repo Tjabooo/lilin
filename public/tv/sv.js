@@ -93,6 +93,8 @@ window.LilinTvStrings = {
   'Looking for a sharper copy…': 'Letar efter en skarpare kopia…',
   'Couldn’t look for a sharper copy: {0}': 'Kunde inte leta efter en skarpare kopia: {0}',
   'Lilin doesn’t know which film this is, so it can’t look for another copy.': 'Lilin vet inte vilken film det här är, så den kan inte leta efter en annan kopia.',
+  'Lilin doesn’t know which show this is, so it can’t look for another copy.': 'Lilin vet inte vilken serie det här är, så den kan inte leta efter en annan kopia.',
+  'A sharper copy of this episode is on its way. Lilin switches to it when it has downloaded.': 'En skarpare kopia av avsnittet är på väg. Lilin byter till den när den har laddats ner.',
   'Switched to {0}.': 'Bytte till {0}.',
   'That copy can’t be opened right now: {0}': 'Den kopian går inte att öppna just nu: {0}',
   'Back: close': 'Tillbaka: stäng',
