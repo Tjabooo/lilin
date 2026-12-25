@@ -289,7 +289,7 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     rec.trail.look();
     if (rec.trail.version !== rec.sentTrail && at - lookedAt > 30_000) { lookedAt = at; flush(); }
   });
-  on('ratechange', () => rec.trail.rated());
+  on('ratechange', () => rec.trail.rated(video.dataset?.hold));
   on('seeking', (t, at) => { rec.trail.seeked(); t.seek(at); });
   on('seeked', (t, at) => t.seek(at));
   on('canplay', (t, at) => { if (video.paused) rec.trail.endStall('pause'); t.canplay(at, video.paused); });

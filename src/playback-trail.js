@@ -104,7 +104,7 @@ export function trailLines(trail, { startedAt, others = () => 0, needs = null } 
     else if (e.k === 'crawl') bits.push(`PLAYED SLOWLY ${span(e.ms || 0)} (${Math.round((e.speed ?? 0) * 100)}%)`);
     else if (e.k === 'resume') bits.push(`back after a pause of ${span(e.ms || 0)}`);
     else if (e.k === 'switch') bits.push(`switched${e.to ? ` to ${e.to}` : ''}: ${SWITCHED[e.why] || '?'}`, e.mbps && `${e.mbps} Mbps assumed`);
-    else if (e.k === 'speed') bits.push(`stood still ${Math.round(e.ms || 0)} ms as the speed went to ${e.rate ?? '?'}×`, `buffer ${e.buf ?? '?'} s`);
+    else if (e.k === 'speed') bits.push(`stood still ${Math.round(e.ms || 0)} ms as the speed went to ${e.rate ?? '?'}×`, e.what && `hold: ${e.what}`, `buffer ${e.buf ?? '?'} s`);
     else if (e.k === 'net') bits.push(`connection ${e.what || '?'}`, e.type);
     else if (e.k === 'cast') bits.push(`TV ${e.what || '?'}`);
     else if (e.k === 'hls') bits.push(`stream trouble: ${e.what || '?'}${e.code ? ` ${e.code}` : ''}${e.fatal ? ' (fatal)' : ''}`);

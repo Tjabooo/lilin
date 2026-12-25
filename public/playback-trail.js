@@ -113,18 +113,19 @@ export function createTrail({ video, now, opened = now(), type = () => 'original
     settle,
     // The speed changed: the longest time without a new frame right after it. A window with two speeds in it says
     // nothing about slow playback (a hold for 2× read as "played at 50%"), so that one starts over.
-    rated() {
+    // what: how a hold for 2× treated the sound (player-qol.js try-out); then smooth changes are written down too.
+    rated(what = null) {
       const rate = video.playbackRate, big = Math.abs(rate - rateWas) >= RATE_STEP;
       rateWas = rate; win = null;
       if (!big || !(rate > 0) || video.paused || !video.requestVideoFrameCallback) return;
-      const mine = ++rateRun, from = now(), data = { ...around(), rate };
+      const mine = ++rateRun, from = now(), data = { ...around(), rate, ...(what && { what }) };
       let last = from, gap = 0;
       const frame = () => {
         if (mine !== rateRun || video.paused || video.seeking || hidden()) return;
         const at = now();
         gap = Math.max(gap, at - last); last = at;
         if (at - from < RATE_WATCH_MS) video.requestVideoFrameCallback(frame);
-        else if (gap >= RATE_GAP_MS) add('speed', { ms: Math.round(gap), ...data }, { at: from });
+        else if (what || gap >= RATE_GAP_MS) add('speed', { ms: Math.round(gap), ...data }, { at: from });
       };
       video.requestVideoFrameCallback(frame);
     },

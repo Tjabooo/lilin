@@ -7551,7 +7551,7 @@ function capturePlayback(session = current) {
   if (!session?.ready && session?.sourceSnapshot) return { ...session.sourceSnapshot };
   return { url: video.currentSrc || video.src, time: spotNow(session), playing: !video.paused && !video.ended,
     hlsSourceUrl: session?.hlsSourceUrl, quality: session?.quality,
-    muted: video.muted, volume: video.volume, rate: video.playbackRate || 1 };
+    muted: video.muted && !holdSpeed.quiet(), volume: video.volume, rate: video.playbackRate || 1 };
 }
 function restorePlayback(snapshot) {
   if (Number.isFinite(snapshot.time)) video.currentTime = Math.max(0, Math.min(snapshot.time, Number.isFinite(video.duration) ? Math.max(0, video.duration - .05) : snapshot.time));
@@ -9571,7 +9571,7 @@ const helpEl = $('#player-help');
 // the recap/intro/credits map on the seek bar, and the Ambient glow switch in the cog. They follow the video's own
 // events (a new video, the time moving), so the code that loads a video doesn't have to tell them anything.
 // Not in a room (everyone plays in step there), on live TV, or on a Play now stream (2× would outrun the download).
-const holdSpeed = createHoldSpeed({ h, video, stage, host: playerEl, onTap: () => { togglePlay(true); showPlayerUi(); },
+const holdSpeed = createHoldSpeed({ h, video, stage, host: playerEl, onTap: () => { togglePlay(true); showPlayerUi(); }, quietTry: () => prefs().tryout === 'hold-quiet',
   can: () => Boolean(current?.ready) && !current.live && current.kind !== 'part' && !party && !video.paused && !video.ended && video.playbackRate > 0
     && seeking == null && !menuOpen() && !inPip() && !audioCasting() && !gettingReady.active() && !playerEl.classList.contains('is-credits') });
 const seekMap = createSeekMap({ h, video, seekEl, fmtTime,
@@ -9917,6 +9917,7 @@ try {
 } catch { /* blocked */ }
 
 function updateVolume() {
+  if (holdSpeed.quiet()) return; // silent for as long as the hold lasts: nothing to show or remember
   const level = video.muted ? 0 : video.volume;
   muteBtn.replaceChildren(icon(level === 0 ? 'muted' : level < 0.5 ? 'volume' : 'volumeHigh'));
   muteBtn.setAttribute('aria-label', video.muted ? T('Unmute (M)') : T('Mute (M)'));
