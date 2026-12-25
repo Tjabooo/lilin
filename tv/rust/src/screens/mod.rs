@@ -9,7 +9,6 @@ pub mod live;
 pub mod options;
 pub mod pair;
 pub mod person;
-pub mod pick;
 pub mod player;
 pub mod previews;
 pub mod profiles;

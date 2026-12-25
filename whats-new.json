@@ -93,11 +93,6 @@
       },
       {
         "kind": "new",
-        "title": "Pick for me",
-        "text": "Can’t decide? Choose Pick for me at the top of the TV app, say how much time you’ve got, and you get three things that fit."
-      },
-      {
-        "kind": "new",
         "title": "An Anime tab on the TV",
         "text": "If you watch anime, the TV app has a tab for it. You can always show it, or never: then anime stays out of the other rows on the TV too. It’s in Settings, under Discover."
       },
@@ -150,6 +145,11 @@
         "kind": "improved",
         "title": "Lighter on slow TVs",
         "text": "The TV app loads fewer and smaller pictures while you browse, and lets go of most of them when a video starts, so the TV has more memory left for the video. The big picture at the top now waits until you stop on a title."
+      },
+      {
+        "kind": "fix",
+        "title": "Skip intro on films",
+        "text": "On some films, like The Cat in the Hat, Skip intro jumped past the start of the story too. It now stops right before the first thing anyone says. This goes for the website and phones as well."
       }
     ]
   },
@@ -226,6 +226,11 @@
         "kind": "fix",
         "title": "Starting Lilin on the TV looks smoother",
         "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then it sinks and stretches out as the profiles fade in."
+      },
+      {
+        "kind": "improved",
+        "title": "Loading looks better on TV",
+        "text": "Instead of the word “Loading…”, you now see the outline of what’s coming, with a light running along the line under it. When you start a video, its picture, logo and episode are on screen while it loads, along with the time it picks up from. While Lilin fetches something new, the line fills up as it gets closer. If a video stops to load, there’s a small line in the middle instead of a box."
       },
       {
         "kind": "new",

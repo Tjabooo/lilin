@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { creditsStart, chapterMarks, lastDialogueEnd, creditsGuess, creditsGuessFromSrt, longCredits, creditsSongStart, creditsFor, introFor, introChapter, agreeIntro, initCredits, fingerprint, matchEndings, matchOpenings, RATE, HOP,
+import { creditsStart, chapterMarks, lastDialogueEnd, creditsGuess, creditsGuessFromSrt, longCredits, creditsSongStart, creditsFor, introFor, introChapter, filmIntro, agreeIntro, initCredits, fingerprint, matchEndings, matchOpenings, RATE, HOP,
   recapChapter, saysPreviously, recapSpan, matchClips, recapFromSubtitles } from '../src/credits.js';
 
 const info = (title, start = '1900') => ({ format: { duration: '2100' }, chapters: [{ start_time: start, tags: { title } }] });
@@ -127,6 +127,18 @@ test('opening chapters give the intro; other labels and odd lengths do not', () 
   assert.equal(at('Intro', 95, 100), null, 'a 5 s card is not an intro');
   assert.equal(at('Intro', 95, 400), null, 'five minutes is not an intro');
   assert.equal(at('Intro', 1200, 1290), null, 'not in the first third');
+});
+
+test('a film\'s Main Titles chapter is only skipped up to the first spoken line', () => {
+  const srt = (...lines) => lines.map(([a, b, text], i) => `${i + 1}\n00:${a},000 --> 00:${b},000\n${text}`).join('\n\n');
+  const intro = { start: 0, end: 139.681 };
+  const story = ['01:14', '01:18', 'There are gajillions\nof stories of mischief and fun,'];
+  assert.deepEqual(filmIntro(intro, srt(['00:05', '00:08', '[MUSIC]'], ['00:20', '00:25', '♪ La la la ♪'], story, ['50:00', '50:02', 'Bye.'])), { start: 0, end: 73 });
+  assert.deepEqual(filmIntro(intro, srt(['03:00', '03:02', 'Hello.'])), intro, 'nobody speaks in it');
+  assert.equal(filmIntro(intro, srt(['00:04', '00:08', 'Once upon a time'], story)), null, 'the story starts at once');
+  assert.equal(filmIntro({ start: 60, end: 140 }, srt(['00:58', '01:03', 'Run!'], story)), null, 'someone is speaking as it starts');
+  assert.equal(filmIntro(intro, ''), null, 'no subtitles');
+  assert.equal(filmIntro(null, srt(story)), null);
 });
 
 test('an OP chapter beats a cold open labelled Intro before it', () => {

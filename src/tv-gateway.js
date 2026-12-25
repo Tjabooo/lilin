@@ -54,13 +54,13 @@ const SIGNED_IN = [
   /^\/api\/watch\/[A-Za-z0-9_-]{24}\/(heartbeat|leave|join|control|play-link|part-status)$/,
   /^\/api\/watch\/(open|parties)$/, // Watch Together: rooms this person may join
   /^\/api\/watchlist$/, // My list: the row, and the button on a title page
-  /^\/api\/me\/fits$/, // Pick for me (src/time-plan.js)
   /^\/api\/tv\/settings$/, // the few account settings the TV's Settings may change
   /^\/api\/reviews$/, // a film or show's reviews on its title page (59a62ef)
   /^\/api\/tv\/open$/, // a title page someone sends to this TV from their phone (src/tv-open.js)
   /^\/api\/tv\/for-you$/, // Discover's For you rows (src/tv-for-you.js)
   /^\/api\/tv\/screensaver$/, // the library screensaver's slides (src/screensaver.js)
   /^\/api\/client\/report$/, // public/tv-rs/host.js: why the TV app stopped (only logged)
+  /^\/api\/activity\/exit$/, // the player, on close: where someone left a video (Activity)
   /^\/api\/pulse\/beacon$/, // how a video played on this TV (tv/rust/src/health.rs), when TV_REPORTS is on
   /^\/api\/avatar\/\d{1,9}$/, // profile pictures on Who's watching? (screens/profiles.rs); the initial showed instead
 ];

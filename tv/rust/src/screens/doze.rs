@@ -129,7 +129,7 @@ impl Screen for Dozed {
         let words = alloc::format!("{} {}", line(&self.offer), t!("Go back to there?"));
         cx.tx.para(&mut cx.g, display(38.0, 700), &words, x, r.y + 96.0, w, 3, 48.0, ui::paper());
         if self.busy {
-            ui::ripple(cx, r.x + r.w / 2.0, r.b() - 96.0, 200.0);
+            ui::hold_on(cx, r.b() - 130.0, t!("Loading…"), false);
         } else {
             self.lit.focus(self.choice as u64 + 1);
             self.lit.step(cx);

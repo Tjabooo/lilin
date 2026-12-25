@@ -334,3 +334,19 @@ test('a season under another name of the show counts as here, so Download doesn\
   assert.equal(job.outcome, 'have', JSON.stringify(job));
   assert.equal(state.adds, 0);
 });
+
+test('Get a sharper copy on an episode looks past the copy that is here, and refuses what is 4K already', { timeout: 45000 }, async (t) => {
+  const { state, request, file } = await fixture(t);
+  state.season = [1, 2, 3, 4].map((n) => ({ episode_number: n, name: `E${n}`, air_date: '2020-01-01' }));
+  await file('Example.Show.S01E01.1080p.WEB.mp4'); await file('Example.Show.S01E02.2160p.WEB.mp4'); await file('Example.Show.S01E03.480p.WEB.mp4');
+  const ask = (episode, status, extra = { sharper: true }) => request('/api/downloads/smart', { type: 'tv', tmdbId: 42, season: 1, episodes: [episode], screen: 'uhd', ...extra }, 'owner@test.local', status);
+  const ended = async ({ id }) => {
+    for (;;) { const job = await request(`/api/downloads/smart/${id}`, undefined, 'owner@test.local'); if (job.state !== 'running') return job; await new Promise((r) => setTimeout(r, 100)); }
+  };
+  assert.equal((await ended(await ask(1, 202, {}))).outcome, 'have', 'a plain Download is happy with the 1080p copy');
+  assert.notEqual((await ended(await ask(1, 202))).outcome, 'have', '1080p here: a 4K one is searched for');
+  assert.notEqual((await ended(await ask(3, 202))).outcome, 'have', '480p here: a 1080p one is searched for');
+  assert.match((await ask(2, 409)).error, /already here in 4K/);
+  assert.match((await ask(4, 409)).error, /isn’t on the server/);
+  assert.equal(state.deletes.length, 0, 'the copy that is here stays');
+});

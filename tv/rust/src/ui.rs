@@ -1,5 +1,6 @@
 //! Lilin's look on the TV (docs/design/revamp.md): a velvet room lit from above, Bricolage Grotesque for
 //! titles, the gold bulb for focus and progress only. Shared pieces every screen draws with.
+use crate::t;
 use crate::gfx::{hex, rect, Rect, Rgba, SCREEN};
 use crate::img;
 use crate::text::{body, display, Font};
@@ -514,24 +515,120 @@ pub fn panel(cx: &mut Cx, r: Rect) {
     cx.g.cut_ring(r, 32.0, 2.0, edge(0.2));
 }
 
-/// "Loading…" with a short wave that runs until it's done.
-pub fn loading(cx: &mut Cx, mid: f32, y: f32, label: &str) {
-    let f = body(28.0, 500);
-    cx.tx.draw_center(&mut cx.g, f, label, mid, y, dust());
-    ripple(cx, mid, y + 62.0, 180.0);
+// ---------- waiting ----------
+/// How long the light takes from one side of the screen to the other, in ms.
+const LIGHT_MS: f64 = 2400.0;
+/// How far from its middle it still shines, in px.
+const LIGHT_WIDE: f32 = 460.0;
+/// After this long, a wait says so in words.
+const LONG_WAIT: f64 = 6000.0;
+
+/// Something is being waited for: how far in its drawing is (0..1), and for how long (ms). Nothing shows for the first
+/// moment, so what comes at once doesn't flash by. One clock for the whole screen: everything that waits moves together.
+pub fn waiting(cx: &mut Cx) -> (f32, f64) {
+    let (since, seen) = cx.wait;
+    let since = if cx.now - seen > 1000.0 { cx.now } else { since };
+    cx.wait = (since, cx.now);
+    let age = cx.now - since;
+    // Smooth while it's likely to be over soon, then at a calm rate.
+    if age < 45_000.0 {
+        cx.moving = true;
+    } else {
+        cx.ambient = true;
+    }
+    (smooth(120.0, 480.0, age as f32), age)
 }
-/// A short running wave, `w` px wide: something is on its way.
-pub fn ripple(cx: &mut Cx, mid: f32, y: f32, w: f32) {
-    let ph = (cx.now / 220.0) % (2.0 * core::f64::consts::PI);
-    let n = (w / 6.0) as usize;
-    let pts: alloc::vec::Vec<(f32, f32)> = (0..=n)
-        .map(|i| {
-            let t = i as f32 / n as f32;
-            (mid - w / 2.0 + w * t, y + 9.0 * libm::sinf(t * core::f32::consts::PI) * libm::sinf(w * t / 14.0 - ph as f32))
-        })
-        .collect();
-    cx.g.stroke(&pts, 3.0, bulb());
-    cx.ambient = true;
+/// Where the middle of the light is.
+fn light_x(cx: &Cx) -> f32 {
+    let at = ((cx.now - cx.wait.0).max(0.0) % LIGHT_MS / LIGHT_MS) as f32;
+    -LIGHT_WIDE + (1920.0 + 2.0 * LIGHT_WIDE) * at
+}
+/// How much of the light falls on something with its middle at `x`, 0..1.
+fn lit_at(cx: &Cx, x: f32) -> f32 {
+    1.0 - smooth(0.0, LIGHT_WIDE, libm::fabsf(x - light_x(cx)))
+}
+/// A line of words that isn't here yet.
+pub fn ghost_line(cx: &mut Cx, x: f32, y: f32, w: f32, h: f32) {
+    let l = lit_at(cx, x + w / 2.0);
+    cx.g.cut(rect(x, y, w, h), (h * 0.3).min(12.0), edge(0.08 + 0.10 * l));
+}
+/// A picture or a button that isn't here yet: its shape, brighter as the light passes.
+pub fn ghost_box(cx: &mut Cx, r: Rect, k: f32) {
+    if !cx.g.visible(&r) {
+        return;
+    }
+    let l = lit_at(cx, r.x + r.w / 2.0);
+    cx.g.cut(r, k, deep().mix(curtain(), 0.35 + 0.65 * l));
+    cx.g.cut_ring(r, k, 2.0, edge(0.10 + 0.24 * l));
+}
+/// The wave under a row that's on its way, with the light running along it. Once the row is here it's the same wave, and
+/// the light has settled under the card with the focus.
+pub fn ghost_wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32) {
+    let at = |x: f32| (x, y + high * libm::sinf(x / 30.0));
+    let n = libm::ceilf((x1 - x0) / 12.0).max(1.0) as usize;
+    let pts: alloc::vec::Vec<(f32, f32)> = (0..=n).map(|i| at(x0 + (x1 - x0) * i as f32 / n as f32)).collect();
+    cx.g.stroke(&pts, 2.0, edge(0.2));
+    let mid = light_x(cx);
+    run(cx, mid, 210.0, x0, x1, bulb(), &at);
+}
+/// The same line across the screen when it's known how far along things are: flat and in the accent up to `p`, a wave
+/// from there, and the light runs along all of it (`live`: still going).
+pub fn fill_wave(cx: &mut Cx, y: f32, high: f32, p: f32, live: bool) {
+    let end = 1920.0 * p.clamp(0.0, 1.0);
+    let at = |x: f32| (x, y + high * smooth(end + 12.0, end + 200.0, x) * libm::sinf(x / 30.0));
+    let n = libm::ceilf((1920.0 - end) / 12.0).max(1.0) as usize;
+    let pts: alloc::vec::Vec<(f32, f32)> = (0..=n).map(|i| at(end + (1920.0 - end) * i as f32 / n as f32)).collect();
+    cx.g.stroke(&pts, 2.0, edge(0.2));
+    cx.g.fill(rect(0.0, y - 2.0, end, 4.0), bulb());
+    if live {
+        let mid = light_x(cx);
+        run(cx, mid, 210.0, 0.0, end, paper().alpha(0.85), &at);
+        run(cx, mid, 210.0, end, 1920.0, bulb(), &at);
+    }
+}
+/// The lit stretch of a wave: `half` px each way around `mid`, fading out at both ends.
+fn run(cx: &mut Cx, mid: f32, half: f32, x0: f32, x1: f32, c: Rgba, at: &dyn Fn(f32) -> (f32, f32)) {
+    const PIECES: usize = 28;
+    let step = half * 2.0 / PIECES as f32;
+    for i in 0..PIECES {
+        let a = (mid - half + i as f32 * step).max(x0);
+        let b = (mid - half + (i + 1) as f32 * step).min(x1);
+        if b > a {
+            let far = libm::fabsf((i as f32 + 0.5) / PIECES as f32 * 2.0 - 1.0);
+            cx.g.stroke(&[at(a), at(b)], 4.0, c.alpha(1.0 - far * far));
+        }
+    }
+}
+/// A long wait's own words, at (x, y): nothing before that.
+pub fn still_loading(cx: &mut Cx, f: Font, x: f32, y: f32) {
+    let a = smooth(0.0, 400.0, (cx.now - cx.wait.0 - LONG_WAIT) as f32);
+    if a > 0.0 {
+        cx.tx.draw(&mut cx.g, f, t!("Still loading…"), x, y, dust().alpha(a));
+    }
+}
+/// Waiting with nothing to draw the outline of (a video that has stopped to load): a wave with the light running along
+/// it, and what it's doing in words, in the middle at `y`. `over`: there's a picture behind it, which steps back.
+pub fn hold_on(cx: &mut Cx, y: f32, words: &str, over: bool) {
+    let (a, _) = waiting(cx);
+    let f = body(30.0, 500);
+    let lines = cx.tx.wrap(f, words, 1000.0, 3);
+    cx.g.push_alpha(a);
+    if over {
+        // A soft band across the picture, so it reads over a bright scene. It ends above the player's timeline.
+        let mid = y + 28.0 + lines.len() as f32 * 21.0;
+        let (none, dark) = (deep().alpha(0.0), deep().alpha(0.7));
+        cx.g.vgrad(rect(0.0, mid - 260.0, 1920.0, 520.0), &[(0.0, none), (0.18, dark.alpha(0.3)), (0.38, dark), (0.62, dark), (0.82, dark.alpha(0.3)), (1.0, none)]);
+    }
+    let (x0, x1) = (960.0 - 150.0, 960.0 + 150.0);
+    let swing = |x: f32| (x, y + 20.0 + 9.0 * smooth(0.0, 60.0, (x - x0).min(x1 - x)) * libm::sinf((x - x0) / 15.0));
+    let pts: alloc::vec::Vec<(f32, f32)> = (0..=50).map(|i| swing(x0 + 6.0 * i as f32)).collect();
+    cx.g.stroke(&pts, 2.0, edge(0.4));
+    let at = ((cx.now - cx.wait.0).max(0.0) % 1500.0 / 1500.0) as f32;
+    run(cx, x0 - 70.0 + 440.0 * at, 70.0, x0, x1, bulb(), &swing);
+    for (n, l) in lines.iter().enumerate() {
+        cx.tx.draw_center(&mut cx.g, f, l, 960.0, y + 52.0 + n as f32 * 42.0, paper());
+    }
+    cx.g.pop_alpha();
 }
 
 /// The wave under the row in use: it lies flat, in the accent, below whatever has focus and slides along with it.

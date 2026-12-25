@@ -366,6 +366,16 @@ pub struct Player {
     /// A scene during or after the credits (crate::stinger, from the title page): the pause screen and credits card say so.
     stinger: u8,
     asked_page: bool,
+    /// The title page has answered (or there's none to ask): what's known of the logo is all there is.
+    page_in: bool,
+    /// The picture has moved: from here on a wait is a wait in the middle of something, not the video opening.
+    seen: bool,
+    /// The opening screen (`draw_opening`), and when it was first drawn.
+    cover: Ease,
+    cover_at: f64,
+    /// It took over from Getting it ready: how far it still has to go from that page's layout (1..0), and how far along that was.
+    cover_from: Ease,
+    cover_fill: f32,
     // Android (ExoPlayer) rebuffers and retries by itself, so reopening only throws its buffer away. There the
     // original file plays until the line proves too slow for it (a slow first load, a long or repeated stall, or
     // the player's bandwidth estimate under the video's bitrate); then it moves once to the adaptive stream
@@ -431,6 +441,8 @@ impl Player {
         if cx.sleep.due() {
             cx.sleep = Sleep::Off; // it ran out while nothing was playing
         }
+        let logo = String::from(s(&f, "logo"));
+        let filled = crate::util::f(&f, "filled").map(|v| v as f32);
         let health = crate::health::Health::new(crate::util::f(&f, "pressedAt"));
         let media = if part { String::new() } else { alloc::format!("/api/media/lib/{}", crate::util::enc(s(&f, "id"))) };
         let touch = cx.touch.take().unwrap_or(if cx.auto_chain == 0 { Some((at, host::time())) } else { None });
@@ -515,10 +527,16 @@ impl Player {
             btn_lit: Lit::default(),
             held: false,
             rest_since: 0.0,
-            logo: String::new(),
+            logo,
             backdrop: String::new(),
             stinger: crate::stinger::NONE,
             asked_page: false,
+            page_in: false,
+            seen: false,
+            cover: Ease::at(1.0),
+            cover_at: 0.0,
+            cover_from: Ease::at(if filled.is_some() { 1.0 } else { 0.0 }),
+            cover_fill: filled.unwrap_or(0.0),
             exo: crate::platform::android(),
             adaptive: false,
             framed: false,
@@ -634,6 +652,34 @@ impl Player {
         self.play_tick = if self.playing { Some(t) } else { None };
     }
     fn save(&mut self, cx: &mut Cx, force: bool) {
+        self.save_as(cx, force, false);
+    }
+    /// Near the end, or at the closing credits (the credits card / Up next): leaving there counts as watched.
+    fn done(&self) -> bool {
+        self.ended || self.duration - self.time < logic::DONE_SECONDS || logic::is_next_time(self.time, self.duration, self.credits_at, false)
+    }
+    /// What this is, for the server's own lists (watch time, Activity).
+    fn about(&self) -> Value {
+        let f = &self.f;
+        let title = ["filmTitle", "canonicalTitle", "title"].into_iter().map(|k| s(f, k)).find(|x| !x.is_empty()).unwrap_or("");
+        serde_json::json!({
+            "titleKey": logic::title_key(f),
+            "title": title,
+            "season": f.get("season").cloned().unwrap_or(Value::Null),
+            "episode": f.get("episode").cloned().unwrap_or(Value::Null),
+        })
+    }
+    /// Activity's "stopped watching", with where. A finished one is said by its save; 90 % in is finished, as the server
+    /// counts it (FINISHED_SHARE).
+    fn say_left(&self, cx: &mut Cx) {
+        if self.duration <= 0.0 || self.done() || (cx.auto_chain == 0 && self.time / self.duration >= 0.9) {
+            return;
+        }
+        let exit = serde_json::json!({ "ref": logic::progress_ref(&self.f), "about": self.about(), "time": self.time, "duration": self.duration, "loaded": true });
+        cx.post_quiet("/api/activity/exit", exit);
+    }
+    /// `closing`: the player closes with this save, so Activity takes them off "Watching now" and says where they left.
+    fn save_as(&mut self, cx: &mut Cx, force: bool, closing: bool) {
         if self.duration <= 0.0 || self.unsaved {
             return;
         }
@@ -643,8 +689,7 @@ impl Player {
         }
         self.last_save = t;
         self.count_played();
-        // Near the end, or at the closing credits (the credits card / Up next): leaving there counts as watched.
-        let done = self.ended || self.duration - self.time < logic::DONE_SECONDS || logic::is_next_time(self.time, self.duration, self.credits_at, false);
+        let done = self.done();
         let key = logic::progress_ref(&self.f);
         let wall = host::epoch_ms();
         if let Value::Object(m) = &mut cx.state.progress {
@@ -667,14 +712,6 @@ impl Player {
         }
         let watched_secs = libm::round(self.played * 10.0) / 10.0;
         self.played = 0.0;
-        let f = &self.f;
-        let title = if !s(f, "filmTitle").is_empty() {
-            s(f, "filmTitle")
-        } else if !s(f, "canonicalTitle").is_empty() {
-            s(f, "canonicalTitle")
-        } else {
-            s(f, "title")
-        };
         let mut body = serde_json::json!({
             "ref": key,
             "time": if done { Value::Null } else { Value::from(self.time) },
@@ -682,12 +719,7 @@ impl Player {
             "watched": watched_secs,
             // Up next started it and nobody has pressed a key since (asleep?): not marked finished on the server.
             "auto": cx.auto_chain > 0,
-            "about": {
-                "titleKey": logic::title_key(f),
-                "title": title,
-                "season": f.get("season").cloned().unwrap_or(Value::Null),
-                "episode": f.get("episode").cloned().unwrap_or(Value::Null),
-            }
+            "about": self.about(),
         });
         // Who's there (src/doze.js): the last press and how long ago, or that nobody answered.
         if self.resting {
@@ -695,11 +727,17 @@ impl Player {
         } else if let Some((pos, at)) = self.touch.filter(|_| cx.auto_chain == 0) {
             body["touch"] = serde_json::json!({ "pos": pos, "ago": (t - at).max(0.0) / 1000.0 });
         }
+        // Activity's "Watching now" (the website's nowFacts): paused, or gone. Without it a pause looked like a lost signal.
+        if closing {
+            body["closing"] = Value::from(true);
+        } else if !self.playing {
+            body["paused"] = Value::from(true);
+        }
         cx.post_quiet("/api/me/progress", body);
     }
     /// The same video goes on in another copy: where the last press was goes along.
     fn swap(&mut self, cx: &mut Cx, item: &Value, at: f64) {
-        self.close(cx);
+        self.close_as(cx, false); // they're still watching it
         cx.touch = Some(self.touch);
         play(cx, item, at, true);
     }
@@ -735,7 +773,9 @@ impl Player {
         self.count_played();
         if pause {
             self.health.calm(self.moved_at);
-            self.save(cx, true);
+        }
+        if pause || !self.ended {
+            self.save(cx, true); // playing again too, so Activity doesn't go on saying "Paused"
         }
         self.show_osd(cx, pause);
         self.rest(cx, pause);
@@ -760,6 +800,8 @@ impl Player {
         let id = if tv { show_tmdb(cx, &self.f) } else { crate::util::id(&self.f, "tmdbId").parse::<i64>().unwrap_or(0) };
         if id > 0 {
             cx.get(&alloc::format!("/api/title/{}/{}/page", if tv { "tv" } else { "movie" }, id), self.sid, PAGE);
+        } else {
+            self.page_in = true;
         }
     }
     /// How long a paused video keeps its controls before the pause screen: longer while someone is on the buttons.
@@ -1032,10 +1074,17 @@ impl Player {
         self.auto_left = None;
     }
     fn close(&mut self, cx: &mut Cx) {
+        self.close_as(cx, true);
+    }
+    /// `gone`: they left this video; false when the same one goes on in another copy.
+    fn close_as(&mut self, cx: &mut Cx, gone: bool) {
         if self.closed {
             return;
         }
-        self.save(cx, true);
+        if gone {
+            self.say_left(cx);
+        }
+        self.save_as(cx, true, gone);
         self.closed = true;
         self.health.send(cx, &self.f, self.adaptive, true);
         for t in self.timers {
@@ -1487,11 +1536,11 @@ impl Player {
         }
         let rank = |v: &Value| if i(v, "sourceHeight").unwrap_or(0) >= 2000 { 4 } else { upgrade_rank(s(v, "versionQuality")).unwrap_or(2) };
         let best = self.versions.iter().map(rank).max().unwrap_or(2).max(rank(&self.f));
-        // (An episode's sharper copy comes without the dub, so a dubbed one isn't offered it.)
-        let dubbed = crate::util::b(&self.f, "versionDubbed")
-            || crate::util::has(&self.f, "season") && (crate::util::b(&self.f, "hasDub") || crate::util::b(&self.f, "dubGrafted"))
-            || !cx.state.can_download();
-        if self.versions.len() < 2 && (best >= 4 || dubbed) {
+        // An episode's sharper copy comes without the dub and in 4K: not offered on a dubbed one, or on a TV that can't play it.
+        let uhd = crate::platform::play_variant().split('&').next() == Some("browser-hevc");
+        let no_more = !cx.state.can_download() || crate::util::b(&self.f, "versionDubbed")
+            || crate::util::has(&self.f, "season") && (!uhd || crate::util::b(&self.f, "hasDub") || crate::util::b(&self.f, "dubGrafted"));
+        if self.versions.len() < 2 && (best >= 4 || no_more) {
             return;
         }
         items.push(MenuItem { head: true, note: false, label: String::from(t!("Quality")), on: false, act: MenuAct::None });
@@ -1504,7 +1553,7 @@ impl Player {
                 items.push(MenuItem { head: false, note: false, label, on, act: MenuAct::Version(n) });
             }
         }
-        if best < 4 && !dubbed {
+        if best < 4 && !no_more {
             if self.sharper_note.is_empty() {
                 items.push(MenuItem { head: false, note: false, label: String::from(t!("Get a sharper copy")), on: false, act: MenuAct::Sharper });
             } else {
@@ -1556,6 +1605,80 @@ impl Player {
     /// The menu's focus is on the subtitles' size or style: a sample line shows it when nobody is speaking.
     fn menu_on_look(&self) -> bool {
         self.menu.as_ref().and_then(|m| m.get(self.menu_i)).is_some_and(|m| matches!(m.act, MenuAct::SubSize | MenuAct::SubStyle))
+    }
+    /// While the video opens: what you're about to watch, over its own backdrop, and the light running along the wave.
+    /// It melts into the picture as that starts.
+    fn draw_opening(&mut self, cx: &mut Cx) {
+        let on = !self.seen && self.spinner.is_some();
+        self.cover.set(if on { 1.0 } else { 0.0 });
+        let a = self.cover.step01(cx, 7.0);
+        if a <= 0.0 {
+            return;
+        }
+        if self.cover_at == 0.0 {
+            self.cover_at = cx.now;
+        }
+        self.ask_page(cx);
+        let age = cx.now - self.cover_at;
+        let full = rect(0.0, 0.0, 1920.0, 1080.0);
+        cx.g.push_alpha(a);
+        cx.g.fill(full, ui::deep());
+        let back = if !self.backdrop.is_empty() {
+            self.backdrop.clone()
+        } else {
+            String::from(cx.state.show(s(&self.f, "show")).map(|x| s(x, "backdrop")).unwrap_or(""))
+        };
+        let still = String::from(s(&self.f, "still"));
+        if self.cover_fill > 0.0 && !still.is_empty() {
+            // The picture Getting it ready had, as it had it.
+            super::title::page_backdrop(cx, &still, 0.45);
+        } else if !back.is_empty() {
+            // The size the page before this one already has in memory: a TV about to play a film has better things to load.
+            ui::backdrop_shaded(cx, &ui::tmdb_size(&back, "w780"), full, 0.6, full, &[(0.0, 0.72), (0.5, 0.3), (1.0, 0.1)], &[(0.0, 0.1), (0.45, 0.1), (0.86, 1.0), (1.0, 1.0)]);
+        }
+        // The words go first: the player's own title comes up in the same corner.
+        cx.g.push_alpha(ui::smooth(0.6, 1.0, a));
+        self.cover_from.set(0.0);
+        let was = self.cover_from.step01(cx, 5.0);
+        let line = 920.0 + (super::ready::LINE_Y - 920.0) * was;
+        let x = ui::EDGE;
+        // The name waits a moment for the logo, so it isn't first the one and then the other.
+        let logo = self.logo.clone();
+        let logo_in = !logo.is_empty() && cx.picture(&logo).is_some();
+        let none = self.page_in && (logo.is_empty() || cx.im.failed(&logo));
+        if logo_in || none || age > 2500.0 {
+            let name = file_title(cx, &self.f);
+            let episode = crate::util::has(&self.f, "season");
+            let foot = line - if episode { 108.0 } else { 54.0 };
+            let h = match cx.picture(&logo) {
+                Some(p) if p.w > 0.0 && p.h > 0.0 => p.h * (820.0 / p.w).min(210.0 / p.h),
+                _ => cx.tx.wrap(display(76.0, 700), &name, 1000.0, 2).len() as f32 * 76.0 * 1.02,
+            };
+            super::title::heading(cx, if logo_in { &logo } else { "" }, &name, x, foot - h, 76.0, 1000.0);
+            if episode {
+                cx.tx.draw_fit(&mut cx.g, body(32.0, 700), &episode_line(&self.f), x, foot + 20.0, 1400.0, ui::paper());
+            }
+        }
+        if !self.failed {
+            let (w, _) = ui::waiting(cx);
+            if was > 0.0 {
+                cx.g.push_alpha(was);
+                ui::fill_wave(cx, line, 12.0, self.cover_fill, false);
+                cx.g.pop_alpha();
+            }
+            cx.g.push_alpha(w * (1.0 - was));
+            ui::ghost_wave(cx, 0.0, 1920.0, line, 12.0);
+            let from = self.start_at.max(self.open_at);
+            let words = match self.spinner.as_deref() {
+                Some(l) if l != t!("Loading…") => String::from(l),
+                _ if from > 30.0 => t!("Picking up at {0}…", logic::fmt_time(from)),
+                _ => String::from(t!("Loading…")),
+            };
+            cx.tx.draw_fit(&mut cx.g, body(28.0, 400), &words, x, line + 38.0, 1700.0, ui::dust());
+            cx.g.pop_alpha();
+        }
+        cx.g.pop_alpha();
+        cx.g.pop_alpha();
     }
     fn draw_asking(&mut self, cx: &mut Cx) {
         let choices = self.ask_choices(cx);
@@ -1694,6 +1817,7 @@ impl Screen for Player {
             }
             return;
         }
+        self.draw_opening(cx);
         self.osd.set(if (self.osd_on || self.menu.is_some()) && self.strip.is_none() && self.asking.is_none() { 1.0 } else { 0.0 });
         let o = self.osd.step01(cx, 12.0);
         let mut skipping = false;
@@ -1903,29 +2027,26 @@ impl Screen for Player {
         }
         self.draw_asking(cx);
         // Loading / errors
-        if let Some(sp) = self.spinner.clone() {
+        if let Some(sp) = self.spinner.clone().filter(|_| !self.failed) {
+            // (Not over the pictures you skip along: they say where you're going.)
+            if self.seen && !skipping {
+                ui::hold_on(cx, 490.0, &sp, true);
+            }
+        } else if let Some(sp) = self.spinner.clone() {
             let f = body(32.0, 400);
             let hf = body(26.0, 700);
             let hint = t!("OK: try again   ·   Back: leave");
             let lines = cx.tx.wrap(f, &sp, 1100.0, 3);
-            let mut w = lines.iter().map(|l| cx.tx.width(f, l)).fold(0.0f32, f32::max);
-            if self.failed {
-                w = w.max(cx.tx.width(hf, hint));
-            }
-            let w = w + 72.0;
-            let h = lines.len() as f32 * 42.0 + 40.0 + if self.failed { 56.0 } else { 40.0 };
+            let least = cx.tx.width(hf, hint);
+            let w = lines.iter().map(|l| cx.tx.width(f, l)).fold(least, f32::max) + 72.0;
+            let h = lines.len() as f32 * 42.0 + 96.0;
             let r = rect(960.0 - w / 2.0, 540.0 - h / 2.0, w, h);
             cx.g.cut(r, 18.0, ui::deep().alpha(0.96));
             cx.g.cut_ring(r, 18.0, 2.0, ui::edge(0.2));
             for (n, l) in lines.iter().enumerate() {
-                cx.tx.draw_center(&mut cx.g, f, l, 960.0, r.y + 20.0 + n as f32 * 42.0, if self.failed { ui::alert() } else { ui::paper() });
+                cx.tx.draw_center(&mut cx.g, f, l, 960.0, r.y + 20.0 + n as f32 * 42.0, ui::alert());
             }
-            if self.failed {
-                cx.tx.draw_center(&mut cx.g, hf, hint, 960.0, r.b() - 20.0 - hf.line(), ui::dust());
-            }
-            if !self.failed {
-                ui::ripple(cx, 960.0, r.b() - 30.0, 150.0);
-            }
+            cx.tx.draw_center(&mut cx.g, hf, hint, 960.0, r.b() - 20.0 - hf.line(), ui::dust());
         }
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
@@ -2484,6 +2605,7 @@ impl Screen for Player {
                 }
             }
             PAGE => {
+                self.page_in = true;
                 if let Some(u) = res.json.get("page").and_then(|p| p.get("logo")).map(|l| s(l, "url")) {
                     self.logo = String::from(u);
                 }
@@ -2674,6 +2796,7 @@ impl Screen for Player {
                     self.moved_at = now;
                     if self.buffering_since == 0.0 {
                         self.framed = true;
+                        self.seen = true;
                         // (The spot it was opened at, reported right after the jump there, isn't a picture that moves yet.)
                         let moves = libm::fabs(value - self.open_at * 1000.0) > 1.0;
                         if moves && !self.opening && self.playing && self.health.playing(now) {

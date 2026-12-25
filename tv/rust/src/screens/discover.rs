@@ -125,6 +125,20 @@ impl Hero {
     }
 }
 
+/// A page with a hero and rows on its way: its outline, where everything will be.
+fn ghosts(cx: &mut Cx, kinds: &[Kind]) {
+    let (a, _) = ui::waiting(cx);
+    cx.g.push_alpha(a);
+    ui::ghost_line(cx, ui::EDGE, 184.0, 620.0, 54.0);
+    ui::ghost_line(cx, ui::EDGE, 272.0, 340.0, 18.0);
+    for (n, w) in [980.0, 930.0, 560.0].iter().enumerate() {
+        ui::ghost_line(cx, ui::EDGE, 324.0 + n as f32 * 35.0, *w, 16.0);
+    }
+    cx.g.pop_alpha();
+    ui::still_loading(cx, body(27.0, 400), ui::EDGE, 430.0);
+    browse::ghost_rows(cx, rect(0.0, 490.0, 1920.0, 590.0), display(32.0, 500), 40.0, kinds);
+}
+
 /// The bar over a hero: the screen's name, then pill tabs on the right.
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -132,7 +146,6 @@ enum Tab {
     Live,
     Type(usize),
     Docs,
-    Pick,
     Switch,
     Settings,
 }
@@ -402,7 +415,7 @@ impl Discover {
         }
         v.push(Tab::Docs);
         if self.root {
-            v.extend([Tab::Pick, Tab::Switch, Tab::Settings]);
+            v.extend([Tab::Switch, Tab::Settings]);
         }
         v
     }
@@ -596,7 +609,6 @@ impl Discover {
                 }
                 Tab::Type(n) => String::from(ts[*n].1),
                 Tab::Docs => String::from(t!("Documentaries")),
-                Tab::Pick => String::from(t!("Pick for me")),
                 Tab::Switch => String::from(t!("Switch profile")),
                 Tab::Settings => String::from(t!("Settings")),
             })
@@ -689,7 +701,9 @@ impl Screen for Discover {
         self.rows.on = !self.at_top;
         self.rows.draw(cx, rect(0.0, 490.0, 1920.0, 590.0));
         if self.loading {
-            ui::loading(cx, 960.0, 640.0, t!("Loading Discover…"));
+            // Someone in the middle of something gets that row first.
+            let first = if self.cont_row(cx).is_some() { Kind::Wide } else { Kind::Tile };
+            ghosts(cx, &[first, Kind::Tile]);
         }
         if let Some((h, p)) = self.empty.clone() {
             cx.tx.draw(&mut cx.g, display(64.0, 700), &h, ui::EDGE, 560.0, ui::paper());
@@ -724,10 +738,6 @@ impl Screen for Discover {
                     }
                     Tab::Docs => {
                         let s = Docs::new(cx);
-                        cx.push(Box::new(s));
-                    }
-                    Tab::Pick => {
-                        let s = super::pick::Pick::new(cx);
                         cx.push(Box::new(s));
                     }
                     Tab::Settings => {
@@ -966,7 +976,7 @@ impl Screen for Docs {
         self.rows.on = !self.at_top;
         self.rows.draw(cx, rect(0.0, 490.0, 1920.0, 590.0));
         if self.loading {
-            ui::loading(cx, 960.0, 640.0, t!("Loading documentaries…"));
+            ghosts(cx, &[Kind::Tile, Kind::Tile]);
         }
         if let Some((h, p)) = self.empty.clone() {
             cx.tx.draw(&mut cx.g, display(64.0, 700), &h, ui::EDGE, 560.0, ui::paper());

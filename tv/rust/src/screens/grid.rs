@@ -126,7 +126,8 @@ impl Screen for GridScreen {
         self.grid.draw(cx, view, !self.at_top);
         if !self.note.is_empty() {
             if self.grid.cards.is_empty() && self.busy {
-                ui::loading(cx, 960.0, top + 160.0, &self.note.clone());
+                let wide = matches!(self.src, Source::Docs(_, true));
+                self.grid.ghosts(cx, view, if wide { Kind::Svt } else { Kind::Tile });
             } else {
                 cx.tx.draw(&mut cx.g, body(28.0, 400), &self.note.clone(), ui::EDGE, top + 20.0, ui::dust());
             }
