@@ -955,6 +955,8 @@ function travelLink(url, label = T('Download'), saveUrl = null, cls = 'chip trav
       try { await navigator.clipboard.writeText(full); toast(T('Link copied. Paste it in Safari to download.')); } catch { toast(full); }
     } }, T('Copy link')));
 }
+// Books and comics: the address that downloads it in Safari, or null where a plain download works.
+const safariLink = (saveUrl) => (iosHomeScreen() && saveUrl ? `x-safari-${new URL(saveUrl, location.origin).href}` : null);
 // The same as ⋯ menu items, for a copy whose main button is Save in Lilin or Watch (ebi 2026-12-22: "ugly", "why only on
 // Candy": a big Download in Safari next to Watch, and only on the sizes that also come as a loose file).
 function travelFileItems(item) {
@@ -9528,14 +9530,14 @@ function part(load) {
 }
 const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
-  headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
+  headerSearch: true, safariLink, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
 const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), openSeries: (id) => comicsPart.get().then((ui) => ui.openSeries(id)).catch((e) => toast(e.message)),
   search: (q) => comicsPart.search(q) };
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksPart = part(async () => (await import('./books.js')).createBooks({ h, emptyPage, notice, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'),
-  searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches books on this tab
+  safariLink, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches books on this tab
 const booksUI = { setActive: (on) => booksPart.setActive(on, $('#books-body')), openBookById: async (id) => (await booksPart.get()).openBookById(id),
   search: (q) => booksPart.search(q),
   savedCount: () => offlineBooks().list().filter((b) => b.done).length,

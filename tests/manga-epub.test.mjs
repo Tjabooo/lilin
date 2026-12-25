@@ -32,8 +32,8 @@ test('cutAt: cuts at a blank gutter in the lower part of the screen', () => {
 });
 
 test('fileName: series and chapter span, no path characters', () => {
-  assert.equal(fileName({ title: 'A/B: C' }, [{ name: 'Chapter 1' }, { name: 'Chapter 10' }]), 'A B C - Ch 1 – Ch 10.epub');
-  assert.equal(fileName({ title: 'X' }, [{ name: 'Chapter 5' }]), 'X - Ch 5.epub');
+  assert.equal(fileName({ title: 'A/B: C' }, [{ name: 'Chapter 1' }, { name: 'Chapter 10' }]), 'A B C - Ch 1 – Ch 10.fxl.kepub.epub');
+  assert.equal(fileName({ title: 'X' }, [{ name: 'Chapter 5' }]), 'X - Ch 5.fxl.kepub.epub');
 });
 
 test('fetchAll: keeps order, a failed page is null', async () => {

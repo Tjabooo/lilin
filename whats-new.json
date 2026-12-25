@@ -139,6 +139,16 @@
         "kind": "improved",
         "title": "Posters match the season being watched",
         "text": "Friends and profiles now show the poster of the season someone is watching, not the show’s newest one. Season 1 of True Detective no longer shows up as Night Country. A season without its own poster still gets the show’s."
+      },
+      {
+        "kind": "fix",
+        "title": "Download books and comics on iPhone",
+        "text": "Download did nothing for books and comics when Lilin was opened from the Home Screen on an iPhone or iPad. The button now says Download in Safari, and the file ends up in Files. For comics, pick the chapters and tap Download first."
+      },
+      {
+        "kind": "improved",
+        "title": "Downloads made for Kobo",
+        "text": "Books and comics you download now open in Kobo’s own reader instead of its older one, and books without a cover get the one Lilin shows. Comic pages fill the screen, double pages are split in two, and long strips are cut between panels so far fewer speech bubbles end up in two halves. They still open in other reading apps."
       }
     ]
   },

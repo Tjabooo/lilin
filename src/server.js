@@ -5238,12 +5238,16 @@ function verifiedPlayPath(pathname) {
 }
 
 // Signed download links (ebi 2026-12-14): an iPhone home-screen app has no downloads and no Safari sign-in, so the
-// page opens these in Safari instead. One person's phone copy (t-<key>) or a file at full quality (lib-/dl-<id>).
-const SAVE_LINK = /^\/play\/save\/(\d{1,9})\/(t-[a-f0-9]{24}|c-[\w-]{16}|(?:lib|dl)-[A-Za-z0-9_-]{1,1000})\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/;
+// page opens these in Safari instead. One person's phone copy (t-<key>), a file at full quality (lib-/dl-<id>), a book
+// (b-<id>) or a run of comic chapters as an EPUB (m-<from>-<to>).
+const SAVE_LINK = /^\/play\/save\/(\d{1,9})\/(t-[a-f0-9]{24}|c-[\w-]{16}|b-\d{1,9}|m-\d{1,9}-\d{1,9}|(?:lib|dl)-[A-Za-z0-9_-]{1,1000})\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/;
 function saveLink(userId, target, name) {
-  const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
+  // Whole hours, so a list asked for twice carries the same links (the Books tab redraws only when its list changed).
+  const exp = (Math.ceil(Date.now() / 3600000) + PLAY_LINK_HOURS) * 3600;
   return `/play/save/${userId}/${target}/${exp}/${signPlay('save', `${userId}:${target}`, 'save', exp)}/${encodeURIComponent(name)}`;
 }
+// A book with its signed link, for the iPhone home-screen app's Download.
+const withSave = (user, b) => (b.missing ? b : { ...b, saveUrl: saveLink(user.id, `b-${b.id}`, `${b.title}.${b.format}`.replace(/[\\/]/g, '_')) });
 function verifiedSaveLink(pathname) {
   const m = SAVE_LINK.exec(pathname);
   if (!m) return null;
@@ -5269,7 +5273,8 @@ function logSaving(req, res, title, file, { mode, size, user }) {
 async function handleSave(req, res, url) {
   const link = verifiedSaveLink(url.pathname);
   if (!link) throw new HttpError(403, 'Invalid link.');
-  if (link.exp < Date.now() / 1000) throw new HttpError(410, 'This link has expired. Open Download to phone in Lilin again.');
+  const reads = /^[bm]-/.test(link.target); // a book or comic
+  if (link.exp < Date.now() / 1000) throw new HttpError(410, reads ? 'This link has expired. Go back to Lilin and tap Download again.' : 'This link has expired. Open Download to phone in Lilin again.');
   const user = accounts.userById(link.userId);
   if (!user) throw new HttpError(403, 'Invalid link.');
   const first = req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || '')); // once per download
@@ -5284,6 +5289,13 @@ async function handleSave(req, res, url) {
   if (link.target.startsWith('c-')) { // a clip, untouched (clips are the owner's: still checked per link)
     if (!user.canSeeClips) throw new HttpError(403, 'Only the server’s owner can see clips.');
     return sendClipDownload(req, res, link.target.slice(2));
+  }
+  if (reads) { // the same doors as /api/books and /api/manga
+    const [what, from, to] = link.target.split('-');
+    const part = what === 'b' ? books : manga;
+    if (!part.enabled() || !part.allowed(user)) throw new HttpError(404, 'Not found.');
+    if (what === 'm') return mangaEpubDownload(req, res, user, Number(from), Number(to));
+    try { return await books.file(req, res, Number(from), { download: true }); } catch (e) { throw e.status ? new HttpError(e.status, e.message) : e; }
   }
   const [, kind, id] = /^(lib|dl)-(.+)$/.exec(link.target);
   const served = converter.preferConverted(await sourceFile(kind, id));
@@ -6182,29 +6194,38 @@ const OWNER_AGENT_CALLS = [
 const ownerAgentCall = (method, p) => OWNER_AGENT_CALLS.some(([m, re]) => m === method && re.test(p));
 
 // Comics → EPUB: one at a time per person and two in the whole house (every page goes through ffmpeg).
-const epubJobs = new Set();
+const epubJobs = new Map(); // user id → { gone, done }
 async function mangaEpubDownload(req, res, user, from, to, check = false) {
   if (!Number.isInteger(from) || from <= 0) throw new HttpError(400, 'Pick the chapters first.');
+  // Safari asks "download this?" and may then fetch the link afresh: the dropped first try winds down, then this one starts.
+  const last = epubJobs.get(user.id);
+  if (last?.gone) await Promise.race([last.done, new Promise((r) => setTimeout(r, 20000))]);
   if (epubJobs.has(user.id)) throw new HttpError(429, 'Your last EPUB is still being made. Try again when it has downloaded.');
   if (epubJobs.size >= 2) throw new HttpError(503, 'Two EPUBs are being made right now. Try again in a minute.');
-  epubJobs.add(user.id);
+  const job = { gone: false };
+  let ended;
+  job.done = new Promise((r) => { ended = r; });
+  epubJobs.set(user.id, job);
   try {
     const run = await manga.chapterRun(from, Number.isInteger(to) && to > 0 ? to : from);
     if (run.chapters.length > mangaEpub.MAX_CHAPTERS) throw new HttpError(400, `At most ${mangaEpub.MAX_CHAPTERS} chapters in one EPUB.`);
     await manga.pageCount(run.chapters[0].id); // the source answers before the download starts (a clear error if not)
     const name = mangaEpub.fileName(run.series, run.chapters);
-    if (check) return sendJson(res, 200, { ok: true, name, chapters: run.chapters.length }); // the page asks first, so a no comes back as words
+    const saveUrl = check ? saveLink(user.id, `m-${from}-${Number.isInteger(to) && to > 0 ? to : from}`, name) : null; // the iPhone home-screen app's way (handleSave)
+    if (check) return sendJson(res, 200, { ok: true, name, chapters: run.chapters.length, saveUrl }); // the page asks first, so a no comes back as words
     res.writeHead(200, {
       'Content-Type': 'application/epub+zip',
       'Content-Disposition': `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`,
       'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     });
-    let gone = false;
-    res.on('close', () => { if (!res.writableFinished) gone = true; });
-    const write = (b) => new Promise((resolve) => { if (gone || res.write(b)) resolve(); else res.once('drain', resolve); res.once('close', resolve); });
-    activity.record(req, 'read', `EPUB: ${run.series.title}, ${run.chapters.length === 1 ? run.chapters[0].name : `${run.chapters[0].name} – ${run.chapters.at(-1).name}`}`, { quietMs: 60000 });
+    if (req.method === 'HEAD') return res.end();
+    let go = null; // the write waiting for room
+    res.on('drain', () => go?.());
+    res.on('close', () => { if (!res.writableFinished) job.gone = true; go?.(); });
+    const write = (b) => new Promise((resolve) => { if (job.gone || res.write(b)) resolve(); else go = resolve; });
+    activity.record(req, 'read', `EPUB: ${run.series.title}, ${run.chapters.length === 1 ? run.chapters[0].name : `${run.chapters[0].name} – ${run.chapters.at(-1).name}`}`, { quietMs: 60000, user: user.email });
     const ok = await mangaEpub.writeEpub({
-      series: run.series, chapters: run.chapters, write, stopped: () => gone,
+      series: run.series, chapters: run.chapters, write, stopped: () => job.gone,
       images: async (id) => mangaEpub.fetchAll(await manga.pageCount(id).catch(() => 0), (n) => manga.pageBytes(id, n)),
     });
     if (ok) res.end(); else res.destroy();
@@ -6212,7 +6233,7 @@ async function mangaEpubDownload(req, res, user, from, to, check = false) {
     if (res.headersSent) { res.destroy(); return; }
     if (e instanceof HttpError || !e.status) throw e;
     throw new HttpError(e.status, e.message);
-  } finally { epubJobs.delete(user.id); }
+  } finally { epubJobs.delete(user.id); ended(); }
 }
 
 async function handleApi(req, res, url) {
@@ -7505,7 +7526,7 @@ async function handleApi(req, res, url) {
     try {
       const sp = url.searchParams;
       if (req.method === 'GET') {
-        if (p === '/api/books/library') return sendJson(res, 200, books.library(user));
+        if (p === '/api/books/library') { const l = books.library(user); return sendJson(res, 200, { ...l, books: l.books.map((b) => withSave(user, b)), reading: l.reading.map((b) => withSave(user, b)) }); }
         if (p === '/api/books/find') return sendJson(res, 200, books.findByTitle(sp.get('title'))); // Activity's book links
         if (p === '/api/books/discover') return sendJson(res, 200, await books.discover(sp.get('q'), sp.get('page'), user));
         if (p === '/api/books/discover/book') return sendJson(res, 200, await books.discoverDetails(sp.get('id'), user));
@@ -7545,12 +7566,12 @@ async function handleApi(req, res, url) {
           return sendJson(res, 200, { people });
         }
         if ((m = p.match(/^\/api\/books\/cover\/(\d{1,9})$/))) return books.cover(res, Number(m[1]));
-        if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1]), { reading: Boolean(req.headers['x-lilin-reading']) }));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, withSave(user, await books.details(user, Number(m[1]), { reading: Boolean(req.headers['x-lilin-reading']) })));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/search$/))) return sendJson(res, 200, await books.search(user, Number(m[1]), sp.get('q')));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/bookmarks$/))) return sendJson(res, 200, { bookmarks: books.bookmarks(user, Number(m[1])) });
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/chapter\/(\d{1,5})$/))) return sendJson(res, 200, await books.chapter(user, Number(m[1]), Number(m[2])));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/res$/))) return await books.resource(res, Number(m[1]), sp.get('p') || '');
-        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/file$/))) return books.file(req, res, Number(m[1]), { download: sp.has('download') });
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/file$/))) return await books.file(req, res, Number(m[1]), { download: sp.has('download') });
       }
       if (req.method === 'POST') {
         if (p === '/api/books/upload') {

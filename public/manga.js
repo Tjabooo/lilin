@@ -231,7 +231,7 @@ export function offlineSaveError(error, data, saved, count = 0) {
   return T('Couldn’t save this chapter for offline reading. Try again later.');
 }
 
-export function createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
+export function createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null, safariLink = () => null }) {
   let active = false;
   // The front page is only rebuilt when something on it changed (ebi 12-15: tabs were slow; it rebuilt ~4,000 elements
   // on every visit and every 8 s while chapters filled in). Data that lands while the tab is hidden marks it stale.
@@ -2311,6 +2311,7 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
     if (j < i) j = i;
     if (j - i >= EPUB_MAX) j = i + EPUB_MAX - 1;
     e.from = list[i].id; e.to = list[j].id;
+    const ready = e.ready?.run === `${e.from}-${e.to}` ? e.ready.href : null; // iPhone home-screen app: checked, Safari can have it
     const pick = (value, lo, hi, set) => h('select', { class: 'mg-epub-pick', onchange: (ev) => { set(Number(ev.target.value)); s.render(); } },
       list.slice(lo, hi + 1).map((c) => h('option', { value: String(c.id), selected: c.id === value }, shortName(c.name))));
     const n = j - i + 1;
@@ -2318,15 +2319,21 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       h('span', { class: 'mg-epub-label' }, T('EPUB for an e-reader')),
       h('label', { class: 'mg-epub-range' }, T('From'), pick(e.from, 0, list.length - 1, (v) => { e.from = v; const k = idx(v); if (idx(e.to) < k) e.to = v; else if (idx(e.to) - k >= EPUB_MAX) e.to = list[k + EPUB_MAX - 1].id; })),
       h('label', { class: 'mg-epub-range' }, T('to'), pick(e.to, i, Math.min(list.length - 1, i + EPUB_MAX - 1), (v) => { e.to = v; })),
-      h('button', {
+      ready ? h('a', { class: 'btn-primary mg-small', href: ready }, T('Download in Safari')) : h('button', {
         type: 'button', class: 'btn-primary mg-small', disabled: Boolean(e.busy),
         onclick: async () => {
-          const url = `/api/manga/epub?from=${e.from}&to=${e.to}`;
+          const run = `${e.from}-${e.to}`, url = `/api/manga/epub?from=${e.from}&to=${e.to}`;
           e.busy = true; s.render();
           try {
-            await api(`${url}&check=1`);
-            h('a', { href: url, download: '' }).click();
-            toast(n === 1 ? T('Making the EPUB. It downloads as it’s made.') : T('Making the EPUB ({0} chapters). It downloads as it’s made, this takes a minute.', n));
+            const checked = await api(`${url}&check=1`);
+            // The iPhone home-screen app can't download. iOS only opens Safari for a link you tap, so the button becomes one.
+            const href = safariLink(checked.saveUrl);
+            if (href) e.ready = { run, href };
+            else {
+              const a = h('a', { href: url, download: '' });
+              document.body.append(a); a.click(); a.remove();
+              toast(n === 1 ? T('Making the EPUB. It downloads as it’s made.') : T('Making the EPUB ({0} chapters). It downloads as it’s made, this takes a minute.', n));
+            }
           } catch (err) { toast(err.message); }
           e.busy = false; if (sheet === s) s.render();
         },

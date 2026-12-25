@@ -106,6 +106,14 @@
         "title": "Affischen följer säsongen som ses",
         "text": "Vänner och profiler visar nu affischen för säsongen någon tittar på, inte seriens nyaste. Säsong 1 av True Detective dyker inte längre upp som Night Country. En säsong utan egen affisch får fortfarande seriens."
       },
+      "Download books and comics on iPhone": {
+        "title": "Ladda ner böcker och serier på iPhone",
+        "text": "Ladda ner gjorde ingenting för böcker och serier när Lilin öppnades från hemskärmen på en iPhone eller iPad. Nu står det Ladda ner i Safari på knappen, och filen hamnar i Filer. För serier väljer du kapitel och trycker på Ladda ner först."
+      },
+      "Downloads made for Kobo": {
+        "title": "Nedladdningar gjorda för Kobo",
+        "text": "Böcker och serier du laddar ner öppnas nu i Kobos egen läsare i stället för den äldre, och böcker utan omslag får det som Lilin visar. Seriesidor fyller skärmen, uppslag delas i två och långa remsor klipps mellan rutorna så att betydligt färre pratbubblor delas på mitten. De går fortfarande att öppna i andra läsappar."
+      },
       "Tidier episode lists": {
         "title": "Prydligare avsnittslistor",
         "text": "Avsnitt som inte har kommit ut än är korta, rena rader i stället för samma bild om och om igen. Nästa avsnitt står på en smal rad ovanför listan, och de små avsnittsmarkeringarna hamnar inte längre ovanpå sina siffror."

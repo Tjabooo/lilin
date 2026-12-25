@@ -5,6 +5,11 @@
 // an e-reader would shrink to a sliver, so for those the strip is cut again into screen-shaped pages, at a blank
 // gap between panels where there is one. A manga page that is a strip on its own gets the same treatment.
 //
+// Made for a Kobo first (kobolabs/epub-spec): every page is exactly one screen, 3:4, with the picture as large as it
+// fits on white or black, whichever the page itself ends in; a double page becomes two, in reading order; the styles are
+// a file of their own; and the name ends in .fxl.kepub.epub, which is how Kobo picks its own full-screen engine for
+// fixed pages instead of Adobe's (small, with margins). Other readers see an ordinary .epub.
+//
 // The zip is written straight to the response (stored, not compressed: JPEGs don't shrink), so a long run never
 // sits in memory and the download starts at once.
 import zlib from 'node:zlib';
@@ -33,8 +38,28 @@ const ffmpeg = (args, input) => run(process.env.FFMPEG || 'ffmpeg', ['-v', 'erro
 const ffprobe = (input) => run(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i', 'pipe:0'], input)
   .then((b) => { const [w, h] = String(b).trim().split(',').map(Number); return w > 0 && h > 0 ? { w, h } : null; });
 
-const jpegOf = (rgb, w, h) => ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${w}x${h}`, '-i', 'pipe:0', '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], rgb);
-const fitted = (buf) => ffmpeg(['-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${W},iw)':'min(${H},ih)':force_original_aspect_ratio=decrease:flags=lanczos,scale=trunc(iw/2)*2:trunc(ih/2)*2`, '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], buf);
+// White or black around a picture that doesn't fill the screen: what its own edges are.
+export function edgeColour(raw, w, h) {
+  let sum = 0, n = 0;
+  const at = (x, y) => { const i = (y * w + x) * 3; sum += raw[i] * 0.3 + raw[i + 1] * 0.59 + raw[i + 2] * 0.11; n++; };
+  for (let x = 0; x < w; x += 4) { at(x, 0); at(x, h - 1); }
+  for (let y = 0; y < h; y += 4) { at(0, y); at(w - 1, y); }
+  return sum / n < 64 ? 'black' : 'white';
+}
+// One screen: the picture as large as it fits, in the middle.
+const pageJpeg = (rgb, w, h) => ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${w}x${h}`, '-i', 'pipe:0',
+  '-vf', `scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:${edgeColour(rgb, w, h)}`, '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], rgb);
+// A page as it is, no bigger than it's shown: { raw, w, h }. A double page comes back as its two halves.
+async function plainPage(buf, size, rtl) {
+  const double = size.w > size.h * 1.15;
+  const k = Math.min(1, (double ? 2 * W : W) / size.w, H / size.h);
+  const w = even(size.w * k), h = even(size.h * k);
+  const cut = async (vf, cw) => ({ raw: await ffmpeg(['-i', 'pipe:0', '-frames:v', '1', '-vf', `scale=${w}:${h}:flags=lanczos${vf}`, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'], buf), w: cw, h });
+  if (!double) return [await cut('', w)];
+  const half = even(w / 2);
+  const two = [await cut(`,crop=${half}:${h}:0:0`, half), await cut(`,crop=${half}:${h}:${w - half}:0`, half)];
+  return rtl ? two.reverse() : two;
+}
 async function rgbAt(buf, srcW) {
   const w = even(Math.min(W, srcW));
   const raw = await ffmpeg(['-i', 'pipe:0', '-frames:v', '1', '-vf', `scale=${w}:-1:flags=lanczos`, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'], buf);
@@ -53,16 +78,19 @@ function rowBusy(raw, w, y) {
   const mean = sum / n;
   return sq / n - mean * mean;
 }
-// Where to cut a strip that has `h` rows starting at `y`: as close to one screen down as possible, on a blank row
-// when there is one in the lower 40 % of the screen, otherwise at the quietest row there.
+// Where to cut a strip that has `h` rows starting at `y`: at the lowest blank row on this screen; else at the first one a
+// little further down (that page is shown a bit narrower, whole: better than a speech bubble cut in two); else, in a
+// drawing longer than that, at the quietest row near the bottom.
+const LONGER = 1.35;
 export function cutAt(raw, w, h, y, slice) {
   const end = Math.min(h, y + slice);
   let best = end, bestBusy = Infinity;
-  for (let r = end - 1; r > y + slice * 0.6; r--) {
+  for (let r = end - 1; r > y + slice * 0.4; r--) {
     const b = rowBusy(raw, w, r);
     if (b < 4) return r + 1;
-    if (b < bestBusy) { bestBusy = b; best = r + 1; }
+    if (r > y + slice * 0.6 && b < bestBusy) { bestBusy = b; best = r + 1; }
   }
+  for (let r = end; r < Math.min(h, y + slice * LONGER); r++) if (rowBusy(raw, w, r) < 4) return r + 1;
   return best;
 }
 
@@ -75,14 +103,17 @@ async function slices(strip, last) {
   let y = 0;
   const skipBlank = () => { while (y < h && rowBusy(raw, w, y) < 4) y++; }; // gutters between panels: no page of white
   skipBlank();
-  while (h - y > (last ? slice * 1.15 : slice)) {
+  while (h - y > (last ? slice * 1.15 : slice * LONGER)) {
     const c = even(cutAt(raw, w, h, y, slice) - y);
-    out.push({ jpg: await jpegOf(raw.subarray(y * w * 3, (y + c) * w * 3), w, c), w, h: c });
+    let shown = c;
+    while (shown > 48 && rowBusy(raw, w, y + shown - 1) < 4) shown--; // no gutter under it: the panel sits in the middle
+    shown = even(shown);
+    out.push(await pageJpeg(raw.subarray(y * w * 3, (y + shown) * w * 3), w, shown));
     y += c;
     skipBlank();
   }
   const rest = { raw: raw.subarray(y * w * 3, h * w * 3), w, h: h - y };
-  if (last && rest.h >= 48) { const c = even(rest.h); out.push({ jpg: await jpegOf(rest.raw.subarray(0, c * w * 3), w, c), w, h: c }); return { out, rest: null }; }
+  if (last && rest.h >= 48) { const c = even(rest.h); out.push(await pageJpeg(rest.raw.subarray(0, c * w * 3), w, c)); return { out, rest: null }; }
   return { out, rest: last ? null : rest };
 }
 function join(a, b) {
@@ -91,8 +122,8 @@ function join(a, b) {
   return { raw: Buffer.concat([a.raw, b.raw]), w: a.w, h: a.h + b.h };
 }
 
-// A chapter's pages as e-reader pages: [{ jpg, w, h }].
-async function chapterPages(images, strip) {
+// A chapter's pages as e-reader pages: JPEGs of exactly one screen each.
+async function chapterPages(images, strip, rtl) {
   const pages = [];
   let carry = null;
   for (let i = 0; i < images.length; i++) {
@@ -110,9 +141,7 @@ async function chapterPages(images, strip) {
         carry = r.rest;
       } else {
         if (carry) { pages.push(...(await slices(carry, true)).out); carry = null; }
-        const jpg = await fitted(buf);
-        const s = await ffprobe(jpg);
-        if (s) pages.push({ jpg, w: s.w, h: s.h });
+        for (const p of await plainPage(buf, size, rtl)) pages.push(await pageJpeg(p.raw, p.w, p.h));
       }
     } catch { /* a page ffmpeg can't read: left out */ }
   }
@@ -126,26 +155,27 @@ export function zipWriter(write) {
   const entries = [];
   let offset = 0;
   return {
-    async add(name, data) {
+    async add(name, data, packed = null) { // packed: the same data deflated (else it's stored)
+      const how = packed ? 8 : 0;
       const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
       const nameBuf = Buffer.from(name, 'utf8');
-      const crc = zlib.crc32(buf) >>> 0;
+      const crc = zlib.crc32(buf) >>> 0, body = packed || buf;
       const head = Buffer.alloc(30);
-      head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(0x0800, 6); head.writeUInt16LE(0, 8);
+      head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(0x0800, 6); head.writeUInt16LE(how, 8);
       head.writeUInt16LE(DOS_TIME, 10); head.writeUInt16LE(DOS_DATE, 12); head.writeUInt32LE(crc, 14);
-      head.writeUInt32LE(buf.length, 18); head.writeUInt32LE(buf.length, 22); head.writeUInt16LE(nameBuf.length, 26); head.writeUInt16LE(0, 28);
-      entries.push({ nameBuf, crc, size: buf.length, offset });
+      head.writeUInt32LE(body.length, 18); head.writeUInt32LE(buf.length, 22); head.writeUInt16LE(nameBuf.length, 26); head.writeUInt16LE(0, 28);
+      entries.push({ nameBuf, crc, how, comp: body.length, size: buf.length, offset });
       await write(Buffer.concat([head, nameBuf]));
-      await write(buf);
-      offset += 30 + nameBuf.length + buf.length;
+      await write(body);
+      offset += 30 + nameBuf.length + body.length;
     },
     async finish() {
       const parts = [];
       let size = 0;
       for (const e of entries) {
         const c = Buffer.alloc(46);
-        c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(0, 10);
-        c.writeUInt16LE(DOS_TIME, 12); c.writeUInt16LE(DOS_DATE, 14); c.writeUInt32LE(e.crc, 16); c.writeUInt32LE(e.size, 20); c.writeUInt32LE(e.size, 24);
+        c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(e.how, 10);
+        c.writeUInt16LE(DOS_TIME, 12); c.writeUInt16LE(DOS_DATE, 14); c.writeUInt32LE(e.crc, 16); c.writeUInt32LE(e.comp, 20); c.writeUInt32LE(e.size, 24);
         c.writeUInt16LE(e.nameBuf.length, 28); c.writeUInt32LE(e.offset, 42);
         parts.push(c, e.nameBuf); size += 46 + e.nameBuf.length;
       }
@@ -161,14 +191,18 @@ export function zipWriter(write) {
 export function fileName(series, chapters) {
   const short = (n) => String(n || '').replace(/^chapter\s*/i, 'Ch ').trim();
   const span = chapters.length === 1 ? short(chapters[0].name) : `${short(chapters[0].name)} – ${short(chapters.at(-1).name)}`;
-  return `${series.title} - ${span}`.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150) + '.epub';
+  return `${series.title} - ${span}`.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150) + '.fxl.kepub.epub';
 }
-const pageXhtml = (title, img, w, h) => `<?xml version="1.0" encoding="UTF-8"?>
+const PAGE_CSS = `@page { margin: 0; }
+html, body { margin: 0; padding: 0; width: ${W}px; height: ${H}px; }
+img { display: block; margin: 0; padding: 0; border: 0; width: ${W}px; height: ${H}px; }
+`;
+const pageXhtml = (title, img) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-<head><meta charset="UTF-8"/><title>${esc(title)}</title><meta name="viewport" content="width=${w}, height=${h}"/>
-<style>html,body{margin:0;padding:0;width:${w}px;height:${h}px;background:#fff}img{display:block;width:${w}px;height:${h}px}</style></head>
-<body><img src="${img}" alt=""/></body></html>`;
+<head><meta charset="UTF-8"/><title>${esc(title)}</title><meta name="viewport" content="width=${W}, height=${H}"/>
+<link rel="stylesheet" type="text/css" href="../page.css"/></head>
+<body><img src="${img}" width="${W}" height="${H}" alt=""/></body></html>`;
 
 // Writes the EPUB through `write` (awaited, so backpressure holds). `images(chapterId)` → the chapter's page images
 // in order (Buffers, null for a page that failed). `stopped()` → the person went away.
@@ -177,20 +211,21 @@ export async function writeEpub({ series, chapters, images, write, stopped = () 
   await zip.add('mimetype', 'application/epub+zip');
   await zip.add('META-INF/container.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`);
+  await zip.add('OEBPS/page.css', PAGE_CSS);
   const strip = series.kind === 'Manhwa' || series.kind === 'Manhua';
   const rtl = series.kind === 'Manga';
   const manifest = [], spine = [], toc = [];
   let n = 0, first = null;
   for (const c of chapters) {
     if (stopped()) return false;
-    const pages = await chapterPages(await images(c.id), strip);
+    const pages = await chapterPages(await images(c.id), strip, rtl);
     for (let i = 0; i < pages.length; i++) {
       if (stopped()) return false;
       const p = pages[i];
       n++;
       const id = String(n).padStart(5, '0');
-      await zip.add(`OEBPS/img/${id}.jpg`, p.jpg);
-      await zip.add(`OEBPS/p/${id}.xhtml`, pageXhtml(c.name, `../img/${id}.jpg`, p.w, p.h));
+      await zip.add(`OEBPS/img/${id}.jpg`, p);
+      await zip.add(`OEBPS/p/${id}.xhtml`, pageXhtml(c.name, `../img/${id}.jpg`));
       manifest.push(`<item id="i${id}" href="img/${id}.jpg" media-type="image/jpeg"${n === 1 ? ' properties="cover-image"' : ''}/>`, `<item id="p${id}" href="p/${id}.xhtml" media-type="application/xhtml+xml"/>`);
       spine.push(`<itemref idref="p${id}"/>`);
       if (i === 0) toc.push({ name: c.name, href: `p/${id}.xhtml` });
@@ -216,13 +251,16 @@ ${series.author ? `<dc:creator>${esc(series.author)}</dc:creator>` : ''}
 <meta property="belongs-to-collection" id="c1">${esc(series.title)}</meta>
 <meta property="dcterms:modified">${now.toISOString().replace(/\.\d+Z$/, 'Z')}</meta>
 <meta property="rendition:layout">pre-paginated</meta>
+<meta property="rendition:orientation">portrait</meta>
 <meta property="rendition:spread">none</meta>
+<meta name="original-resolution" content="${W}x${H}"/>
 <meta name="cover" content="i${first}"/>
 <meta name="fixed-layout" content="true"/>
 <meta name="book-type" content="comic"/>
 ${rtl ? '<meta name="primary-writing-mode" content="horizontal-rl"/>' : ''}
 </metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="css" href="page.css" media-type="text/css"/>
 ${manifest.join('\n')}
 </manifest>
 <spine toc="ncx"${rtl ? ' page-progression-direction="rtl"' : ''}>

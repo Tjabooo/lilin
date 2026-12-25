@@ -34,6 +34,7 @@ import { foldText, searchTexts } from '../public/book-text.js';
 import { cleanChapter, isTypeset } from './book-clean.js';
 import { scanRepairOf } from './book-scan.js';
 import { forgetReady, initReady, readReady, writeReady } from './book-ready.js';
+import { initKobo, koboCopy } from './book-kobo.js';
 import { shrink } from './manga.js';
 import { markDone, unmarkDone } from './reading.js';
 
@@ -154,6 +155,7 @@ const abs = (rel) => path.join(booksConfig().dir, rel);
 export function initBooks({ cacheDir } = {}) {
   if (cacheDir) { coverDir = path.join(cacheDir, 'book-covers'); artDir = path.join(cacheDir, 'book-art'); }
   initReady(cacheDir);
+  initKobo(cacheDir);
   if (!enabled()) return;
   db(); // the tables, now: not in the middle of someone's first read (or an owner's View as)
   const { dir } = booksConfig();
@@ -792,12 +794,15 @@ export async function resource(res, id, p) {
 
 // The file itself: PDFs open in the browser's viewer (with ranges, so big ones start fast), the rest download.
 const FILE_TYPES = { epub: 'application/epub+zip', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
-export function file(req, res, id, { download = false } = {}) {
+// A downloaded EPUB goes out as its Kobo copy (book-kobo.js, still an EPUB for everything else); the reader and Keep
+// offline get the file itself.
+export async function file(req, res, id, { download = false } = {}) {
   const row = mustGet(id);
-  const f = abs(row.path);
+  const kobo = download && row.format === 'epub' && fs.existsSync(abs(row.path)) ? await koboCopy(row, abs(row.path), coverDir && row.has_cover > 0 ? path.join(coverDir, `${row.id}.jpg`) : null) : null;
+  const f = kobo?.file || abs(row.path);
   let size;
   try { size = fs.statSync(f).size; } catch { throw fail(404, 'That book’s file isn’t in the Books folder any more.'); }
-  const name = path.basename(row.path);
+  const name = kobo ? path.basename(row.path).replace(/(?:\.kepub)?\.epub$/i, '') + kobo.ext : path.basename(row.path);
   const inline = row.format === 'pdf' && !download;
   const h = {
     'Content-Type': FILE_TYPES[row.format] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600',

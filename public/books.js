@@ -96,7 +96,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null, searchEverything = null }) {
+export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null, searchEverything = null, safariLink = () => null }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;
@@ -419,19 +419,21 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
       p && (p.percent > 0 || p.done) ? [svg('restart'), T('Reset progress'), act(() => unfinish(b, true))] : null,
       ro || !(canKeep(b) || shelf.entry(b.id)) ? null : shelf.isSaved(b.id) ? [svg('device'), T('Remove from this device'), act(() => unkeep(b))]
         : shelf.job(b.id) ? [svg('device'), T('Stop saving'), act(() => shelf.stop(b.id))] : [svg('device'), T('Keep offline'), act(() => keepBook(b))],
-      b.missing ? null : [svg('download'), T('Download'), act(() => { const a = h('a', { href: `/api/books/${b.id}/file?download=1`, download: '' }); document.body.append(a); a.click(); a.remove(); })],
+      // iPhone home-screen app: a real link to tap, or iOS may not open Safari for it
+      b.missing ? null : safariLink(b.saveUrl) ? [svg('download'), T('Download in Safari'), () => setTimeout(close, 400), null, safariLink(b.saveUrl)]
+        : [svg('download'), T('Download'), act(() => { const a = h('a', { href: `/api/books/${b.id}/file?download=1`, download: '' }); document.body.append(a); a.click(); a.remove(); })],
       [svg('trash'), T('Remove from your library'), act(() => del(b)), 'is-danger'],
     ].filter(Boolean);
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
-      const list = [...wrap.querySelectorAll('button')];
+      const list = [...wrap.querySelectorAll('button, a')];
       const i = list.indexOf(document.activeElement);
       if (['ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) { e.preventDefault(); list[(i + ((e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) ? -1 : 1) + list.length) % list.length].focus(); }
     };
     const wrap = h('div', { class: 'bk-ask-wrap', onclick: (e) => { if (e.target === wrap) close(); } },
       h('div', { class: 'bk-ask bk-menu', role: 'menu', 'aria-label': b.title },
         h('div', { class: 'bk-ask-item' }, cover(b, 'bk-cover bk-cover-sm bk-ask-cover'), h('div', { class: 'bk-ask-item-txt' }, h('b', {}, b.title), b.authors?.[0] ? h('span', {}, b.authors[0]) : null)),
-        h('div', { class: 'bk-menu-list' }, items.map(([ico, label, run, cls]) => h('button', { type: 'button', role: 'menuitem', class: cls || null, onclick: run }, ico, label)))));
+        h('div', { class: 'bk-menu-list' }, items.map(([ico, label, run, cls, href]) => h(href ? 'a' : 'button', { ...(href ? { href } : { type: 'button' }), role: 'menuitem', class: cls || null, onclick: run }, ico, label)))));
     document.body.append(wrap);
     pushOverlay(shut);
     document.addEventListener('keydown', onKey, true);
@@ -1301,7 +1303,9 @@ export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, 
       const ro = readOnly();
       const actions = ro ? h('div', { class: 'bk-row' }, read) : gone(book) ? h('div', { class: 'bk-row' }, read,
         h('button', { type: 'button', class: 'chip primary', onclick: () => del(book) }, svg('trash'), T('Remove from your library'))) : h('div', { class: 'bk-row' }, read,
-        h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
+        // The iPhone home-screen app can't download: Safari does it (signed link, src/server.js handleSave)
+        safariLink(book.saveUrl) ? h('a', { class: 'chip', href: safariLink(book.saveUrl) }, svg('download'), T('Download in Safari'))
+          : h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
         canKeep(book) || shelf.entry(book.id) ? keepButton(book) : null,
         st.people?.length ? h('button', { type: 'button', class: `chip${st.picking ? ' on' : ''}`, 'aria-expanded': String(Boolean(st.picking)), onclick: () => { st.picking = !st.picking; s.render(); } }, T('Read with…')) : null,
         // Undo a Finished (a jump to the last page used to mark books read) or start over.

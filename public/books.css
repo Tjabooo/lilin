@@ -1464,8 +1464,8 @@ body:has(.bk-tts:not([hidden])) .toast { bottom: calc(var(--safe-bottom) + 100px
 /* a library book's menu (right-click / press and hold on a tile) */
 .bk-menu { gap: 12px; }
 .bk-menu-list { display: grid; margin: 0 -8px; }
-.bk-menu-list button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; font: 600 15px/1.2 var(--body); color: var(--text); text-align: left; background: none; border: 0; border-radius: var(--r-sm, 10px); }
-.bk-menu-list button:hover, .bk-menu-list button:focus-visible { background: var(--surface-2, rgb(255 255 255 / .06)); outline: none; }
+.bk-menu-list :is(button, a) { text-decoration: none; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; font: 600 15px/1.2 var(--body); color: var(--text); text-align: left; background: none; border: 0; border-radius: var(--r-sm, 10px); }
+.bk-menu-list :is(button, a):hover, .bk-menu-list :is(button, a):focus-visible { background: var(--surface-2, rgb(255 255 255 / .06)); outline: none; }
 .bk-menu-list button.is-danger { color: var(--danger, #ef5a5a); }
 .bk-menu-list .bk-ico svg { width: 20px; height: 20px; }
 /* Your highlights: filter and export */
