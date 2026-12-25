@@ -1,7 +1,7 @@
 //! The player: the TV's own AVPlay (MKV, HEVC, surround) under a see-through page, with Skip intro, Up next,
 //! subtitles and audio tracks, resume points, and a watchdog that reopens a stalled stream.
 //! While a video plays a frame is drawn only when something on top of it changes.
-use super::controls::{self, play_glyph, Btn, Line};
+use super::controls::{self, play_glyph, Btn, Line, Row};
 use crate::gfx::{hexa, rect};
 use crate::host::{self, av};
 use crate::logic::{self, Cue};
@@ -51,6 +51,8 @@ const LIB_READY: u32 = 33;
 /// The timeline's frames (previews.rs), and what the server knows about dozing off (doze.rs).
 const PREVIEW: u32 = 34;
 const DOZE: u32 = 35;
+/// The season the episode is in: what it's about, for the pause screen.
+const ABOUT: u32 = 37;
 
 const TICK_T: u32 = 20;
 const OSD_T: u32 = 21;
@@ -340,6 +342,21 @@ pub struct Player {
     spots: Vec<crate::gfx::Rect>,
     stride: controls::Stride,
     seek_target: Option<f64>,
+    /// Where the skipping began: marked on the timeline, and Back goes there as long as the bar is up.
+    came_from: Option<f64>,
+    /// Skipping: how far the film strip is in, how far apart its pictures are (s), and the places it has yet to glide.
+    skim: Ease,
+    hop: f64,
+    slide: Ease,
+    /// The pause screen's choice, and what this film or episode is about.
+    pause_i: usize,
+    about: String,
+    asked_about: bool,
+    /// The subtitle languages, as last heard (None: not asked yet), and whether someone has moved in the open menu.
+    langs: Option<Vec<Value>>,
+    menu_moved: bool,
+    sheet: Ease,
+    menu_lit: Lit,
     timers: [u32; 5],
     stream: String,
     buffering_since: f64,
@@ -509,6 +526,17 @@ impl Player {
             spots: Vec::new(),
             stride: Default::default(),
             seek_target: None,
+            came_from: None,
+            skim: Ease::default(),
+            hop: 10.0,
+            slide: Ease::default(),
+            pause_i: 0,
+            about: String::new(),
+            asked_about: false,
+            langs: None,
+            menu_moved: false,
+            sheet: Ease::default(),
+            menu_lit: Lit::default(),
             timers: [0; 5],
             stream,
             buffering_since: 0.0,
@@ -617,13 +645,10 @@ impl Player {
     }
     fn press(&mut self, cx: &mut Cx, b: Btn) {
         match b {
-            Btn::Subs => {
+            Btn::Subs | Btn::Audio | Btn::Quality | Btn::Sleep => {
                 self.show_osd(cx, true);
-                cx.get(&alloc::format!("/api/subs/langs?kind={}&id={}", self.media_kind(), crate::util::enc(s(&self.f, "id"))), self.sid, LANGS_MENU);
-            }
-            Btn::Audio | Btn::Quality | Btn::Sleep => {
-                self.show_osd(cx, true);
-                self.build_menu(cx, b, &[]);
+                self.sheet.jump(0.0);
+                self.open_menu(cx, b);
             }
             Btn::Episodes => {
                 self.btn = None;
@@ -641,7 +666,65 @@ impl Player {
                     self.toggle(cx, Some(false));
                 }
             }
+            Btn::Play => self.toggle(cx, Some(false)),
             Btn::Leave => {}
+        }
+    }
+    /// Opens the panel of button `b`. The languages are asked for each time (a new one may have come); what was heard
+    /// last shows meanwhile.
+    fn open_menu(&mut self, cx: &mut Cx, b: Btn) {
+        if b == Btn::Subs {
+            cx.get(&alloc::format!("/api/subs/langs?kind={}&id={}", self.media_kind(), crate::util::enc(s(&self.f, "id"))), self.sid, LANGS_MENU);
+        }
+        self.menu_moved = false;
+        self.menu_lit = Lit::default();
+        self.build_menu(cx, b);
+    }
+    /// What the sheet on the right has tabs for.
+    fn tabs(&self) -> Vec<Btn> {
+        self.buttons.iter().copied().filter(|b| matches!(b, Btn::Subs | Btn::Audio | Btn::Quality)).collect()
+    }
+    /// The open menu is the sheet (the sleep timer has a small panel over its icon).
+    fn sheet_on(&self) -> bool {
+        self.menu.is_some() && self.menu_for != Btn::Sleep
+    }
+    /// Left and Right in the sheet: the next value on a row of them, else the next tab.
+    fn sheet_step(&mut self, cx: &mut Cx, ahead: bool) {
+        let step = |n: usize, most: usize| if ahead { (n + 1).min(most) } else { n.saturating_sub(1) };
+        match self.menu.as_ref().and_then(|m| m.get(self.menu_i)).map(|m| &m.act) {
+            Some(MenuAct::SubSize) => cx.subs.pick(Some(step(cx.subs.size, 3)), None),
+            Some(MenuAct::SubStyle) => cx.subs.pick(None, Some(step(cx.subs.style, 2))),
+            _ => {
+                let tabs = self.tabs();
+                let at = tabs.iter().position(|b| *b == self.menu_for).unwrap_or(0);
+                let to = step(at, tabs.len().saturating_sub(1));
+                if to != at {
+                    if self.btn.is_some() {
+                        self.btn = Some(tabs[to]);
+                    }
+                    self.open_menu(cx, tabs[to]);
+                }
+            }
+        }
+    }
+    /// What the pause screen offers: only what this video has.
+    fn pause_items(&self) -> Vec<Btn> {
+        let mut v = alloc::vec![Btn::Play];
+        v.extend([Btn::Episodes, Btn::Subs, Btn::Audio].into_iter().filter(|b| self.buttons.contains(b)));
+        v.push(Btn::Start);
+        v
+    }
+    /// What the episode is about (a film's comes with its title page), asked for at the first pause.
+    fn ask_about(&mut self, cx: &mut Cx) {
+        if self.asked_about {
+            return;
+        }
+        self.asked_about = true;
+        if let Some(se) = i(&self.f, "season") {
+            let tmdb = show_tmdb(cx, &self.f);
+            if tmdb > 0 {
+                cx.get(&alloc::format!("/api/tv/{}/season/{}", tmdb, se), self.sid, ABOUT);
+            }
         }
     }
     fn count_played(&mut self) {
@@ -755,12 +838,37 @@ impl Player {
         if self.duration <= 0.0 {
             return;
         }
+        if self.seek_target.is_none() && !self.osd_on {
+            self.came_from = None;
+        }
+        self.came_from.get_or_insert(self.time);
         let from = self.seek_target.unwrap_or(self.time);
-        self.seek_target = Some((from + delta).clamp(0.0, self.duration - 2.0));
+        let to = (from + delta).clamp(0.0, self.duration - 2.0);
+        self.seek_target = Some(to);
+        // The strip glides one picture along. (Bigger steps spread its pictures further apart.)
+        self.hop = libm::fabs(delta);
+        if self.skim.to > 0.0 {
+            self.slide.v = (self.slide.v + ((to - from) / self.hop) as f32).clamp(-1.6, 1.6);
+        }
         self.previews.ask(cx, self.sid, PREVIEW);
         self.show_osd(cx, true);
         cx.cancel(self.timers[2]);
-        self.timers[2] = cx.timer(700.0, self.sid, SEEK_T);
+        self.timers[2] = cx.timer(1000.0, self.sid, SEEK_T);
+    }
+    /// The end of the skipping: on to the spot it stopped at.
+    fn land(&mut self, cx: &mut Cx) {
+        cx.cancel(self.timers[2]);
+        if let Some(t) = self.seek_target.take() {
+            self.seek_to(cx, t);
+            self.show_osd(cx, !self.playing);
+            if !self.playing {
+                self.rest(cx, true);
+            }
+        }
+    }
+    /// Where Back goes after a longer skip, while the bar still says so.
+    fn way_back(&self) -> Option<f64> {
+        self.came_from.filter(|t| self.osd_on && self.btn.is_none() && self.seek_target.is_none() && !self.ended && libm::fabs(self.time - t) >= 30.0)
     }
     fn toggle(&mut self, cx: &mut Cx, want_pause: Option<bool>) {
         let pause = want_pause.unwrap_or(self.playing);
@@ -773,6 +881,7 @@ impl Player {
         self.count_played();
         if pause {
             self.health.calm(self.moved_at);
+            self.pause_i = 0;
         }
         if pause || !self.ended {
             self.save(cx, true); // playing again too, so Activity doesn't go on saying "Paused"
@@ -789,6 +898,7 @@ impl Player {
         self.rest_since = host::time();
         cx.timer(self.rest_after() + 50.0, self.sid, REST_T);
         self.ask_page(cx);
+        self.ask_about(cx);
     }
     /// The title page (logo, big textless backdrop): for the pause screen and the credits card, asked once.
     fn ask_page(&mut self, cx: &mut Cx) {
@@ -809,7 +919,7 @@ impl Player {
         if self.btn.is_some() { 15_000.0 } else { 3000.0 }
     }
     fn resting(&self) -> bool {
-        !self.playing && !self.ended && !self.closed && self.menu.is_none() && self.strip.is_none() && self.asking.is_none() && self.rest_since > 0.0 && host::time() - self.rest_since >= self.rest_after()
+        !self.playing && !self.ended && !self.closed && self.seek_target.is_none() && self.menu.is_none() && self.strip.is_none() && self.asking.is_none() && self.rest_since > 0.0 && host::time() - self.rest_since >= self.rest_after()
     }
     fn skip_intro(&mut self, cx: &mut Cx) {
         if let (true, Some((_, end))) = (self.recap_on(), self.recap) {
@@ -1436,7 +1546,7 @@ impl Player {
         if crate::util::b(&self.f, "part") { "part" } else { "lib" }
     }
     /// What the panel above button `b` offers.
-    fn build_menu(&mut self, cx: &mut Cx, b: Btn, langs: &[Value]) {
+    fn build_menu(&mut self, cx: &mut Cx, b: Btn) {
         let item = |label: String, on: bool, act: MenuAct| MenuItem { head: false, note: false, label, on, act };
         let head = |label: &str| MenuItem { head: true, note: false, label: String::from(label), on: false, act: MenuAct::None };
         let mut items = Vec::new();
@@ -1460,20 +1570,19 @@ impl Player {
                 }
             }
             _ => {
-                items.push(head(t!("Subtitles")));
                 items.push(item(String::from(t!("Off")), self.sub_lang.is_empty(), MenuAct::Subs(String::new(), String::new())));
-                for l in langs.iter().filter(|l| !s(l, "code").is_empty()) {
+                let langs = self.langs.clone();
+                for l in langs.iter().flatten().filter(|l| !s(l, "code").is_empty()) {
                     let code = String::from(s(l, "code"));
                     let name = String::from(if s(l, "name").is_empty() { s(l, "code") } else { s(l, "name") });
                     items.push(item(name.clone(), self.sub_lang == code, MenuAct::Subs(code, name)));
                 }
-                if items.len() == 2 {
-                    items.push(MenuItem { head: false, note: true, label: String::from(t!("None found for this one yet")), on: false, act: MenuAct::None });
+                if items.len() == 1 {
+                    let words = if langs.is_some() { t!("None found for this one yet") } else { t!("Loading…") };
+                    items.push(MenuItem { head: false, note: true, label: String::from(words), on: false, act: MenuAct::None });
                 }
-                items.push(head(t!("How they look")));
-                for (name, now, act) in [(t!("Size"), cx.subs.size_name(), MenuAct::SubSize), (t!("Style"), cx.subs.style_name(), MenuAct::SubStyle)] {
-                    items.push(item(alloc::format!("{}: {}", name, now), false, act));
-                }
+                items.push(item(String::from(t!("Size")), false, MenuAct::SubSize));
+                items.push(item(String::from(t!("Style")), false, MenuAct::SubStyle));
             }
         }
         self.menu_i = items.iter().position(|m| m.on && !m.head).or_else(|| items.iter().position(|m| !m.head && !m.note)).unwrap_or(0);
@@ -1481,7 +1590,6 @@ impl Player {
         self.menu = Some(items);
     }
     fn audio_items(&self, items: &mut Vec<MenuItem>) {
-        items.push(MenuItem { head: true, note: false, label: String::from(t!("Audio")), on: false, act: MenuAct::None });
         // Play now streams carry one track, made on the server: its menu lists the file's tracks instead.
         if self.part() {
             let current = i(&self.f, "audio").unwrap_or(-1);
@@ -1543,7 +1651,6 @@ impl Player {
         if self.versions.len() < 2 && (best >= 4 || no_more) {
             return;
         }
-        items.push(MenuItem { head: true, note: false, label: String::from(t!("Quality")), on: false, act: MenuAct::None });
         if self.versions.len() > 1 {
             let here = String::from(s(&self.f, "mediaKey"));
             let id = String::from(s(&self.f, "id"));
@@ -1591,6 +1698,7 @@ impl Player {
             }
         }
         self.menu_i = i as usize;
+        self.menu_moved = true;
     }
     /// What's on screen, as text: a frame is drawn only when this changes.
     fn signature(&self) -> String {
@@ -1605,6 +1713,166 @@ impl Player {
     /// The menu's focus is on the subtitles' size or style: a sample line shows it when nobody is speaking.
     fn menu_on_look(&self) -> bool {
         self.menu.as_ref().and_then(|m| m.get(self.menu_i)).is_some_and(|m| matches!(m.act, MenuAct::SubSize | MenuAct::SubStyle))
+    }
+    /// The bar over the video: the title and the icons over the timeline. While someone skips, the film strip instead.
+    fn draw_bar(&mut self, cx: &mut Cx, skipping: bool) {
+        self.skim.set(if skipping { 1.0 } else { 0.0 });
+        let sk = self.skim.step01(cx, 14.0);
+        self.slide.set(0.0);
+        let slide = self.slide.step01(cx, 13.0);
+        let at = self.seek_target.unwrap_or(self.time);
+        let from = self.came_from;
+        controls::shade(cx, sk);
+        // The timeline has the focus unless a button does.
+        self.line_lit.set(if self.btn.is_some() || self.up_next_on() || (self.skip_on() && !skipping) { 0.0 } else { 1.0 });
+        let lit = self.line_lit.step01(cx, 16.0);
+        let mut marks: Vec<(f64, f64)> = self.recap.into_iter().chain(self.intro).collect();
+        if let Some(c) = self.credits_at.filter(|c| *c > 0.0) {
+            marks.push((c, self.duration));
+        }
+        let shown_from = if skipping { from } else { self.way_back() };
+        controls::Bar { lit: lit + 0.6 * sk, from: shown_from, marks: &marks, ..controls::Bar::wide(at, self.duration) }.draw(cx);
+        if sk < 1.0 {
+            cx.g.push_alpha(1.0 - sk);
+            let sel = self.btn.and_then(|b| self.buttons.iter().position(|x| *x == b));
+            self.btn_lit.focus(sel.map_or(0, |n| controls::LIT + n as u64));
+            self.btn_lit.step(cx);
+            // Subtitles say which: the language, once one is on.
+            let items: Vec<(Btn, String)> = self
+                .buttons
+                .iter()
+                .map(|b| (*b, if *b == Btn::Subs { crate::util::join(&[&b.label(cx), &self.sub_name], " · ") } else { b.label(cx) }))
+                .collect();
+            let room = controls::row_left(cx, &items, sel) - 48.0 - ui::EDGE;
+            self.spots = controls::row(cx, &items, &self.btn_lit);
+            let tf = display(40.0, 700);
+            let title = file_title(cx, &self.f);
+            let y = controls::TITLE_Y;
+            if crate::util::has(&self.f, "season") {
+                // Both have to be told apart when it's tight: the show's name gives way first, but never under half.
+                let ef = body(34.0, 500);
+                let ep = episode_line(&self.f);
+                let most = (room - cx.tx.width(ef, &ep) - 22.0).max(room * 0.5);
+                let w = cx.tx.draw_fit(&mut cx.g, tf, &title, ui::EDGE, y, most, ui::paper());
+                cx.tx.draw_fit(&mut cx.g, ef, &ep, ui::EDGE + w + 22.0, y + (tf.line() - ef.line()) / 2.0 + 1.0, room - w - 22.0, ui::dust());
+            } else {
+                cx.tx.draw_fit(&mut cx.g, tf, &title, ui::EDGE, y, room, ui::paper());
+            }
+            let mid = match self.way_back() {
+                Some(t) => t!("Back: return to {0}", logic::fmt_time(t)),
+                None if !self.playing && !self.ended => String::from(t!("Paused")),
+                None => String::new(),
+            };
+            controls::times(cx, at, self.duration, &mid);
+            cx.g.pop_alpha();
+        }
+        if sk > 0.0 {
+            cx.g.push_alpha(sk);
+            self.previews.draw(cx, at, self.duration, self.hop, slide, 806.0);
+            let f = display(60.0, 700);
+            let now = logic::fmt_time(at);
+            let w = cx.tx.width(f, &now);
+            let y = 826.0;
+            cx.tx.draw(&mut cx.g, f, &now, 960.0 - w / 2.0, y, ui::paper());
+            if let Some(from) = from {
+                let by = at - from;
+                let more = alloc::format!("{}{}", if by < 0.0 { "−" } else { "+" }, logic::fmt_time(libm::fabs(by)));
+                let mf = body(32.0, 500);
+                cx.tx.draw(&mut cx.g, mf, &more, 960.0 + w / 2.0 + 22.0, y + (f.line() - mf.line()) / 2.0 + 4.0, ui::dust());
+                let hint = t!("OK: play from here   ·   Back: return to {0}", logic::fmt_time(from));
+                cx.tx.draw_center(&mut cx.g, body(27.0, 500), &hint, 960.0, controls::TIMES_Y, ui::dust().mix(ui::paper(), 0.4));
+            }
+            let f = body(27.0, 500);
+            cx.tx.draw(&mut cx.g, f, &logic::fmt_time(0.0), ui::EDGE, controls::TIMES_Y, ui::dust());
+            cx.tx.draw_right(&mut cx.g, f, &logic::fmt_time(self.duration), 1920.0 - ui::EDGE, controls::TIMES_Y, ui::dust());
+            cx.g.pop_alpha();
+        }
+    }
+    /// Subtitles, audio and quality, in one place on the right.
+    fn draw_sheet(&mut self, cx: &mut Cx) {
+        self.sheet.set(1.0);
+        let a = self.sheet.step01(cx, 13.0);
+        self.menu_lit.focus(controls::LIT + self.menu_i as u64);
+        self.menu_lit.step(cx);
+        let tabs = self.tabs();
+        let names: Vec<String> = tabs.iter().map(|b| b.label(cx)).collect();
+        let tab = tabs.iter().position(|b| *b == self.menu_for).unwrap_or(0);
+        let rows: Vec<Row> = self
+            .menu
+            .iter()
+            .flatten()
+            .map(|m| match m.act {
+                MenuAct::SubSize => Row::Pick(&m.label, crate::subs::sizes(), cx.subs.size),
+                MenuAct::SubStyle => Row::Pick(&m.label, crate::subs::styles(), cx.subs.style),
+                _ if m.note => Row::Note(&m.label),
+                _ => Row::Choice(&m.label, m.on),
+            })
+            .collect();
+        controls::sheet(cx, &names, tab, &rows, self.menu_i, &self.menu_lit, a);
+    }
+    /// Paused for a moment: what this is, how much is left, and what you can do, beside the picture it stopped at.
+    fn draw_paused(&mut self, cx: &mut Cx) {
+        let dark = |a: f32| hexa(0x0A0508, a);
+        cx.g.hgrad(rect(0.0, 0.0, 1920.0, 1080.0), &[(0.0, dark(0.95)), (0.24, dark(0.92)), (0.46, dark(0.72)), (0.8, dark(0.12)), (1.0, dark(0.06))]);
+        cx.g.vgrad(rect(0.0, 0.0, 1920.0, 220.0), &[(0.0, dark(0.55)), (1.0, dark(0.0))]);
+        cx.tx.draw_right(&mut cx.g, display(42.0, 700), &super::live::clock(host::epoch_ms()), 1920.0 - ui::EDGE, 60.0, ui::paper());
+        const WIDE: f32 = 740.0;
+        let x = ui::EDGE;
+        let mut y = 92.0;
+        cx.tx.draw(&mut cx.g, body(27.0, 500), t!("Paused"), x, y, ui::dust());
+        y += 50.0;
+        let logo = self.logo.clone();
+        match (!logo.is_empty()).then(|| ui::contain(cx, &logo, rect(x, y, 660.0, 150.0), 1.0)).flatten() {
+            Some(b) => y += b.h + 24.0,
+            None => {
+                let f = display(72.0, 700);
+                for l in cx.tx.wrap(f, &file_title(cx, &self.f), 820.0, 2) {
+                    cx.tx.draw(&mut cx.g, f, &l, x - 2.0, y, ui::paper());
+                    y += 74.0;
+                }
+                y += 14.0;
+            }
+        }
+        if crate::util::has(&self.f, "season") {
+            cx.tx.draw_fit(&mut cx.g, body(32.0, 700), &episode_line(&self.f), x, y, WIDE, ui::paper());
+            y += 52.0;
+        }
+        if !self.about.is_empty() {
+            let c = ui::dust().mix(ui::paper(), 0.35);
+            y += cx.tx.para(&mut cx.g, body(26.0, 400), &self.about, x, y, WIDE, 3, 37.0, c) + 14.0;
+        }
+        // A scene during or after the credits: one quiet line.
+        let note = crate::stinger::scene_note(self.stinger);
+        if !note.is_empty() {
+            cx.tx.draw_fit(&mut cx.g, body(26.0, 700), note, x, y, WIDE, ui::paper());
+            y += 48.0;
+        }
+        if self.duration > 0.0 {
+            y += 20.0;
+            controls::Bar { x, y, w: WIDE, ..controls::Bar::wide(self.time, self.duration) }.draw(cx);
+            let f = body(26.0, 500);
+            cx.tx.draw(&mut cx.g, f, &logic::fmt_time(self.time), x, y + 24.0, ui::dust());
+            cx.tx.draw_right(&mut cx.g, f, &controls::left_words(self.time, self.duration), x + WIDE, y + 24.0, ui::dust());
+            y += 96.0;
+        }
+        let items = self.pause_items();
+        self.pause_i = self.pause_i.min(items.len() - 1);
+        self.lit.focus(controls::LIT + self.pause_i as u64);
+        self.lit.step(cx);
+        for (n, b) in items.iter().enumerate() {
+            let more = match b {
+                Btn::Subs if self.sub_name.is_empty() => String::from(t!("Off")),
+                Btn::Subs => self.sub_name.clone(),
+                Btn::Audio => {
+                    let mut tracks = Vec::new();
+                    self.audio_items(&mut tracks);
+                    tracks.into_iter().find(|m| m.on).map(|m| m.label).unwrap_or_default()
+                }
+                _ => String::new(),
+            };
+            controls::choice(cx, rect(x, y, WIDE, 66.0), Some(*b), &b.label(cx), &more, self.lit.get(controls::LIT + n as u64), false);
+            y += 72.0;
+        }
     }
     /// While the video opens: what you're about to watch, over its own backdrop, and the light running along the wave.
     /// It melts into the picture as that starts.
@@ -1792,84 +2060,35 @@ impl Screen for Player {
     fn draw(&mut self, cx: &mut Cx) {
         if self.resting() {
             self.osd_on = false;
-            let full = rect(0.0, 0.0, 1920.0, 1080.0);
-            cx.g.hgrad(full, &[(0.0, hexa(0x0A0508, 0.78)), (0.6, hexa(0x0A0508, 0.35)), (1.0, hexa(0x0A0508, 0.2))]);
-            let x = ui::EDGE;
-            let mut y = 1080.0 - 120.0 - 380.0;
-            cx.tx.draw(&mut cx.g, body(28.0, 500), t!("Paused"), x, y, ui::dust());
-            y += 48.0;
-            let name = file_title(cx, &self.f);
-            let logo = self.logo.clone();
-            y += super::title::heading(cx, &logo, &name, x, y, 76.0, 1000.0);
-            if crate::util::has(&self.f, "season") {
-                cx.tx.draw_fit(&mut cx.g, body(32.0, 700), &episode_line(&self.f), x, y, 1000.0, ui::paper());
-                y += 50.0;
-            }
-            if self.duration > 0.0 {
-                let left = logic::minutes_left(&serde_json::json!({ "time": self.time, "duration": self.duration }));
-                cx.tx.draw(&mut cx.g, body(30.0, 400), &left, x, y, ui::dust());
-                y += 50.0;
-            }
-            // A scene during or after the credits: one quiet line, the bulb's mark in front.
-            let note = crate::stinger::scene_note(self.stinger);
-            if !note.is_empty() {
-                cx.tx.draw(&mut cx.g, body(28.0, 500), note, x, y, ui::dust());
-            }
-            return;
+            self.came_from = None;
+            return self.draw_paused(cx);
         }
         self.draw_opening(cx);
-        self.osd.set(if (self.osd_on || self.menu.is_some()) && self.strip.is_none() && self.asking.is_none() { 1.0 } else { 0.0 });
+        let sheet = self.sheet_on();
+        self.osd.set(if (self.osd_on || self.menu.is_some()) && !sheet && self.strip.is_none() && self.asking.is_none() { 1.0 } else { 0.0 });
         let o = self.osd.step01(cx, 12.0);
-        let mut skipping = false;
-        let shown_t = self.seek_target.unwrap_or(self.time);
-        // OSD
+        let skipping = self.seek_target.is_some();
         if o > 0.0 {
             cx.g.push_alpha(o);
-            controls::shade(cx, if self.duration > 0.0 { Some(self.duration - shown_t) } else { None });
-            let y = controls::TITLE_Y;
-            let tf = display(44.0, 700);
-            let title = file_title(cx, &self.f);
-            let w = cx.tx.draw_fit(&mut cx.g, tf, &title, ui::EDGE, y, 1100.0, ui::paper());
-            if crate::util::has(&self.f, "season") {
-                let ep = alloc::format!("  {}", episode_line(&self.f));
-                cx.tx.draw_fit(&mut cx.g, tf, &ep, ui::EDGE + w, y, 1728.0 - w - 10.0, ui::dust());
-            }
-            // The timeline has the focus unless a button does.
-            self.line_lit.set(if self.btn.is_some() || self.up_next_on() || self.skip_on() { 0.0 } else { 1.0 });
-            let lit = self.line_lit.step01(cx, 16.0);
-            let x0 = controls::timeline(cx, shown_t, self.duration, lit, self.seek_target.is_some());
-            // Skipping: the picture at the spot you'd land on, over it.
-            if self.seek_target.is_some() {
-                skipping = self.previews.draw(cx, shown_t, x0, y - 14.0);
-            }
-            let ty = controls::TIMES_Y;
-            let nf = body(28.0, 400);
-            cx.tx.draw(&mut cx.g, nf, &logic::fmt_time(shown_t), ui::EDGE, ty, ui::dust());
-            if self.duration > 0.0 {
-                cx.tx.draw_right(&mut cx.g, nf, &alloc::format!("−{}", logic::fmt_time((self.duration - shown_t).max(0.0))), 1920.0 - ui::EDGE, ty, ui::dust());
-            }
-            if !self.playing && !self.ended {
-                cx.tx.draw_center(&mut cx.g, body(28.0, 700), t!("Paused"), 960.0, ty, ui::paper());
-            }
-            self.btn_lit.focus(self.btn.and_then(|b| self.buttons.iter().position(|x| *x == b)).map_or(0, |n| controls::LIT + n as u64));
-            self.btn_lit.step(cx);
-            // Subtitles say which: the language, once one is on.
-            let items: Vec<(Btn, String)> = self.buttons.iter().map(|b| (*b, if *b == Btn::Subs && !self.sub_name.is_empty() { self.sub_name.clone() } else { b.label(cx) })).collect();
-            self.spots = controls::row(cx, &items, &self.btn_lit);
+            self.draw_bar(cx, skipping);
             cx.g.pop_alpha();
         }
         // Subtitles
         if !self.shown_cues().is_empty() && !skipping && self.asking.is_none() {
             let text = logic::cue_text(self.shown_cues(), self.time);
             // Out of the way of the episode strip and the bar.
-            let bottom = if self.strip.is_some() { 560.0 } else if o > 0.5 { 780.0 } else { 990.0 };
-            if !self.menu_on_look() {
+            let bottom = if self.strip.is_some() { 560.0 } else if o > 0.5 { controls::SUBS_B } else { 990.0 };
+            if sheet {
+                // Beside the sheet.
+                if !self.menu_on_look() {
+                    crate::subs::draw_at(cx, &text, 610.0, 1040.0, 990.0);
+                }
+            } else {
                 crate::subs::draw(cx, &text, bottom);
             }
         }
         if self.menu_on_look() {
-            // Beside the panel, so the whole line can be seen while its look is picked.
-            crate::subs::draw_at(cx, t!("This is how subtitles look."), 1270.0, 1080.0, 740.0);
+            crate::subs::draw_at(cx, t!("This is how subtitles look."), 610.0, 1040.0, 990.0);
         }
         if let Some(st) = self.strip.as_mut() {
             st.draw(cx);
@@ -1879,7 +2098,7 @@ impl Screen for Player {
         self.lit.focus(k);
         self.lit.step(cx);
         // Skip intro / Skip recap
-        if self.skip_on() && !self.up_next_on() && self.strip.is_none() {
+        if self.skip_on() && !self.up_next_on() && self.strip.is_none() && !skipping && !sheet {
             let f = body(34.0, 700);
             let label = if self.recap_on() { t!("Skip recap") } else { t!("Skip intro") };
             let w = cx.tx.width(f, label) + 38.0 * 2.0 + 46.0;
@@ -1964,7 +2183,7 @@ impl Screen for Player {
             cx.tx.draw(&mut cx.g, body(22.0, 400), t!("Up: the picture full size"), x, y, ui::dust().alpha(0.8));
         }
         // Up next
-        if self.up_next_on() && self.asking.is_none() {
+        if self.up_next_on() && self.asking.is_none() && !skipping && !sheet {
             if let Some(next) = self.next.clone() {
                 let (r, art_h) = if self.credits_on {
                     (rect(ui::EDGE, 1080.0 - 78.0 - 432.0, 660.0, 432.0), 150.0)
@@ -2019,8 +2238,11 @@ impl Screen for Player {
                 ui::pill(cx, b2, keep, f, ui::Pill::Plain, l2);
             }
         }
+        if sheet {
+            self.draw_sheet(cx);
+        }
         // The panel over a button
-        if let Some(items) = &self.menu {
+        if let Some(items) = self.menu.as_ref().filter(|_| !sheet) {
             let lines: Vec<Line> = items.iter().map(|m| if m.head { Line::Head(&m.label) } else if m.note { Line::Note(&m.label) } else { Line::Choice(&m.label, m.on) }).collect();
             let over = self.buttons.iter().position(|b| *b == self.menu_for).and_then(|n| self.spots.get(n)).copied();
             controls::panel(cx, over, &lines, self.menu_i);
@@ -2098,16 +2320,55 @@ impl Screen for Player {
             }
             return true;
         }
+        // Skipping: OK plays from there at once, Back forgets it, anything else first goes where the strip stands.
+        if self.seek_target.is_some() {
+            match k.code {
+                key::LEFT | key::RIGHT | key::RW | key::FF => {}
+                key::ENTER => {
+                    self.land(cx);
+                    if !self.playing {
+                        self.toggle(cx, Some(false));
+                    }
+                    self.settle(cx);
+                    return true;
+                }
+                key::BACK => {
+                    cx.cancel(self.timers[2]);
+                    self.seek_target = None;
+                    self.came_from = None;
+                    self.show_osd(cx, !self.playing);
+                    if !self.playing {
+                        self.rest(cx, true);
+                    }
+                    self.settle(cx);
+                    return true;
+                }
+                _ => self.land(cx),
+            }
+        }
         if self.resting() {
             self.btn = None;
-            self.rest(cx, true); // clears it; it comes back while still paused
-            if matches!(k.code, key::DOWN | key::MENU) {
-                self.to_buttons(cx);
-                return true;
-            }
-            if !matches!(k.code, key::ENTER | key::PLAYPAUSE | key::PLAY | key::BACK | key::STOP) {
-                self.show_osd(cx, true);
-                return true;
+            let items = self.pause_items();
+            match k.code {
+                key::UP => {
+                    self.pause_i = self.pause_i.saturating_sub(1);
+                    return true;
+                }
+                key::DOWN => {
+                    self.pause_i = (self.pause_i + 1).min(items.len() - 1);
+                    return true;
+                }
+                key::ENTER => {
+                    let b = items[self.pause_i.min(items.len() - 1)];
+                    self.press(cx, b);
+                    return true;
+                }
+                key::MENU => {
+                    self.rest(cx, true); // it comes back while still paused
+                    self.to_buttons(cx);
+                    return true;
+                }
+                _ => {}
             }
         }
         if self.menu.is_some() {
@@ -2127,18 +2388,13 @@ impl Screen for Player {
                         MenuAct::Sleep(to) => MenuAct::Sleep(*to),
                         MenuAct::None => MenuAct::None,
                     });
-                    // Size and style: the next one, seen at once behind the open menu.
-                    if let Some(a @ (MenuAct::SubSize | MenuAct::SubStyle)) = act {
-                        let name = if matches!(a, MenuAct::SubSize) {
-                            cx.subs.next_size();
-                            alloc::format!("{}: {}", t!("Size"), cx.subs.size_name())
-                        } else {
-                            cx.subs.next_style();
-                            alloc::format!("{}: {}", t!("Style"), cx.subs.style_name())
-                        };
-                        if let Some(m) = self.menu.as_mut().and_then(|m| m.get_mut(self.menu_i)) {
-                            m.label = name;
-                        }
+                    // Size and style: the next one, seen at once beside the open sheet.
+                    if matches!(act, Some(MenuAct::SubSize)) {
+                        cx.subs.next_size();
+                        return true;
+                    }
+                    if matches!(act, Some(MenuAct::SubStyle)) {
+                        cx.subs.next_style();
                         return true;
                     }
                     self.menu = None;
@@ -2195,6 +2451,7 @@ impl Screen for Player {
                     }
                     self.show_osd(cx, !self.playing);
                 }
+                key::LEFT | key::RIGHT if self.sheet_on() => self.sheet_step(cx, k.code == key::RIGHT),
                 // Back to the button it came from.
                 key::BACK | key::LEFT | key::MENU => {
                     self.menu = None;
@@ -2288,6 +2545,12 @@ impl Screen for Player {
             key::FF => self.nudge(cx, 30.0),
             key::DOWN | key::MENU => self.to_buttons(cx),
             key::UP => self.open_strip(cx),
+            key::BACK if self.way_back().is_some() => {
+                let to = self.way_back().unwrap_or(self.time);
+                self.came_from = None;
+                self.seek_to(cx, to);
+                self.show_osd(cx, !self.playing);
+            }
             key::BACK | key::STOP => self.leave_player(cx),
             _ => {}
         }
@@ -2564,10 +2827,22 @@ impl Screen for Player {
                 if !res.ok() {
                     cx.toast(&t!("Couldn’t get those subtitles: {0}", res.error()));
                 }
-                // Moved on since: the panel would open over something else.
-                if self.btn == Some(Btn::Subs) && self.menu.is_none() && self.asking.is_none() {
-                    let langs = arr(&res.json, "languages").to_vec();
-                    self.build_menu(cx, Btn::Subs, &langs);
+                if res.ok() || self.langs.is_none() {
+                    self.langs = Some(arr(&res.json, "languages").to_vec());
+                }
+                if self.menu.is_some() && self.menu_for == Btn::Subs {
+                    // The list fills in under whoever is already on it: they stay on the line they moved to.
+                    let line = |m: &MenuItem| match &m.act {
+                        MenuAct::Subs(code, _) => code.clone(),
+                        MenuAct::SubSize => String::from("#size"),
+                        MenuAct::SubStyle => String::from("#style"),
+                        _ => String::from("#"),
+                    };
+                    let was = self.menu.as_ref().and_then(|m| m.get(self.menu_i)).filter(|_| self.menu_moved).map(line);
+                    self.build_menu(cx, Btn::Subs);
+                    if let Some(n) = was.and_then(|w| self.menu.as_ref().and_then(|m| m.iter().position(|x| line(x) == w))) {
+                        self.menu_i = n;
+                    }
                 }
             }
             SUB_FETCH => {
@@ -2606,6 +2881,9 @@ impl Screen for Player {
             }
             PAGE => {
                 self.page_in = true;
+                if !crate::util::has(&self.f, "season") {
+                    self.about = String::from(res.json.get("page").map(|p| s(p, "overview")).unwrap_or(""));
+                }
                 if let Some(u) = res.json.get("page").and_then(|p| p.get("logo")).map(|l| s(l, "url")) {
                     self.logo = String::from(u);
                 }
@@ -2615,6 +2893,13 @@ impl Screen for Player {
                 // Films only (a show's keywords aren't about one episode); the server says null for shows anyway.
                 if !crate::util::has(&self.f, "season") {
                     self.stinger = crate::stinger::kind(res.json.get("page").map(|p| s(p, "stinger")).unwrap_or(""));
+                    cx.redraw();
+                }
+            }
+            ABOUT => {
+                let ep = i(&self.f, "episode");
+                if let Some(e) = arr(&res.json, "episodes").iter().find(|e| ep.is_some() && i(e, "number") == ep) {
+                    self.about = String::from(s(e, "overview"));
                     cx.redraw();
                 }
             }
@@ -2726,16 +3011,14 @@ impl Screen for Player {
             OSD_T => {
                 if self.playing && self.menu.is_none() {
                     self.osd_on = false;
+                    self.came_from = None;
                     self.btn = None;
                     self.settle(cx);
                     cx.redraw();
                 }
             }
             SEEK_T => {
-                if let Some(t) = self.seek_target.take() {
-                    self.seek_to(cx, t);
-                    self.show_osd(cx, false);
-                }
+                self.land(cx);
             }
             AUTO_T => {
                 if let Some(left) = self.auto_left {
