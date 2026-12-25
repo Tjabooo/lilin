@@ -55,6 +55,10 @@
       "Less empty space on Discover": {
         "title": "Mindre tomrum på Upptäck",
         "text": "På telefoner och surfplattor ligger raderna på Alla, Filmer, Serier, Anime och Asiatiskt drama nu tätare, med samma avstånd mellan dem hela vägen ner. Du ser fler titlar utan att bläddra lika långt."
+      },
+      "Posters match the season being watched": {
+        "title": "Affischen följer säsongen som ses",
+        "text": "Vänner och profiler visar nu affischen för säsongen någon tittar på, inte seriens nyaste. Säsong 1 av True Detective dyker inte längre upp som Night Country. En säsong utan egen affisch får fortfarande seriens."
       }
     }
   },

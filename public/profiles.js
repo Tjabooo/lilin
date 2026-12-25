@@ -416,8 +416,9 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
   function posterButton(ctx, card, fallback, { size = 'w342', label, hid = false } = {}) {
     const title = card?.title || fallback?.title || '';
     const hidden = hid && isHiddenKey(ctx, fallback?.key);
+    const poster = fallback?.seasonPoster || card?.poster; // the season they're on, not the show's newest
     const btn = h('button', { type: 'button', class: `pf-poster${hidden ? ' is-hidden-title' : ''}`, 'aria-label': hidden ? `${label || title}, ${HIDDEN_TIP}` : label || title, title },
-      card?.poster ? h('img', { src: small(card.poster, size), alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'pf-poster-title' }, title),
+      poster ? h('img', { src: small(poster, size), alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'pf-poster-title' }, title),
       hidden && h('span', { class: 'pf-hidden-badge', 'aria-hidden': 'true' }, icon('eye-off')));
     if (card?.id != null) btn.addEventListener('click', () => openTitle(card, btn, ctx.nested));
     else btn.disabled = true;
@@ -1004,7 +1005,7 @@ export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, peopl
           const row = h('button', { type: 'button', class: `pf-entry${fixable ? ' is-fixable' : ''}`, disabled: editing ? !several && !fixable : card?.id == null,
             onclick: () => (editing ? (fixable ? openWhen(ctx, e, row) : null) : card && openTitle(card, row, ctx.nested)) },
             h('span', { class: `pf-entry-day${several ? ' is-range' : ''}` }, dayRange(e.days || [Number(e.day.slice(8, 10))])),
-            card?.poster ? h('img', { class: 'pf-entry-poster', src: small(card.poster, 'w92'), alt: '', loading: 'lazy' }) : h('span', { class: 'pf-entry-poster' }),
+            e.seasonPoster || card?.poster ? h('img', { class: 'pf-entry-poster', src: small(e.seasonPoster || card.poster, 'w92'), alt: '', loading: 'lazy' }) : h('span', { class: 'pf-entry-poster' }),
             h('span', { class: 'pf-entry-text' },
               h('strong', {}, card?.title || e.title),
               eps.length ? h('small', {}, several ? `${episodeSpan(eps)} · ${T('{0} days', lines.length).replace(' ', '\u00a0')}` : episodesText(eps)) : null),
