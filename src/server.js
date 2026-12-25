@@ -1278,13 +1278,16 @@ function titlePageData(type, id) {
 // titles TMDB hasn't tagged yet.
 const BILLBOARD_SKIP_KEYWORDS = new Set([195669, 285672]); // ecchi, etchi
 const BILLBOARD_SKIP = new Set(['tv:334504']); // The Lonely Snow Widow and the Cursed Ring (untagged)
+// A picture chosen by hand, for a title whose best liked one says little or puts everyone at the edge.
+const BILLBOARD_PICTURE = new Map([['tv:224377', '/6jQfoieBZOZxGpxfdzjgskDD9l9.jpg']]); // Harry Potter: the three of them at Hogwarts
 async function bannerArt(t) {
   if (!['movie', 'tv'].includes(t.type) || !Number.isSafeInteger(t.id)) return heroCutouts.dress(t, [t.backdrop]); // SVT Play
   if (BILLBOARD_SKIP.has(`${t.type}:${t.id}`)) return null;
   const d = await Promise.race([titlePageData(t.type, t.id), new Promise((r) => setTimeout(r, 2500, null).unref())]).catch(() => null);
   const kw = d?.keywords?.results || d?.keywords?.keywords || [];
   if (kw.some((k) => BILLBOARD_SKIP_KEYWORDS.has(k.id))) return null;
-  const files = rankBackdrops(d?.images?.backdrops).map((f) => `${TMDB_IMG}w780${f}`);
+  const ranked = rankBackdrops(d?.images?.backdrops), chosen = BILLBOARD_PICTURE.get(`${t.type}:${t.id}`);
+  const files = (ranked.includes(chosen) ? [chosen] : ranked).map((f) => `${TMDB_IMG}w780${f}`);
   return heroCutouts.dress(files.length ? { ...t, backdrop: files[0] } : t, files.length ? files : [t.backdrop]);
 }
 const heroCutouts = createHeroCutouts({ dir: path.join(CACHE_DIR, 'hero-cutouts'), python: process.env.HERO_CUTOUT_PYTHON || null,
