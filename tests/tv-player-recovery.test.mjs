@@ -54,7 +54,24 @@ test('the error card says what went wrong in words, and OK tries again', () => {
   const words = rs.slice(rs.indexOf('fn fail_words('), rs.indexOf('fn play_glyph('));
   for (const w of ['ERROR_CODE_', 'PLAYER_ERROR', 'HTTP_STATUS 404', 'DECOD', 'NETWORK']) assert.ok(words.includes(w), w);
   assert.match(rs, /if self\.failed && self\.menu\.is_none\(\) \{\s*match k\.code \{\s*key::ENTER \| key::PLAYPAUSE \| key::PLAY => self\.retry\(cx\),/);
-  assert.match(rs, /t!\("OK: try again   ·   Back: leave"\)/);
+  // One card for the player, Live TV and Watch Together, and OK does something on each.
+  assert.match(read('tv/rust/src/screens/controls.rs'), /pub fn stopped\([\s\S]*?t!\("OK: try again   ·   Back: leave"\)/);
+  for (const f of ['player', 'live', 'together']) assert.match(read(`tv/rust/src/screens/${f}.rs`), /controls::stopped\(cx, /, f);
+  for (const f of ['live', 'together']) assert.match(read(`tv/rust/src/screens/${f}.rs`), /key::ENTER \| key::PLAYPAUSE \| key::PLAY if self\.failed => \{/, f);
+});
+
+test('no connection is said at once, and Samsung’s screensaver stays off only while a video plays', () => {
+  assert.match(fn('lost'), /Can’t reach Lilin/);
+  assert.match(rs, /FRESH_LINK => \{[\s\S]*?res\.status == 0 \{\s*self\.lost\(cx\);/);
+  const host = read('public/tv-rs/host.js');
+  assert.match(host, /av\.play\(\); saver\(false\);/);
+  assert.match(host, /av\.pause\(\); saver\(true\);/);
+  assert.match(host, /av_close: function \(\) \{\s*saver\(true\);/);
+});
+
+test('what somebody finished on a TV is kept per person', () => {
+  assert.match(read('tv/rust/src/lib.rs'), /"lilin:tv-watched:\{\}", util::id\(&cx\.state\.me, "id"\)/);
+  assert.match(read('tv/rust/src/screens/pair.rs'), /cx\.forget_person\(\);\s*cx\.state\.me =/);
 });
 
 test('the remote’s Menu key goes to the player’s buttons on Android TV and Fire TV', () => {
