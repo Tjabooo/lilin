@@ -190,6 +190,8 @@ pub struct State {
     pub continue_hidden: Value,
     /// Episodes finished at some point, per show ("tv:1399" -> ["1:2", …]), from /api/me/progress.
     pub seen: Value,
+    /// The last episode finished of each show ("tv:1399" -> { season, episode, at }), from /api/me/progress.
+    pub finished: Value,
     pub genres: Vec<Value>,
     pub pending: Vec<logic::Pending>,
     pub focus_pending: bool,
@@ -662,6 +664,7 @@ impl App {
                         cx.state.progress = r.json.get("progress").cloned().unwrap_or(Value::Object(Default::default()));
                         cx.state.continue_hidden = r.json.get("hidden").cloned().unwrap_or(Value::Object(Default::default()));
                         cx.state.seen = r.json.get("seen").cloned().unwrap_or(Value::Object(Default::default()));
+                        cx.state.finished = r.json.get("finished").cloned().unwrap_or(Value::Object(Default::default()));
                     }
                 }
                 cx.joined(j);
@@ -754,6 +757,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
             progress: Value::Object(Default::default()),
             continue_hidden: Value::Object(Default::default()),
             seen: Value::Object(Default::default()),
+            finished: Value::Object(Default::default()),
             genres: Vec::new(),
             pending: Vec::new(),
             focus_pending: false,

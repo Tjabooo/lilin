@@ -20,6 +20,11 @@
         "text": "The logo no longer flashes in the wrong lettering while the app loads. A light now runs along the line under it, and then it sinks and stretches out as the profiles fade in."
       },
       {
+        "kind": "new",
+        "title": "Continue button on shows",
+        "text": "A show’s page on the TV now opens on a button that picks up where you left off, like “Continue S02 E02 · 15 min left”. If you haven’t started the show, it plays the first episode. Seasons and episodes are still right below."
+      },
+      {
         "kind": "improved",
         "title": "The TV app is easier to read",
         "text": "Tabs and the text on title pages stand out better over faces and bright pictures. Continue watching always shows how much is left (in hours when it’s long), descriptions end on a whole word, and the hints at the bottom of the player match the buttons while its menu is open. In light themes, white title logos no longer disappear into the page."

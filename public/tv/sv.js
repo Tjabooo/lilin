@@ -99,6 +99,8 @@ window.LilinTvStrings = {
   'Open Discover or Search above to find something to download.': 'Öppna Upptäck eller Sök här ovanför för att hitta något att titta på.',
   'Paused': 'Pausad',
   'Play': 'Spela upp',
+  'Play {0}': 'Spela {0}',
+  'Continue {0}': 'Fortsätt {0}',
   'Popular': 'Populärt',
   'Quality: {0}': 'Kvalitet: {0}',
   'Reconnecting…': 'Återansluter…',

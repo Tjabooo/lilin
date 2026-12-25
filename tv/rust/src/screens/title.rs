@@ -67,6 +67,16 @@ enum Do {
     Mine,
 }
 
+/// A show's button at the top: where you are in it.
+enum Go {
+    /// Not known yet (the seasons, or the episodes of that season, are on their way): its place is kept.
+    Wait,
+    /// Nothing to play: you're caught up, or it isn't out.
+    Nothing,
+    /// Season, episode, and the resume point when it's partway.
+    To(i64, i64, Option<Value>),
+}
+
 pub struct TitleScreen {
     sid: u32,
     t: Value,
@@ -111,6 +121,12 @@ pub struct TitleScreen {
     copies: String,
     /// A show's episodes by season number (TMDB, /api/tv/:id/season/:n), fetched once the remote rests on a season.
     eps: Vec<(i64, Vec<Value>)>,
+    /// Seasons whose episodes have been asked for, and those that couldn't be had.
+    eps_asked: Vec<i64>,
+    eps_failed: Vec<i64>,
+    go: Go,
+    /// Something of the show has been finished.
+    begun: bool,
     ei: usize,
     ep_x: ui::Ease,
     ep_top: f32,
@@ -225,7 +241,8 @@ impl TitleScreen {
             _ => {}
         }
         if tv {
-            // A show has no buttons: hover a season, its episodes show underneath, Down and Enter plays one.
+            // A show has one button of its own (Go: Continue or Play); under it, hover a season, its episodes show
+            // underneath, Down and Enter plays one.
             actions.clear();
         }
         let mut lib_eps = Vec::new();
@@ -255,7 +272,7 @@ impl TitleScreen {
             t,
             tv,
             tid,
-            at_seasons: tv,
+            at_seasons: false,
             mine,
             logo: String::new(),
             cast: Vec::new(),
@@ -289,6 +306,10 @@ impl TitleScreen {
             chip_scroll: ui::Ease::at(0.0),
             copies: String::new(),
             eps: Vec::new(),
+            eps_asked: Vec::new(),
+            eps_failed: Vec::new(),
+            go: Go::Wait,
+            begun: false,
             ei: 0,
             ep_x: ui::Ease::at(0.0),
             ep_top: 0.0,
@@ -311,6 +332,7 @@ impl TitleScreen {
             cx.get(&alloc::format!("/api/title/movie/{}/copies", crate::util::enc(&me.tid)), sid, COPIES);
         }
         me.follow = cx.timer(5000.0, sid, FOLLOW_T);
+        me.find_go(cx);
         me
     }
     fn label(&self, a: Do) -> String {
@@ -353,6 +375,137 @@ impl TitleScreen {
                 _ => super::ready::play_first(cx, x),
             }
         }
+    }
+    /// Where you are in the show, as on the website (public/app.js nextUp, showNextTarget): the newest of an episode
+    /// you're partway through and the one after the last you finished; nothing watched yet: the first one.
+    fn spot(&self, cx: &Cx) -> Go {
+        let show = alloc::format!("tv:{}", self.tid);
+        let fin = cx.state.finished.get(show.as_str()).filter(|x| x.is_object());
+        let fin_at = fin.and_then(|x| f(x, "at")).unwrap_or(0.0);
+        let fin = fin.map(|x| (f(x, "season").unwrap_or(0.0) as i64, f(x, "episode").unwrap_or(0.0) as i64));
+        let list: Vec<Value> = self.seasons.iter().filter(|x| f(x, "number").unwrap_or(0.0) > 0.0).cloned().collect();
+        let next = fin.and_then(|(se, ep)| self.next_ep(cx, &list, se, ep));
+        // Partway: your copies, then a Play now video still on its way.
+        let mut part: Option<(i64, i64, Value)> = None;
+        let mut offer = |se: i64, ep: i64, p: &Value| {
+            // A shuffled episode left partway isn't the show's place while it has one.
+            if fin.is_some() && b(p, "loose") {
+                return;
+            }
+            let at = f(p, "at").unwrap_or(0.0);
+            if part.as_ref().map(|x| at > f(&x.2, "at").unwrap_or(0.0)).unwrap_or(true) {
+                part = Some((se, ep, p.clone()));
+            }
+        };
+        for (se, ep, file) in &self.lib_eps {
+            let p = cx.state.progress.get(crate::logic::progress_ref(file));
+            if crate::logic::resumable(p) {
+                offer(*se, *ep, p.unwrap());
+            }
+        }
+        for r in crate::logic::play_now_resumes(&cx.state.pending, &cx.state.library, &cx.state.progress, &Value::Null) {
+            if r.pending.tv && r.pending.tmdb_id == self.tid && r.season > 0 {
+                offer(r.season, r.episode, &r.progress);
+            }
+        }
+        if let Some((se, ep, p)) = part {
+            if fin.is_none() || fin == Some((se, ep)) || next == Some((se, ep)) || f(&p, "at").unwrap_or(0.0) >= fin_at {
+                return Go::To(se, ep, Some(p));
+            }
+        }
+        let own = || self.lib_eps.iter().filter(|x| x.0 > 0).chain(self.lib_eps.iter()).next().map(|x| (x.0, x.1));
+        if fin.is_none() {
+            if let Some((se, ep)) = own() {
+                return Go::To(se, ep, None);
+            }
+        }
+        if list.is_empty() {
+            return if self.seasons_err || !self.seasons.is_empty() { Go::Nothing } else { Go::Wait };
+        }
+        let to = if fin.is_some() { next } else { list.first().map(|x| (f(x, "number").unwrap_or(1.0) as i64, f(x, "first").filter(|v| *v >= 1.0).unwrap_or(1.0) as i64)) };
+        match to {
+            Some((se, ep)) => Go::To(se, ep, None),
+            None => Go::Nothing,
+        }
+    }
+    /// The episode after this one, past filler when the account skips it.
+    fn next_ep(&self, cx: &Cx, list: &[Value], season: i64, episode: i64) -> Option<(i64, i64)> {
+        if list.is_empty() {
+            return None;
+        }
+        let skip = cx.state.setting("skipFiller") == "skip";
+        let show = match &self.mine {
+            Some(Mine::Show(x)) => cx.state.show(x),
+            _ => None,
+        };
+        let mut at = crate::logic::next_after(list, season, episode)?;
+        for _ in 0..1000 {
+            if !(skip && crate::logic::filler_kind(show, at.0, at.1) == "filler") {
+                break;
+            }
+            at = crate::logic::next_after(list, at.0, at.1)?;
+        }
+        Some(at)
+    }
+    /// Settles the button: an episode you'd have to fetch is only offered once it's known to be out.
+    fn find_go(&mut self, cx: &mut Cx) {
+        if !self.tv {
+            return;
+        }
+        self.begun = cx.state.finished.get(alloc::format!("tv:{}", self.tid).as_str()).map(|x| x.is_object()).unwrap_or(false);
+        self.go = match self.spot(cx) {
+            Go::To(se, ep, None) if self.file_of(se, ep).is_none() && !self.eps_failed.contains(&se) => {
+                let out = self.eps.iter().find(|(k, _)| *k == se).map(|(_, l)| {
+                    let day = today();
+                    l.iter().any(|e| f(e, "number").map(|v| v as i64) == Some(ep) && !not_out(e, &day))
+                });
+                match out {
+                    Some(true) => Go::To(se, ep, None),
+                    Some(false) => Go::Nothing,
+                    None => {
+                        self.ask_season(cx, se);
+                        Go::Wait
+                    }
+                }
+            }
+            x => x,
+        };
+        // The season and episode rows start there too.
+        if let Go::To(se, ep, _) = &self.go {
+            self.start = Some((*se, *ep));
+        }
+        if matches!(self.go, Go::Nothing) && !self.seasons.is_empty() {
+            self.at_seasons = true;
+        }
+    }
+    fn ask_season(&mut self, cx: &mut Cx, n: i64) {
+        if n >= 0 && !self.eps_asked.contains(&n) {
+            self.eps_asked.push(n);
+            cx.get(&alloc::format!("/api/tv/{}/season/{}", crate::util::enc(&self.tid), n), self.sid, EPS + n as u32);
+        }
+    }
+    fn go_label(&self) -> Option<String> {
+        let Go::To(se, ep, p) = &self.go else { return None };
+        let name = t!("S{0} E{1}", crate::logic::pad2(*se), crate::logic::pad2(*ep));
+        Some(match p {
+            Some(p) => alloc::format!("{} · {}", t!("Continue {0}", name), crate::logic::minutes_left(p)),
+            None if self.new_to_it() => t!("Play {0}", name),
+            None => t!("Continue {0}", name),
+        })
+    }
+    /// Nothing of the show finished yet: the button says Play, not Continue.
+    fn new_to_it(&self) -> bool {
+        !self.begun
+    }
+    fn go_play(&mut self, cx: &mut Cx) {
+        let Go::To(se, ep, p) = &self.go else { return };
+        let (se, ep, at) = (*se, *ep, p.as_ref().and_then(|p| f(p, "time")).unwrap_or(0.0));
+        if let Some(file) = self.file_of(se, ep) {
+            super::player::play(cx, &file, at, false);
+            return;
+        }
+        let still = self.eps.iter().find(|(k, _)| *k == se).and_then(|(_, l)| l.iter().find(|e| f(e, "number").map(|v| v as i64) == Some(ep))).map(|e| String::from(s(e, "still"))).unwrap_or_default();
+        self.fetch_episode(cx, se, ep, &still);
     }
     fn season_no(&self) -> Option<i64> {
         self.seasons.get(self.si).map(|se| f(se, "number").unwrap_or(1.0) as i64)
@@ -422,16 +575,20 @@ impl TitleScreen {
             return;
         }
         let en = f(&e, "number").unwrap_or(1.0) as i64;
-        if let Some((_, _, file)) = self.lib_eps.iter().find(|(a, b2, _)| *a == n && *b2 == en) {
-            if !b(file, "converting") {
-                let file = file.clone();
-                super::player::play_asked(cx, &file, false);
-                return;
-            }
+        if let Some(file) = self.file_of(n, en) {
+            super::player::play_asked(cx, &file, false);
+            return;
         }
+        self.fetch_episode(cx, n, en, s(&e, "still"));
+    }
+    /// Your own copy of an episode, ready to play.
+    fn file_of(&self, season: i64, episode: i64) -> Option<Value> {
+        self.lib_eps.iter().find(|(a, b2, file)| *a == season && *b2 == episode && !b(file, "converting")).map(|x| x.2.clone())
+    }
+    fn fetch_episode(&self, cx: &mut Cx, n: i64, en: i64, still: &str) {
         let title = String::from(s(&self.t, "title"));
         let back = if !s(&self.t, "backdrop").is_empty() { s(&self.t, "backdrop") } else { s(&self.t, "poster") };
-        let art = String::from(if s(&e, "still").is_empty() { back } else { s(&e, "still") });
+        let art = String::from(if still.is_empty() { back } else { still });
         let tmdb = f(&self.t, "id").unwrap_or(0.0) as i64;
         let sub = alloc::format!("{} · {}", t!("Season {0}", alloc::format!("{}", n)), t!("Episode {0}", alloc::format!("{}", en)));
         super::ready::play_first(cx, super::ready::Target { tv: true, tmdb, season: n, episode: en, title, sub, art, allow_cam: false });
@@ -762,6 +919,16 @@ impl Screen for TitleScreen {
         };
         self.lit.focus(focus);
         self.lit.step(cx);
+        // A show's button. Its place is kept while it isn't known yet, so nothing below it jumps.
+        if self.tv && !matches!(self.go, Go::Nothing) {
+            if let Some(label) = self.go_label() {
+                let gf = body(30.0, 700);
+                let w = ui::pill_w(cx, &label, gf, 34.0, 270.0);
+                let lit = self.lit.get(1);
+                ui::pill(cx, rect(x, y, w, 78.0), &label, gf, ui::Pill::Gold, lit);
+            }
+            y += 106.0;
+        }
         // seasons
         if self.tv {
             if self.seasons.is_empty() {
@@ -918,6 +1085,8 @@ impl Screen for TitleScreen {
         }
         // Follow the remote down the page.
         let target = match self.zone {
+            // Choosing a season: its episodes come into view with their names.
+            Zone::Hero if self.at_seasons => (self.ep_top - 755.0).max(0.0),
             Zone::Hero => 0.0,
             Zone::Episodes => (self.ep_top - 600.0).max(0.0),
             Zone::Reviews => (self.rv_top - 380.0).max(0.0),
@@ -1039,13 +1208,24 @@ impl Screen for TitleScreen {
                         self.zone = z;
                     }
                 }
+                key::UP if matches!(self.go, Go::To(..)) => self.at_seasons = false,
+                key::UP | key::LEFT | key::RIGHT => {}
+                _ => return false,
+            }
+            return true;
+        }
+        if self.tv && !self.seasons.is_empty() {
+            match k.code {
+                key::ENTER => self.go_play(cx),
+                key::DOWN => self.at_seasons = true,
                 key::UP | key::LEFT | key::RIGHT => {}
                 _ => return false,
             }
             return true;
         }
         match k.code {
-            key::UP if self.tv && !self.seasons.is_empty() => self.at_seasons = true,
+            // The seasons didn't load (yet): the button works all the same.
+            key::ENTER if self.tv => self.go_play(cx),
             // No buttons (a show whose seasons didn't load): Down still reaches the rows under it.
             key::DOWN if self.actions.is_empty() => {
                 if let Some(z) = down {
@@ -1118,16 +1298,23 @@ impl Screen for TitleScreen {
                     self.seasons_note = t!("Couldn’t load seasons: {0}", res.error());
                     self.seasons_err = true;
                     self.at_seasons = false;
+                    self.find_go(cx);
                 } else {
                     let all = arr(&res.json, "seasons");
                     let mut list: Vec<Value> = all.iter().filter(|x| !b(x, "upcoming")).cloned().collect();
                     if list.is_empty() {
                         list = all.to_vec();
                     }
-                    // Start on the season you're watching (your copy), else the first.
+                    self.seasons = list.clone();
+                    self.find_go(cx);
+                    if let Go::Wait = self.go {
+                        if let Go::To(se, ep, _) = self.spot(cx) {
+                            self.start = Some((se, ep));
+                        }
+                    }
+                    // Start on the season you're watching, else the first.
                     let at = self.start.and_then(|(sn, _)| list.iter().position(|x| f(x, "number").map(|v| v as i64) == Some(sn)));
                     self.si = at.unwrap_or(0);
-                    self.seasons = list;
                     if self.seasons.is_empty() {
                         self.at_seasons = false;
                     } else {
@@ -1138,6 +1325,9 @@ impl Screen for TitleScreen {
             t if t >= EPS => {
                 let n = (t - EPS) as i64;
                 if !res.ok() {
+                    self.eps_asked.retain(|x| *x != n);
+                    self.eps_failed.push(n);
+                    self.find_go(cx);
                     if self.season_no() == Some(n) {
                         cx.toast(t!("Couldn’t load the episodes."));
                     }
@@ -1145,6 +1335,10 @@ impl Screen for TitleScreen {
                 }
                 if !self.eps.iter().any(|(k, _)| *k == n) {
                     self.eps.push((n, arr(&res.json, "episodes").to_vec()));
+                }
+                self.eps_failed.retain(|x| *x != n);
+                if !matches!(self.go, Go::To(..)) {
+                    self.find_go(cx);
                 }
                 if self.season_no() == Some(n) {
                     self.pick_start();
@@ -1198,7 +1392,7 @@ impl Screen for TitleScreen {
             EP_T => {
                 if let Some(n) = self.season_no() {
                     if self.episodes().is_none() {
-                        cx.get(&alloc::format!("/api/tv/{}/season/{}", crate::util::enc(&self.tid), n), self.sid, EPS + n as u32);
+                        self.ask_season(cx, n);
                     }
                 }
             }
@@ -1211,6 +1405,11 @@ impl Screen for TitleScreen {
         cx.cancel(self.ep_timer);
     }
     fn refresh(&mut self, cx: &mut Cx) {
+        // Back from the player: the button goes on from where that ended.
+        self.find_go(cx);
+        if self.zone != Zone::Episodes {
+            self.pick_start();
+        }
         cx.redraw();
     }
 }

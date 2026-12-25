@@ -494,6 +494,10 @@ impl Player {
                 m.insert(key.clone(), Value::from(wall));
             }
             host::save(WATCHED_KEY, &serde_json::to_string(&watched).unwrap_or_default());
+            // The show's page goes on from here at once (title.rs Go), before the server's list is read again.
+            if let (Some(k), Some(se), Some(ep), Value::Object(m)) = (logic::title_key(&self.f), i(&self.f, "season"), i(&self.f, "episode"), &mut cx.state.finished) {
+                m.insert(k, serde_json::json!({ "season": se, "episode": ep.max(i(&self.f, "episodeEnd").unwrap_or(0)), "at": wall }));
+            }
         }
         let watched_secs = libm::round(self.played * 10.0) / 10.0;
         self.played = 0.0;
