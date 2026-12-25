@@ -3983,11 +3983,12 @@ function episodeList(c) {
     ].filter(Boolean);
     const menu = seasonItems.length > 0 && rowActions(T('More for {0}', `${t.title} · ${label(se)}`), seasonItems);
     const summary = se.total ? plural(se.total, 'episode') : '';
+    const alone = !picker && !menu; // one season and no ⋯: the count sits beside the heading instead of on a line of its own
     section.replaceChildren(
-      h('h3', {}, T('Episodes')),
+      h('h3', {}, T('Episodes'), alone && se.total > 0 && h('span', { class: 'ep-count' }, h('span', { 'aria-hidden': 'true' }, se.total), h('span', { class: 'sr-only' }, ` · ${summary}`))),
       timePlanUi.finishLine(t.id), // timeplan: "6 episodes left · 4 h 12 min", and when you'd finish at your pace
       picker,
-      h('div', { class: 'season-head' }, h('p', { class: 'muted' }, summary), menu),
+      !alone && h('div', { class: 'season-head' }, h('p', { class: 'muted' }, summary), menu),
       fillerGuide.seasonLine(guide, n, () => draw()), // filler
       seasonVersionPick(ready, () => draw()),
       upgradeLine,
@@ -4039,7 +4040,7 @@ function episodeRowOf(c, row, hide) {
     h('p', { class: 'ep-title', title: (!hide?.title && f?.file) || null }, name),
     h('p', { class: 'ep-meta' }, meta.filter(Boolean).map((x) => (x instanceof Node ? x : h('span', {}, x)))),
     hide ? spoilers.note() : ep.overview && h('p', { class: 'ep-overview' }, ep.overview),
-    !hide && titleDetails.episodeCredits(ep)); // details: the episode's director, writers and guests, folded
+    !hide && !airs && titleDetails.episodeCredits(ep)); // details: the episode's director, writers and guests, folded
   const seen = seenEpisode(tvT.id != null ? `tv:${tvT.id}` : titleKeyOf(f), season, k);
   const bolt = () => h('span', { class: 'instant-mark' }, icon('bolt'), h('span', { class: 'sr-only' }, T('Plays instantly')));
   // Watched / not watched by hand, for any episode that has aired (copy or not).
@@ -4104,9 +4105,13 @@ function episodeRowOf(c, row, hide) {
   const waitItem = airs && k != null && season != null && tvT.id != null ? waitsUI.episodeItem(tvT, season, k) : null;
   const waiting = waitItem && waitsUI.waitingFor({ type: 'tv', tmdbId: tvT.id, season, episode: k })
     && h('span', { class: 'wt-tag' }, icon('bell'), T('Waiting'));
-  return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}`, 'data-episode': k },
-    press || h('div', { class: 'ep-art' }, art),
-    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day, waiting, !airs && rowScore()]),
+  // Not out yet and no picture of its own: no picture at all. The show's backdrop on every coming row was the same
+  // photo eight times over (ebi 12-25).
+  const bare = airs && !press && !ep.still && !f?.still;
+  const airsMark = airs && h('span', { class: `ep-airs${ep.airDate === localToday() ? ' is-today' : ''}` }, ep.airDate === localToday() ? T('Airs today') : airs);
+  return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}${bare ? ' no-art' : ''}`, 'data-episode': k, 'data-airs': airs ? ep.airDate : null },
+    press || (!bare && h('div', { class: 'ep-art' }, art)),
+    body([freshEpisode(ep.airDate) && !airs && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airsMark || day, waiting, !airs && rowScore()]),
     (copy || mark() || startable || waitItem) && rowMenu(T('More for {0}', name), [
       waitItem,
       mark(),
@@ -4155,6 +4160,7 @@ async function markSeasonSeen(key, season, episodes, seen, title, files, redraw)
     () => markEpisodeSeen(key, season, changed, !seen, title, [], redraw));
 }
 // "Airs 3 Dec 2026" for an episode whose air date (TMDB's YYYY-MM-DD) is still ahead, else null.
+const localToday = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD where you are
 function airsLabel(airDate) {
   const date = airDate && new Date(`${airDate}T12:00:00`);
   if (!date || !(date > new Date())) return null;

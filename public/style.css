@@ -1421,6 +1421,10 @@ html.sheet-lock { overflow: hidden; } /* a sheet is open (app.js showSheet): the
   background: var(--bulb); color: var(--on-bulb); box-shadow: 0 1px 4px rgb(0 0 0 / .45);
 }
 .watched-badge svg { width: 14px; height: 14px; }
+/* not out yet and no picture of its own: just the name, length and date */
+.ep.no-art { grid-template-columns: minmax(0, 1fr) auto; }
+.ep-airs.is-today { font-weight: 700; color: var(--text); }
+.ep-count { margin-left: 10px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ep.is-watched .wide-art { opacity: .6; filter: saturate(.6); transition: opacity var(--d-1), filter var(--d-1); }
 .ep.is-watched:hover .wide-art { opacity: 1; filter: none; }
 .ep.is-watched .ep-title { color: var(--text-2); }

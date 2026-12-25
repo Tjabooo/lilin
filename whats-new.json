@@ -97,6 +97,7 @@
         "title": "No more magnifying glass when you hold for 2×",
         "text": "On iPhone and iPad, tapping the picture and then holding it could bring up the text magnifier over the video. It stays away now."
       },
+      { "kind": "improved", "title": "Tidier episode lists", "text": "Episodes that aren’t out yet are short, clean rows instead of the same picture again and again. The next episode sits on a slim line above the list, and the small episode markers no longer land on top of their numbers." },
       {
         "kind": "improved",
         "title": "A calmer, tidier Discover",
