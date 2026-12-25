@@ -19,6 +19,8 @@ const LIB: u32 = 4;
 /// Timers: show the rows without what's still loading; ask again after a failed load.
 const BUILD_T: u32 = 5;
 const AGAIN_T: u32 = 6;
+/// For you and Because you watched (src/tv-for-you.js).
+const FOR_YOU: u32 = 7;
 
 /// + the mood's place in the row: its titles, for the hero.
 const VIBE_HERO: u32 = 900;
@@ -159,9 +161,13 @@ pub struct Discover {
     empty: Option<(String, String)>,
     data: Vec<(String, String)>,
     waiting: u32,
+    /// The tab load For you was asked for with (Rows::seq then): an earlier tab's answer is dropped.
+    asked: u32,
     home: Option<Value>,
     /// vibes: the Moods (/api/vibes), for this tab
     vibes: Vec<Value>,
+    /// { forYou: [title], because: [{ title, items }] }, once it's in.
+    for_you: Value,
     /// Moods whose titles have been asked for (ask_mood).
     moods_asked: Vec<String>,
     /// The app's first screen (play first, no library): Continue watching on top, Live TV and Switch account in the bar.
@@ -185,8 +191,10 @@ impl Discover {
             empty: None,
             data: Vec::new(),
             waiting: 0,
+            asked: 0,
             home: None,
             vibes: Vec::new(),
+            for_you: Value::Null,
             moods_asked: Vec::new(),
             root: false,
             live: true,
@@ -232,7 +240,9 @@ impl Discover {
         if cards.is_empty() {
             None
         } else {
-            Some(Row::new(t!("Continue watching"), Kind::Wide, cards))
+            let mut row = Row::new(t!("Continue watching"), Kind::Wide, cards);
+            row.note = String::from(t!("Hold OK for more"));
+            Some(row)
         }
     }
     /// Back from the player: the Continue watching row catches up, the rest stays where it was.
@@ -242,13 +252,11 @@ impl Discover {
         match (self.cont_row(cx), at) {
             (Some(mut row), Some(i)) => {
                 row.index = self.rows.rows[i].index.min(row.cards.len().saturating_sub(1));
+                row.tag = self.rows.rows[i].tag;
                 self.rows.rows[i] = row;
             }
             (Some(row), None) => {
-                self.rows.rows.insert(0, row);
-                if !self.rows.rows.is_empty() && self.rows.rows.len() > 1 {
-                    self.rows.r += 1;
-                }
+                self.rows.insert(0, row);
             }
             (None, Some(i)) => {
                 self.rows.rows.remove(i);
@@ -269,12 +277,51 @@ impl Discover {
         self.home = None;
         self.waiting = 1;
         cx.get(&alloc::format!("/api/discover/home?type={}", self.ty), self.sid, HOME | (self.rows.seq << 12));
+        self.for_you = Value::Null;
+        self.asked = self.rows.seq;
+        cx.get(&alloc::format!("/api/tv/for-you?type={}", self.ty), self.sid, FOR_YOU | (self.rows.seq << 12));
         self.waiting += 1;
         cx.get("/api/vibes", self.sid, VIBES | (self.rows.seq << 12));
         if cx.state.genres.is_empty() {
             self.waiting += 1;
             cx.load_genres(Some((self.sid, GENRES)));
         }
+    }
+    /// For you, and up to two Because you watched rows: what's in them follows what this person watches.
+    fn for_you_rows(&mut self, cx: &mut Cx) -> Vec<Row> {
+        let data = core::mem::take(&mut self.for_you);
+        let mut rows = Vec::new();
+        let mut row = |cx: &mut Cx, title: &str, items: &[Value]| {
+            let cards: Vec<Card> = items.iter().map(|t| browse::title_card(cx, t)).collect();
+            if cards.len() >= 4 {
+                rows.push(Row::new(title, Kind::Tile, cards));
+            }
+        };
+        row(cx, t!("For you"), arr(&data, "forYou"));
+        for b in arr(&data, "because") {
+            row(cx, &t!("Because you watched {0}", s(b, "title")), arr(b, "items"));
+        }
+        self.for_you = data;
+        rows
+    }
+    /// They came after the page was built: in under the rows at the top, without moving what has the focus.
+    fn add_for_you(&mut self, cx: &mut Cx) {
+        let rows = self.for_you_rows(cx);
+        let at = self.for_you_at();
+        let n = rows.len();
+        for (i, r) in rows.into_iter().enumerate() {
+            self.rows.insert(at + i, r);
+        }
+        if n > 0 {
+            self.rows.update(cx, self.sid);
+            cx.redraw();
+        }
+    }
+    /// Under Continue watching and the first row, as on the website.
+    fn for_you_at(&self) -> usize {
+        let cont = String::from(t!("Continue watching"));
+        let first = self.rows.rows.first().is_some_and(|r| r.title == cont) as usize;
+        (first + 1).min(self.rows.rows.len())
     }
     fn genres(&self, cx: &Cx) -> Vec<Value> {
         cx.state
@@ -332,6 +379,7 @@ impl Discover {
         }
         self.rows.set(rows);
         self.rows.update(cx, self.sid);
+        self.add_for_you(cx);
     }
     fn tabs(&self, cx: &Cx) -> Vec<String> {
         let ts = types();
@@ -417,6 +465,9 @@ impl Screen for Discover {
     fn idle_ok(&self) -> bool {
         true
     }
+    fn holds(&self) -> bool {
+        !self.at_top && self.rows.current().is_some_and(super::options::has)
+    }
     fn sid(&self) -> u32 {
         self.sid
     }
@@ -496,6 +547,11 @@ impl Screen for Discover {
             // The first screen: Back from the rows goes up to the bar first; only Back there leaves the app
             // (twice: lib.rs asks first)
             // (a Fire TV remote's Back used to close Lilin from anywhere on this screen).
+            key::MENU => {
+                if let Some(c) = self.rows.current().filter(|c| super::options::has(c)).cloned() {
+                    super::options::for_card(cx, &c);
+                }
+            }
             key::BACK if self.root => {
                 while self.rows.move_v(-1) {}
                 self.at_top = true;
@@ -524,6 +580,16 @@ impl Screen for Discover {
         }
         if (VIBE_HERO..SEE_ROW).contains(&tag) {
             self.mood_hero(cx, tag, &res);
+            return;
+        }
+        if tag & 0xfff == FOR_YOU {
+            // (No such route on a server that hasn't been updated yet: no rows, nothing said.)
+            if res.ok() && tag >> 12 == self.asked {
+                self.for_you = res.json;
+                if !self.loading && self.empty.is_none() {
+                    self.add_for_you(cx);
+                }
+            }
             return;
         }
         if tag & 0xfff == HOME {

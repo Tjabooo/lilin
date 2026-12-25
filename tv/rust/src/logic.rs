@@ -7,7 +7,6 @@ use alloc::vec::Vec;
 use serde_json::Value;
 
 pub const AUTOPLAY_SECONDS: f64 = 10.0;
-pub const AUTOPLAY_CHAIN: u32 = 3;
 pub const DONE_SECONDS: f64 = 90.0;
 
 fn pos_int(v: Option<i64>) -> bool {

@@ -199,7 +199,7 @@ fn face(cx: &mut Cx, url: &str, name: &str, r: crate::gfx::Rect) {
 }
 
 /// Today as YYYY-MM-DD (UTC), for telling aired episodes from coming ones.
-fn today() -> String {
+pub fn today() -> String {
     let days = libm::floor(crate::host::epoch_ms() / 86_400_000.0) as i64;
     // Howard Hinnant's civil_from_days.
     let z = days + 719_468;
@@ -213,7 +213,7 @@ fn today() -> String {
     let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
     alloc::format!("{:04}-{:02}-{:02}", y, m, d)
 }
-fn not_out(e: &Value, today: &str) -> bool {
+pub fn not_out(e: &Value, today: &str) -> bool {
     let d = s(e, "airDate");
     d.is_empty() || d > today
 }
@@ -501,7 +501,7 @@ impl TitleScreen {
         let Go::To(se, ep, p) = &self.go else { return };
         let (se, ep, at) = (*se, *ep, p.as_ref().and_then(|p| f(p, "time")).unwrap_or(0.0));
         if let Some(file) = self.file_of(se, ep) {
-            super::player::play(cx, &file, at, false);
+            super::player::play_from(cx, &file, at);
             return;
         }
         let still = self.eps.iter().find(|(k, _)| *k == se).and_then(|(_, l)| l.iter().find(|e| f(e, "number").map(|v| v as i64) == Some(ep))).map(|e| String::from(s(e, "still"))).unwrap_or_default();
@@ -581,6 +581,25 @@ impl TitleScreen {
         }
         self.fetch_episode(cx, n, en, s(&e, "still"));
     }
+    /// Watched or not, for the episode under the remote (hold OK, or Menu).
+    fn episode_options(&mut self, cx: &mut Cx) {
+        let (Some(se), Some(list)) = (self.season_no(), self.episodes()) else { return };
+        let day = today();
+        let out: Vec<i64> = list.iter().filter(|e| !not_out(e, &day)).filter_map(|e| f(e, "number")).map(|n| n as i64).collect();
+        let Some(e) = list.get(self.ei) else { return };
+        let ep = f(e, "number").unwrap_or(0.0) as i64;
+        if !out.contains(&ep) {
+            cx.toast(t!("This episode isn’t out yet."));
+            return;
+        }
+        let head = if s(e, "name").is_empty() { t!("Episode {0}", alloc::format!("{}", ep)) } else { alloc::format!("{}. {}", ep, s(e, "name")) };
+        let tmdb = f(&self.t, "id").unwrap_or(0.0) as i64;
+        let title = String::from(s(&self.t, "title"));
+        super::options::for_episode(cx, tmdb, &title, &head, se, ep, &out);
+    }
+    fn shield(&self, cx: &Cx) -> Option<crate::shield::Shield> {
+        crate::shield::Shield::of(cx, f(&self.t, "id").unwrap_or(0.0) as i64, &self.seasons, None)
+    }
     /// Your own copy of an episode, ready to play.
     fn file_of(&self, season: i64, episode: i64) -> Option<Value> {
         self.lib_eps.iter().find(|(a, b2, file)| *a == season && *b2 == episode && !b(file, "converting")).map(|x| x.2.clone())
@@ -591,7 +610,10 @@ impl TitleScreen {
         let art = String::from(if still.is_empty() { back } else { still });
         let tmdb = f(&self.t, "id").unwrap_or(0.0) as i64;
         let sub = alloc::format!("{} · {}", t!("Season {0}", alloc::format!("{}", n)), t!("Episode {0}", alloc::format!("{}", en)));
-        super::ready::play_first(cx, super::ready::Target { tv: true, tmdb, season: n, episode: en, title, sub, art, allow_cam: false });
+        let x = super::ready::Target { tv: true, tmdb, season: n, episode: en, title, sub, art, allow_cam: false };
+        if let Err(super::doze::Then::Fetch(x)) = super::doze::asks(cx, tmdb, n, en, super::doze::Then::Fetch(x), false) {
+            super::ready::play_first(cx, x);
+        }
     }
 }
 
@@ -800,6 +822,7 @@ impl TitleScreen {
         let back = String::from(if !s(&self.t, "backdrop").is_empty() { s(&self.t, "backdrop") } else { s(&self.t, "poster") });
         let progress = cx.state.progress.clone();
         let show_id = f(&self.t, "id").unwrap_or(0.0) as i64;
+        let shield = self.shield(cx);
         for (i, e) in list.iter().enumerate() {
             let px = x + i as f32 * EP_STEP - sx;
             if px > 1920.0 || px + EP_STEP < 0.0 {
@@ -818,7 +841,8 @@ impl TitleScreen {
             } else {
                 String::new()
             };
-            c.img = String::from(if s(e, "still").is_empty() { back.as_str() } else { s(e, "still") });
+            let hidden = shield.as_ref().is_some_and(|x| x.hides(n, en));
+            c.img = String::from(if s(e, "still").is_empty() || hidden { back.as_str() } else { s(e, "still") });
             if let Some((_, _, file)) = self.lib_eps.iter().find(|(a, b2, _)| *a == n && *b2 == en) {
                 let p = progress.get(crate::logic::progress_ref(file));
                 if crate::logic::resumable(p) {
@@ -849,6 +873,9 @@ impl Screen for TitleScreen {
     /// A menu: the library screensaver may take over when it sits idle (screens/screensaver.rs).
     fn idle_ok(&self) -> bool {
         true
+    }
+    fn holds(&self) -> bool {
+        self.zone == Zone::Episodes && self.reading.is_none()
     }
     fn sid(&self) -> u32 {
         self.sid
@@ -897,7 +924,11 @@ impl Screen for TitleScreen {
             y += 50.0;
         }
         let on_eps = self.zone == Zone::Episodes;
-        let ep_text = if on_eps { self.episodes().and_then(|l| l.get(self.ei)).map(|e| String::from(s(e, "overview"))).unwrap_or_default() } else { String::new() };
+        let ep_text = match self.episodes().and_then(|l| l.get(self.ei)).filter(|_| on_eps) {
+            Some(e) if self.shield(cx).is_some_and(|x| x.hides(self.season_no().unwrap_or(0), f(e, "number").unwrap_or(0.0) as i64)) => String::from(t!("Hidden until you get there.")),
+            Some(e) => String::from(s(e, "overview")),
+            None => String::new(),
+        };
         let overview = if !ep_text.is_empty() {
             ep_text
         } else if s(&self.t, "overview").is_empty() {
@@ -936,7 +967,10 @@ impl Screen for TitleScreen {
                 cx.tx.draw(&mut cx.g, body(25.0, 400), &note, x, y, if self.seasons_err { ui::alert() } else { ui::dust() });
                 y += 60.0;
             } else {
-                cx.tx.draw(&mut cx.g, body(24.0, 500), t!("Season"), x, y, ui::dust());
+                let sw = cx.tx.draw(&mut cx.g, body(24.0, 500), t!("Season"), x, y, ui::dust());
+                if on_eps {
+                    cx.tx.draw(&mut cx.g, body(24.0, 400), t!("Hold OK to mark as watched"), x + sw + 28.0, y, ui::dust().alpha(0.85));
+                }
                 y += 42.0;
                 self.chip_scroll.set(self.si.saturating_sub(5) as f32 * 86.0);
                 let sx = self.chip_scroll.step(cx, 14.0);
@@ -1132,6 +1166,7 @@ impl Screen for TitleScreen {
                         }
                     }
                     key::ENTER => self.play_episode(cx),
+                    key::MENU => self.episode_options(cx),
                     _ => return false,
                 }
                 return true;

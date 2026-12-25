@@ -27,6 +27,7 @@ const SIGNED_IN = [
   /^\/api\/notices\/(pending|[a-f0-9]{8}\/seen)$/, // read and acknowledge only
   /^\/api\/library$/,
   /^\/api\/me\/progress$/,
+  /^\/api\/me\/(doze|seen|continue\/hide)$/, // Go back after dozing off; watched marks and Remove from Continue watching (screens/options.rs)
   /^\/api\/downloads$/,
   /^\/api\/downloads\/smart(\/[\w-]+)?$/,
   /^\/api\/discover\/(genres|genre|home|list)$/,
@@ -41,7 +42,8 @@ const SIGNED_IN = [
   /^\/api\/tv\/play$/, // Play first: what to do about a title (src/tv-play.js)
   /^\/api\/title\/movie\/\d+\/copies$/, // only cinema recordings? (src/copy-check.js)
   /^\/api\/vibes(\/[a-z0-9-]{1,40})?$/, // Discover's Moods
-  /^\/api\/media\/lib\/[^/]+\/(intro|credits|still)$/, // still = Continue watching's frame where you stopped
+  /^\/api\/media\/lib\/[^/]+\/(intro|recap|credits|still)$/, // still = Continue watching's frame where you stopped
+  /^\/api\/media\/lib\/[^/]+\/preview(\/\d{1,4}\.jpg)?$/, // the pictures over the bar while you skip through a video
   /^\/api\/subs\/(fetch|langs|sync|off)$/, // sync: Play now subtitles re-read while the video downloads (TV, 7d8d66f); off: Off remembered
   /^\/api\/subs\/file\//,
   // Live TV: the guide, tuning in, and the channel's room (clock, heartbeats, leaving)
@@ -50,6 +52,7 @@ const SIGNED_IN = [
   /^\/api\/watch\/clock$/,
   /^\/api\/watch\/[A-Za-z0-9_-]{24}\/(heartbeat|leave)$/,
   /^\/api\/reviews$/, // a film or show's reviews on its title page (59a62ef)
+  /^\/api\/tv\/for-you$/, // Discover's For you rows (src/tv-for-you.js)
   /^\/api\/tv\/screensaver$/, // the library screensaver's slides (src/screensaver.js)
   /^\/api\/client\/report$/, // public/tv-rs/host.js: why the TV app stopped (only logged)
   /^\/api\/pulse\/beacon$/, // how a video played on this TV (tv/rust/src/health.rs), when TV_REPORTS is on

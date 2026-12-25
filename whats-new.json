@@ -1,5 +1,42 @@
 [
   {
+    "id": "2026-12-25-tv-more",
+    "date": "2026-12-25",
+    "title": "More to do in Lilin on TV",
+    "items": [
+      {
+        "kind": "new",
+        "title": "Episodes in the player",
+        "text": "Press Up while an episode plays on the TV and the show’s episodes slide in at the bottom. Pick another one, or another season, without leaving the video."
+      },
+      {
+        "kind": "new",
+        "title": "Still watching? on the TV",
+        "text": "After a few episodes in a row that started on their own, the TV asks if you’re still there and pauses after a minute if nobody answers. It then offers to take you back to where you probably fell asleep. How many episodes it takes is your own setting on the website, under Settings → Watching."
+      },
+      {
+        "kind": "new",
+        "title": "For you on the TV",
+        "text": "Discover on the TV now has the For you row and up to two “Because you watched …” rows, picked from what you’ve been watching."
+      },
+      {
+        "kind": "new",
+        "title": "Hold OK for more",
+        "text": "Hold OK on something in Continue watching to remove it, mark it as watched or go to its page. Hold it on an episode to mark that one, or the whole season, as watched or not watched."
+      },
+      {
+        "kind": "new",
+        "title": "Pictures while you skip",
+        "text": "Skipping back and forth on the TV now shows a small picture of where you’ll land. The first time a video is played, the pictures can take a few minutes to turn up."
+      },
+      {
+        "kind": "new",
+        "title": "Subtitle size and style, and hidden spoilers",
+        "text": "Press Down in the TV’s player to choose how big subtitles are and whether they have a shadow, an outline or a box. If you’d rather not see pictures and descriptions of episodes you haven’t got to, turn on Hide spoilers in the TV’s Settings, under Who’s watching?. It’s off unless you turn it on."
+      }
+    ]
+  },
+  {
     "id": "2026-12-25-tv-look",
     "date": "2026-12-25",
     "title": "A new look for Lilin on TV",

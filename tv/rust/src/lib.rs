@@ -14,7 +14,9 @@ pub mod logic;
 mod notices;
 pub mod platform;
 pub mod screens;
+pub mod shield;
 pub mod stinger;
+pub mod subs;
 pub mod text;
 pub mod theme;
 pub mod ui;
@@ -142,6 +144,10 @@ pub trait Screen {
     fn on_timer(&mut self, _cx: &mut Cx, _tag: u32) {}
     fn on_av(&mut self, _cx: &mut Cx, _kind: i32, _value: f64, _text: &str) {}
     fn on_hidden(&mut self, _cx: &mut Cx) {}
+    /// What has the focus has more to do than OK: host.js then waits to see whether OK is held (Key MENU) or let go (OK).
+    fn holds(&self) -> bool {
+        false
+    }
     /// Leaving for good (popped, replaced or reset).
     fn leave(&mut self, _cx: &mut Cx) {}
     /// Back on top after the screen above it closed.
@@ -192,6 +198,8 @@ pub struct State {
     pub seen: Value,
     /// The last episode finished of each show ("tv:1399" -> { season, episode, at }), from /api/me/progress.
     pub finished: Value,
+    /// Shows they may have fallen asleep in ("tv:1399" -> { season, episode, time, episodes }), screens/doze.rs.
+    pub doze: Value,
     pub genres: Vec<Value>,
     pub pending: Vec<logic::Pending>,
     pub focus_pending: bool,
@@ -309,6 +317,10 @@ pub struct Cx {
     pub ambient: bool,
     toast: Option<(String, f64)>,
     pub auto_chain: u32,
+    /// Where the last button was pressed in the video that's being swapped for another copy of itself (player.rs).
+    pub touch: Option<Option<(f64, f64)>>,
+    /// How subtitles look (subs.rs).
+    pub subs: subs::Look,
     /// Films whose sharper version playback already moved to (or tried) this session (player.rs).
     pub upgraded: Vec<String>,
     pub hidden: bool,
@@ -665,6 +677,7 @@ impl App {
                         cx.state.continue_hidden = r.json.get("hidden").cloned().unwrap_or(Value::Object(Default::default()));
                         cx.state.seen = r.json.get("seen").cloned().unwrap_or(Value::Object(Default::default()));
                         cx.state.finished = r.json.get("finished").cloned().unwrap_or(Value::Object(Default::default()));
+                        screens::doze::take(cx, r.json.get("doze"));
                     }
                 }
                 cx.joined(j);
@@ -758,6 +771,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
             continue_hidden: Value::Object(Default::default()),
             seen: Value::Object(Default::default()),
             finished: Value::Object(Default::default()),
+            doze: Value::Null,
             genres: Vec::new(),
             pending: Vec::new(),
             focus_pending: false,
@@ -782,6 +796,8 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         ambient: false,
         toast: None,
         auto_chain: 0,
+        touch: None,
+        subs: subs::Look::load(),
         upgraded: Vec::new(),
         hidden: false,
         top: 0,
@@ -844,6 +860,13 @@ pub extern "C" fn key(code: i32, ch: u32) -> i32 {
     }
     a.settle();
     out as i32
+}
+
+/// Does holding OK do something else than pressing it right now? (host.js onKey)
+#[no_mangle]
+pub extern "C" fn holds() -> i32 {
+    let a = app();
+    (!a.inbox.up() && a.stack.last().is_some_and(|s| s.holds())) as i32
 }
 
 #[no_mangle]

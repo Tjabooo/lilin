@@ -497,6 +497,8 @@ pub fn docs_cards(cx: &mut Cx, items: &[Value], wide: bool) -> Vec<Card> {
 
 pub struct Row {
     pub title: String,
+    /// Said beside the title while the row has the focus.
+    pub note: String,
     pub kind: Kind,
     pub cards: Vec<Card>,
     pub index: usize,
@@ -515,6 +517,7 @@ impl Row {
     pub fn new(title: &str, kind: Kind, cards: Vec<Card>) -> Row {
         let mut r = Row {
             title: String::from(title),
+            note: String::new(),
             kind,
             cards: Vec::new(),
             index: 0,
@@ -587,8 +590,8 @@ impl Row {
     }
 }
 
-/// The focus key of a card in row `n`.
-fn row_key(n: usize, c: &Card) -> u64 {
+/// The focus key of a card in the row with tag `n`.
+fn row_key(n: u32, c: &Card) -> u64 {
     c.hash() ^ (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
@@ -600,6 +603,7 @@ pub struct Rows {
     pub y: Ease,
     pub lit: Lit,
     pub seq: u32,
+    tags: u32,
     /// Where the focused row's top sits, from the top of the view.
     pub top: f32,
     pub gap: f32,
@@ -611,11 +615,15 @@ pub const TAG_ROWS: u32 = 1 << 20;
 
 impl Rows {
     pub fn new(top: f32, gap: f32, h2: Font) -> Rows {
-        Rows { rows: Vec::new(), r: 0, on: true, y: Ease::at(0.0), lit: Lit::default(), seq: 0, top, gap, h2, wave: ui::Wave::default() }
+        Rows { rows: Vec::new(), r: 0, on: true, y: Ease::at(0.0), lit: Lit::default(), seq: 0, tags: 0, top, gap, h2, wave: ui::Wave::default() }
     }
     pub fn set(&mut self, rows: Vec<Row>) {
         self.seq = (self.seq + 1) & 0x3ff;
         self.rows = rows;
+        self.tags = 0;
+        for n in 0..self.rows.len() {
+            self.rows[n].tag = self.next_tag();
+        }
         self.r = self.find(0, 1).unwrap_or(0);
     }
     fn find(&self, from: isize, dir: isize) -> Option<usize> {
@@ -627,6 +635,22 @@ impl Rows {
             i += dir;
         }
         None
+    }
+    /// A row that arrives late: the one with the focus keeps it, and stays where it is on the screen.
+    pub fn insert(&mut self, at: usize, mut row: Row) {
+        let at = at.min(self.rows.len());
+        let h = self.row_h(&row);
+        row.tag = self.next_tag();
+        self.rows.insert(at, row);
+        if at <= self.r && self.r + 1 < self.rows.len() {
+            self.r += 1;
+            self.y.jump(self.y.v + h);
+        }
+    }
+    /// A row's own number: its pages are asked for under it, so they find it again when a row came in above.
+    fn next_tag(&mut self) -> u32 {
+        self.tags = (self.tags + 1) & 0x3ff;
+        self.tags
     }
     pub fn current(&self) -> Option<&Card> {
         let row = self.rows.get(self.r)?;
@@ -668,7 +692,7 @@ impl Rows {
                 row.lazy = false;
                 row.busy = true;
                 let url = row.fetch.as_ref().unwrap().url(1);
-                cx.get(&url, sid, TAG_ROWS | (self.seq << 10) | n as u32);
+                cx.get(&url, sid, TAG_ROWS | (self.seq << 10) | row.tag);
             }
         }
         if let Some(row) = self.rows.get_mut(self.r) {
@@ -676,7 +700,7 @@ impl Rows {
             if !row.done && !row.busy && !row.lazy && row.fetch.is_some() && row.index + 8 >= count {
                 row.busy = true;
                 let url = row.fetch.as_ref().unwrap().url(row.page + 1);
-                cx.get(&url, sid, TAG_ROWS | (self.seq << 10) | self.r as u32);
+                cx.get(&url, sid, TAG_ROWS | (self.seq << 10) | row.tag);
             }
         }
         cx.redraw();
@@ -689,8 +713,8 @@ impl Rows {
         if (tag >> 10) & 0x3ff != self.seq {
             return true;
         }
-        let n = (tag & 0x3ff) as usize;
-        let Some(row) = self.rows.get_mut(n) else { return true };
+        let Some(n) = self.rows.iter().position(|r| r.tag != 0 && r.tag == tag & 0x3ff) else { return true };
+        let row = &mut self.rows[n];
         row.busy = false;
         if !res.ok() {
             if row.page == 0 {
@@ -740,7 +764,7 @@ impl Rows {
         let scroll = self.y.step(cx, 13.0);
         // A title can be in two rows at once (Action and Adventure): the ring goes by row and card, so only the
         // row you're on lights up.
-        let focus = if self.on { self.current().map(|c| row_key(self.r, c)) } else { None };
+        let focus = if self.on { self.rows.get(self.r).and_then(|row| self.current().map(|c| row_key(row.tag, c))) } else { None };
         match focus {
             Some(k) => self.lit.focus(k),
             None => self.lit.none(),
@@ -759,7 +783,11 @@ impl Rows {
             if ry > view.b() + 40.0 || ry + rh < view.y - 40.0 {
                 continue;
             }
-            cx.tx.draw(&mut cx.g, self.h2, &row.title, ui::EDGE, ry, if self.on && n == self.r { ui::paper() } else { ui::dust() });
+            let tw = cx.tx.draw(&mut cx.g, self.h2, &row.title, ui::EDGE, ry, if self.on && n == self.r { ui::paper() } else { ui::dust() });
+            if self.on && n == self.r && !row.note.is_empty() {
+                let nf = body(24.0, 400);
+                cx.tx.draw(&mut cx.g, nf, &row.note, ui::EDGE + tw + 28.0, ry + (self.h2.line() - nf.line()) / 2.0 + 2.0, ui::dust().alpha(0.85));
+            }
             let art_y = ry + self.h2.line() + 14.0 + 18.0;
             if row.cards.is_empty() {
                 if row.busy || row.lazy {
@@ -777,7 +805,7 @@ impl Rows {
             for k in lo..hi {
                 let c = &row.cards[k];
                 let x = ui::EDGE + k as f32 * stepw - sx;
-                let lit = self.lit.get(row_key(n, c));
+                let lit = self.lit.get(row_key(row.tag, c));
                 if lit > 0.0 {
                     continue; // drawn last, over its neighbours
                 }
@@ -785,7 +813,7 @@ impl Rows {
             }
             for k in lo..hi {
                 let c = &row.cards[k];
-                let lit = self.lit.get(row_key(n, c));
+                let lit = self.lit.get(row_key(row.tag, c));
                 if lit > 0.0 {
                     let x = ui::EDGE + k as f32 * stepw - sx;
                     draw_card(cx, c, x, art_y, lit);
@@ -793,7 +821,7 @@ impl Rows {
             }
             if self.on && n == self.r {
                 let mid = ui::EDGE + (row.index - first) as f32 * stepw + row.kind.size().0 / 2.0;
-                self.wave.draw(cx, n as u64 + 1, 0.0, 1920.0, art_y + row.kind.height() + WAVE_Y, mid, row.kind.size().0 / 2.0);
+                self.wave.draw(cx, row.tag as u64 + 1, 0.0, 1920.0, art_y + row.kind.height() + WAVE_Y, mid, row.kind.size().0 / 2.0);
             }
             // The next few pictures start loading before they scroll in.
             for c in row.cards.iter().skip(hi).take(3) {
@@ -929,7 +957,7 @@ pub fn open(cx: &mut Cx, c: &Card) -> bool {
         }
         Act::Resume(fid, at) => {
             if let Some(file) = cx.state.file(fid).cloned() {
-                super::player::play(cx, &file, *at, false);
+                super::player::play_from(cx, &file, *at);
             }
         }
         Act::PlayNow(key, season, episode) => {

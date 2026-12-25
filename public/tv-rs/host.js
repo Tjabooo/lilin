@@ -814,6 +814,8 @@
       Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); });
       timers = {};
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keyup', onKeyUp, true);
+      clearTimeout(okHeld);
       document.removeEventListener('visibilitychange', onVis);
       if (root.__mq && root.__mq.handlers) { delete root.__mq.handlers.net; delete root.__mq.handlers.update; }
       if (avObject) env.av_close();
@@ -831,10 +833,34 @@
       // A held OK or Back repeats: only the first press counts, or holding OK on a card would open it and then press
       // the next screen's first button too (Play), and holding Back would run through every screen and out.
       if (e.repeat && (e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 10009 || e.keyCode === 27)) { e.preventDefault(); return; }
+      // OK on something with more to it (a Continue watching card, an episode): let go is OK, held is its menu. Only on
+      // a remote that has shown it says when a button is let go; on any other OK works right away, as everywhere else.
+      if (okHeld) { clearTimeout(okHeld); okHeld = 0; }
+      if ((e.keyCode === 13 || e.keyCode === 23) && letsGo && ex.holds && ex.holds()) {
+        var okCode = e.keyCode;
+        okHeld = setTimeout(function () { okHeld = 0; press(MENU, 0); }, 550);
+        okUp = function () { press(okCode, 0); };
+        e.preventDefault(); e.stopPropagation();
+        return;
+      }
       var ch = e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey ? e.key.charCodeAt(0) : 0;
-      var handled = 0;
-      try { handled = ex.key(e.keyCode, ch); } catch (err) { giveUp('key: ' + (err && err.message || err)); return; }
-      if (handled) { e.preventDefault(); e.stopPropagation(); }
+      if (press(e.keyCode, ch)) { e.preventDefault(); e.stopPropagation(); }
+    }
+    var MENU = 10135;
+    var letsGo = false; // this remote sends keyup
+    var okHeld = 0;     // the wait for "held", while OK is down
+    var okUp = null;
+    function press(code, ch) {
+      if (failed || !ex) return 0;
+      try { return ex.key(code, ch); } catch (err) { giveUp('key: ' + (err && err.message || err)); return 0; }
+    }
+    function onKeyUp(e) {
+      letsGo = true;
+      if (!okHeld || (e.keyCode !== 13 && e.keyCode !== 23)) return;
+      clearTimeout(okHeld);
+      okHeld = 0;
+      e.preventDefault(); e.stopPropagation();
+      okUp();
     }
     function onVis() {
       if (!document.hidden) {
@@ -904,6 +930,7 @@
       textReset();
       try { KEYS.forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) { /* not on this model */ } }); } catch (e) { /* not a TV */ }
       document.addEventListener('keydown', onKey, true);
+      document.addEventListener('keyup', onKeyUp, true);
       document.addEventListener('visibilitychange', onVis);
       // The Android app's 2 s network report ({ bw, buf, br }): the player moves to the adaptive stream on a slow line.
       if (platform.android && root.__mq && root.__mq.handlers) {

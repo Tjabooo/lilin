@@ -775,17 +775,7 @@ impl Screen for LivePlayer {
         // Subtitles
         if !self.cues.is_empty() && !self.opening {
             let text = logic::cue_text(&self.cues, self.pos);
-            if !text.is_empty() {
-                let fnt = crate::text::plain(52.0, 700).dark();
-                let lines = cx.tx.wrap(fnt, &text, 1600.0, 4);
-                let lh = 65.0;
-                let bottom = 1080.0 - if o > 0.5 && self.menu.is_none() { 330.0 } else { 90.0 };
-                let mut y = bottom - lines.len() as f32 * lh;
-                for l in &lines {
-                    cx.tx.draw_center(&mut cx.g, fnt, l, 960.0, y, ui::WHITE);
-                    y += lh;
-                }
-            }
+            crate::subs::draw(cx, &text, 1080.0 - if o > 0.5 && self.menu.is_none() { 330.0 } else { 90.0 });
         }
         // A channel number being typed.
         if !self.digits.is_empty() {

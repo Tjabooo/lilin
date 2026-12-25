@@ -29,6 +29,7 @@ import * as diskForecast from './disk-forecast.js'; // pulse: “Full in about N
 import { createTvPairing } from './tv.js';
 import { createTvProfiles, DEVICE_HEADER as TV_DEVICE_HEADER } from './tv-profiles.js';
 import { tvPlay } from './tv-play.js'; // the TV apps' Play (play first)
+import { createTvForYou } from './tv-for-you.js'; // Discover's For you rows, ready to draw on a TV
 import { createCopyCheck } from './copy-check.js'; // only cinema recordings of a recent film? (warned before Play)
 import { startWeb as startWebSignIn, tvExtras as tvSignInExtras, placeOf as signInPlace, WEB_TTL_MS } from './signin-link.js';
 import { createJellyfin } from './jellyfin.js';
@@ -623,6 +624,11 @@ const timePlan = createTimePlan({
   seeds: (userId) => profiles.forYouSeeds(userId), similar: async (type, id) => titlePage(type, await titlePageData(type, id)).similar,
   lastFinished: (userId) => social.lastFinished(userId), finishedEpisodes: (userId) => social.finishedEpisodes(userId),
   hiddenOf: (userId) => accounts.continueHiddenOf(userId), disliked: (userId) => social.dislikedKeys(userId),
+});
+// The TV apps' For you and Because you watched rows (the website ranks its own in the browser).
+const tvForYou = createTvForYou({
+  seeds: (userId) => profiles.forYouSeeds(userId), similar: async (type, id) => titlePage(type, await titlePageData(type, id)),
+  genres, popular: async (g, type) => (await discoverGenre({ type, movieGenre: g.movie || null, tvGenre: g.tv || null, sort: 'popular', page: 1 })).results || [],
 });
 invites.initInvites({ dataDir: DATA_DIR, onEvent: activity.record, passwordFor: (email) => Boolean(oidc.configured) && auth.hasPassword(email) });
 inviteRequests.initInviteRequests({ dataDir: DATA_DIR });
@@ -8381,6 +8387,18 @@ async function handleApi(req, res, url) {
   // screensaver: the TV apps' slideshow of titles on the server (src/screensaver.js)
   if (p === '/api/tv/screensaver' && req.method === 'GET') {
     return sendJson(res, 200, screensaver.deckFor(user, await libraryView(user), { nameOf: personName, disliked: social.dislikedKeys(user.id) }));
+  }
+  // tv: Discover's For you and Because you watched rows (src/tv-for-you.js). ?type=movie|tv: that tab's only.
+  if (p === '/api/tv/for-you' && req.method === 'GET') {
+    if (!tmdbOn()) return sendJson(res, 200, { forYou: [], because: [] });
+    const type = ['movie', 'tv'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : 'all';
+    const view = await libraryView(user);
+    const owned = new Set([...view.items.filter((i) => i.season == null && i.tmdbId).map((i) => `movie:${i.tmdbId}`),
+      ...view.shows.filter((s) => s.tmdbId).map((s) => `tv:${s.tmdbId}`)]);
+    const rows = await tvForYou(user, { type, owned });
+    const gone = social.dislikedKeys(user.id);
+    const keep = (list) => list.filter((t) => !gone.has(`${t.type}:${t.id}`));
+    return sendJson(res, 200, { forYou: keep(rows.forYou), because: rows.because.map((r) => ({ ...r, items: keep(r.items) })) });
   }
   // Add videos already on the server to your library (no copy is made).
   if (p === '/api/library/identify') {

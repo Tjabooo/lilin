@@ -1,6 +1,6 @@
 // Drives the TV app in headless Chromium (WebGL through SwiftShader) and saves screenshots.
 //   node tv/rust/dev/drive.mjs http://localhost:8099/ out-dir "wait:4000 shot:home down right shot:card enter wait:1500 shot:title"
-// Steps: wait:MS, shot:NAME, a key (left right up down enter back), type:TEXT, eval:JS. Steps are split at spaces, so
+// Steps: wait:MS, shot:NAME, a key (left right up down enter back menu), hold (OK held down), type:TEXT, eval:JS. Steps are split at spaces, so
 // type: takes a space as %20 (type:one%20piece types "one piece"; it used to type the % and searched for "one%20piece").
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -36,7 +36,7 @@ await send('Runtime.enable');
 await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
-const KEYS = { left: 37, up: 38, right: 39, down: 40, enter: 13, back: 27, bksp: 8 };
+const KEYS = { menu: 93, left: 37, up: 38, right: 39, down: 40, enter: 13, back: 27, bksp: 8 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function key(code, text) {
   const base = { windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, key: text || '', code: '' };
@@ -57,6 +57,13 @@ for (const step of (script || 'wait:5000 shot:start').split(/\s+/).filter(Boolea
     for (const ch of text) await key(ch.toUpperCase().charCodeAt(0), ch);
   }
   else if (cmd === 'eval') { const r = await send('Runtime.evaluate', { expression: arg, returnByValue: true }); console.log('eval', JSON.stringify(r.result.result.value)); }
+  else if (cmd === 'hold') { // OK held down for 0.9 s, repeating like a remote's
+    const base = { type: 'rawKeyDown', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+    await send('Input.dispatchKeyEvent', base);
+    for (let i = 0; i < 6; i++) { await sleep(150); await send('Input.dispatchKeyEvent', { ...base, autoRepeat: true }); }
+    await send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
+    await sleep(350);
+  }
   else if (KEYS[cmd] != null) { const n = Number(arg) > 0 && step.includes(':') ? Number(arg) : 1; for (let i = 0; i < n; i++) await key(KEYS[cmd]); }
   else console.log('unknown step', step);
 }

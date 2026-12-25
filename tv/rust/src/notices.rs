@@ -113,6 +113,10 @@ impl Inbox {
         }
     }
 
+    /// A message is up over the screen: the remote is its.
+    pub fn up(&self) -> bool {
+        self.card.is_some()
+    }
     pub fn key(&mut self, cx: &mut Cx, code: i32) -> bool {
         let Some(c) = &mut self.card else { return false };
         match code {

@@ -1,4 +1,33 @@
 {
+  "2026-12-25-tv-more": {
+    "title": "Mer att göra i Lilin på tv:n",
+    "items": {
+      "Episodes in the player": {
+        "title": "Avsnitten i spelaren",
+        "text": "Tryck Upp medan ett avsnitt spelas på tv:n så glider seriens avsnitt in längst ner. Välj ett annat, eller en annan säsong, utan att lämna videon."
+      },
+      "Still watching? on the TV": {
+        "title": "Tittar du fortfarande? på tv:n",
+        "text": "Efter några avsnitt i rad som startat av sig själva frågar tv:n om du är kvar, och pausar efter en minut om ingen svarar. Sedan erbjuder den sig att gå tillbaka till där du troligen somnade. Hur många avsnitt det tar väljer du själv på webbplatsen, under Inställningar → Uppspelning."
+      },
+      "For you on the TV": {
+        "title": "För dig på tv:n",
+        "text": "Upptäck på tv:n har nu raden För dig och upp till två rader ”Eftersom du tittade på …”, utvalda efter det du har tittat på."
+      },
+      "Hold OK for more": {
+        "title": "Håll in OK för mer",
+        "text": "Håll in OK på något i Fortsätt titta för att ta bort det, markera det som sett eller gå till dess sida. Håll in den på ett avsnitt för att markera det, eller hela säsongen, som sett eller inte sett."
+      },
+      "Pictures while you skip": {
+        "title": "Bilder när du spolar",
+        "text": "När du spolar på tv:n visas nu en liten bild av var du hamnar. Första gången en video spelas kan det ta några minuter innan bilderna dyker upp."
+      },
+      "Subtitle size and style, and hidden spoilers": {
+        "title": "Undertexternas storlek och stil, och dolda spoilers",
+        "text": "Tryck Ner i tv:ns spelare för att välja hur stora undertexterna är och om de har skugga, kontur eller ruta. Vill du slippa se bilder och beskrivningar för avsnitt du inte har kommit till slår du på Dölj spoilers i tv:ns inställningar, under Vem tittar?. Det är av tills du slår på det."
+      }
+    }
+  },
   "2026-12-25-tv-look": {
     "title": "Nytt utseende för Lilin på tv:n",
     "items": {

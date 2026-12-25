@@ -72,6 +72,7 @@ function sendFile(req, res) {
   file.on('end', () => res.end());
   res.on('close', () => file.destroy());
 }
+// TV_DEV_WRITES=pretend: writes go on to LILIN_URL. Only for a made-up server there, never a real one.
 // TV_DEV_LIBRARY=file.json: /api/library answers with that file ({ items, shows }), and /api/me/progress takes its
 // `progress` too (to see the library screens, Continue watching and Play on a film you have from an empty account).
 const fakeLib = process.env.TV_DEV_LIBRARY ? JSON.parse(fs.readFileSync(process.env.TV_DEV_LIBRARY, 'utf8')) : null;
@@ -123,7 +124,7 @@ http.createServer(async (req, res) => {
       const fake = await fakePlayNow(req, url, headers);
       if (fake) { console.log('[playnow]', req.method, url.pathname + url.search); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fake)); }
     }
-    if (req.method !== 'GET' && !allowed) {
+    if (req.method !== 'GET' && !allowed && process.env.TV_DEV_WRITES !== 'pretend') {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'The dev server only reads (blocked ' + req.method + ').' }));
     }
@@ -139,7 +140,7 @@ http.createServer(async (req, res) => {
     }
     try {
       let body;
-      if (allowed) { headers['content-type'] = 'application/json'; body = await new Promise((ok) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => ok(b)); }); }
+      if (req.method !== 'GET') { headers['content-type'] = 'application/json'; body = await new Promise((ok) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => ok(b)); }); }
       const r = await fetch(upstream + url.pathname + url.search, { method: req.method, headers, body });
       if ((Object.keys(fakeSeen).length || fakeLib?.progress) && url.pathname === '/api/me/progress' && r.ok) {
         const j = await r.json();

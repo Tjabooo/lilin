@@ -46,6 +46,9 @@ const PART_CHECK: u32 = 30;
 const PART_FRESH: u32 = 31;
 const FRESH_LINK: u32 = 32;
 const LIB_READY: u32 = 33;
+/// The timeline's frames (previews.rs), and what the server knows about dozing off (doze.rs).
+const PREVIEW: u32 = 34;
+const DOZE: u32 = 35;
 
 const TICK_T: u32 = 20;
 const OSD_T: u32 = 21;
@@ -57,6 +60,9 @@ const REST_T: u32 = 26;
 const SONG_T: u32 = 27;
 /// Quality → Get a sharper copy: asks how the search went (every 5 s, up to 2 minutes).
 const SHARPER_T: u32 = 28;
+/// Still watching?: nobody answered for a minute.
+const ASK_T: u32 = 36;
+const ASK_SECONDS: f64 = 60.0;
 
 /// While the credits card shows, the picture sits here (16:9, right of the card).
 const CREDITS_RECT: (f32, f32, f32, f32) = (1000.0, 210.0, 824.0, 464.0);
@@ -69,6 +75,9 @@ fn upgrade_rank(q: &str) -> Option<i32> {
 pub fn play_asked(cx: &mut Cx, f: &Value, replace: bool) {
     if crate::util::b(f, "converting") {
         cx.toast(t!("This one is still being prepared. Try again in a little while."));
+        return;
+    }
+    if !dozed(cx, f, None, replace) {
         return;
     }
     let p = cx.state.progress.get(logic::progress_ref(f)).cloned();
@@ -84,6 +93,18 @@ pub fn play_asked(cx: &mut Cx, f: &Value, replace: bool) {
     }
 }
 
+/// Someone picked this video, to go on from `at` (Continue watching, a show's button).
+pub fn play_from(cx: &mut Cx, f: &Value, at: f64) {
+    if dozed(cx, f, Some(at), false) {
+        play(cx, f, at, false);
+    }
+}
+/// False: they may have fallen asleep in this episode, and are asked about that first (doze.rs).
+fn dozed(cx: &mut Cx, x: &Value, at: Option<f64>, replace: bool) -> bool {
+    let (Some(se), Some(ep)) = (i(x, "season"), i(x, "episode")) else { return true };
+    let tmdb = show_tmdb(cx, x);
+    super::doze::asks(cx, tmdb, se, ep, super::doze::Then::File(Box::new(x.clone()), at), replace).is_err()
+}
 pub fn play(cx: &mut Cx, f: &Value, at: f64, replace: bool) {
     if !av::ok() {
         cx.toast(t!("This TV can’t play videos from here."));
@@ -98,7 +119,7 @@ pub fn play(cx: &mut Cx, f: &Value, at: f64, replace: bool) {
 }
 
 /// The show's TMDB id for an episode (library show, a Play now stream's showTmdb, or a tv-<id> show id).
-fn show_tmdb(cx: &Cx, f: &Value) -> i64 {
+pub fn show_tmdb(cx: &Cx, f: &Value) -> i64 {
     if let Some(v) = crate::util::f(f, "showTmdb") {
         return v as i64;
     }
@@ -201,6 +222,9 @@ enum MenuAct {
     Version(usize),
     /// Quality: the best picture follows as another version (the website's "Get a sharper copy").
     Sharper,
+    /// How subtitles look (subs.rs): each press takes the next size or style, and the menu stays.
+    SubSize,
+    SubStyle,
 }
 
 /// Up next's countdown, per TV like the website's switch in the player cog (Off: the card waits for a press).
@@ -210,7 +234,35 @@ fn autoplay_on() -> bool {
     host::load(AUTOPLAY_KEY).map_or(true, |v| v.trim() != "false")
 }
 
+/// Still watching?: after as many episodes in a row on their own as the account says (Settings → Watching on the
+/// website, 3 unless changed, 0 = never asked).
+fn ask_after(cx: &Cx) -> u32 {
+    let n = cx.state.me.get("settings").and_then(|v| i(v, "stillWatching")).unwrap_or(3);
+    match n {
+        0 => u32::MAX,
+        2..=4 => n as u32,
+        _ => 3,
+    }
+}
+struct Asking {
+    since: f64,
+    choice: usize,
+    /// Nobody answered: paused, and the server's offer to go back is asked for.
+    paused: bool,
+    chain: u32,
+    shown: Ease,
+}
+
 pub struct Player {
+    asking: Option<Asking>,
+    /// Nobody answered and nobody has pressed anything since: saves say so.
+    resting: bool,
+    /// Where the video was, and when, at the last press (None: this episode started on its own).
+    touch: Option<(f64, f64)>,
+    /// Leaving for the spot they dozed off at: a last save here would bring this one's place back.
+    unsaved: bool,
+    strip: Option<super::strip::Strip>,
+    previews: super::previews::Previews,
     /// The credits card: on, put away with Up/Keep watching, the song (why, title, by) and how many asks are left.
     credits_on: bool,
     credits_dismissed: bool,
@@ -358,7 +410,15 @@ impl Player {
             }
         }
         let health = crate::health::Health::new(crate::util::f(&f, "pressedAt"));
+        let media = if part { String::new() } else { alloc::format!("/api/media/lib/{}", crate::util::enc(s(&f, "id"))) };
+        let touch = cx.touch.take().unwrap_or(if cx.auto_chain == 0 { Some((at, host::time())) } else { None });
         let mut p = Player {
+            asking: None,
+            resting: false,
+            touch,
+            unsaved: false,
+            strip: None,
+            previews: super::previews::Previews::new(&media),
             health,
             jumped: -1.0e9,
             credits_on: false,
@@ -468,7 +528,7 @@ impl Player {
         self.play_tick = if self.playing { Some(t) } else { None };
     }
     fn save(&mut self, cx: &mut Cx, force: bool) {
-        if self.duration <= 0.0 {
+        if self.duration <= 0.0 || self.unsaved {
             return;
         }
         let t = host::time();
@@ -509,7 +569,7 @@ impl Player {
         } else {
             s(f, "title")
         };
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "ref": key,
             "time": if done { Value::Null } else { Value::from(self.time) },
             "duration": self.duration,
@@ -523,7 +583,19 @@ impl Player {
                 "episode": f.get("episode").cloned().unwrap_or(Value::Null),
             }
         });
+        // Who's there (src/doze.js): the last press and how long ago, or that nobody answered.
+        if self.resting {
+            body["rest"] = Value::from("asked");
+        } else if let Some((pos, at)) = self.touch.filter(|_| cx.auto_chain == 0) {
+            body["touch"] = serde_json::json!({ "pos": pos, "ago": (t - at).max(0.0) / 1000.0 });
+        }
         cx.post_quiet("/api/me/progress", body);
+    }
+    /// The same video goes on in another copy: where the last press was goes along.
+    fn swap(&mut self, cx: &mut Cx, item: &Value, at: f64) {
+        self.close(cx);
+        cx.touch = Some(self.touch);
+        play(cx, item, at, true);
     }
     fn seek_to(&mut self, cx: &mut Cx, sec: f64) {
         let hi = if self.duration > 0.0 { self.duration - 2.0 } else { sec };
@@ -540,6 +612,7 @@ impl Player {
         }
         let from = self.seek_target.unwrap_or(self.time);
         self.seek_target = Some((from + delta).clamp(0.0, self.duration - 2.0));
+        self.previews.ask(cx, self.sid, PREVIEW);
         self.show_osd(cx, true);
         cx.cancel(self.timers[2]);
         self.timers[2] = cx.timer(700.0, self.sid, SEEK_T);
@@ -583,7 +656,7 @@ impl Player {
         }
     }
     fn resting(&self) -> bool {
-        !self.playing && !self.ended && !self.closed && self.menu.is_none() && self.rest_since > 0.0 && host::time() - self.rest_since >= 3000.0
+        !self.playing && !self.ended && !self.closed && self.menu.is_none() && self.strip.is_none() && self.asking.is_none() && self.rest_since > 0.0 && host::time() - self.rest_since >= 3000.0
     }
     fn skip_intro(&mut self, cx: &mut Cx) {
         if let (true, Some((_, end))) = (self.recap_on(), self.recap) {
@@ -605,12 +678,12 @@ impl Player {
         self.recap_on() || self.intro_on()
     }
     fn up_next_on(&self) -> bool {
-        self.next.is_some() && !self.dismissed && logic::is_next_time(self.time, self.duration, self.credits_at, self.ended)
+        self.next.is_some() && !self.dismissed && self.strip.is_none() && logic::is_next_time(self.time, self.duration, self.credits_at, self.ended)
     }
     /// The credits card (like the website's): from the closing credits until Up/Keep watching, the end or a menu.
     fn credits_rolling(&self) -> bool {
         let Some(at) = self.credits_at else { return false };
-        !self.closed && !self.ended && !self.dismissed && !self.credits_dismissed && self.menu.is_none() && self.seek_target.is_none()
+        !self.closed && !self.ended && !self.dismissed && !self.credits_dismissed && self.menu.is_none() && self.strip.is_none() && self.seek_target.is_none()
             && at > 0.0 && self.time >= at && logic::next_prompt_at(self.duration, self.credits_at).is_some()
             && !crate::stinger::put_away(self.stinger, self.next.is_some(), at, self.time)
     }
@@ -654,7 +727,7 @@ impl Player {
     fn try_upgrade(&mut self, cx: &mut Cx) {
         let key = self.upgrade_key();
         let uhd = crate::platform::play_variant().split('&').next() == Some("browser-hevc");
-        if key.is_empty() || !uhd || self.adaptive || crate::util::has(&self.f, "season") || !self.playing || self.ended || self.upgrading.is_some() || cx.upgraded.contains(&key) {
+        if key.is_empty() || self.strip.is_some() || self.asking.is_some() || !uhd || self.adaptive || crate::util::has(&self.f, "season") || !self.playing || self.ended || self.upgrading.is_some() || cx.upgraded.contains(&key) {
             return;
         }
         let Some(item) = cx.state.library.iter().find(|x| s(x, "versionKey") == key).cloned() else {
@@ -689,7 +762,11 @@ impl Player {
             self.skip_intro(cx);
         }
         let on = self.up_next_on();
-        let counting = on && !self.busy && !self.held && cx.auto_chain < logic::AUTOPLAY_CHAIN && autoplay_on();
+        let due = on && !self.busy && !self.held && self.asking.is_none() && !self.resting && autoplay_on();
+        let counting = due && cx.auto_chain < ask_after(cx);
+        if due && !counting && self.menu.is_none() {
+            self.ask_still(cx);
+        }
         if counting && self.auto_left.is_none() {
             self.auto_left = Some(logic::AUTOPLAY_SECONDS);
             self.auto_last = host::time();
@@ -697,6 +774,95 @@ impl Player {
         } else if !on {
             self.stop_countdown(cx);
         }
+    }
+    /// The next one waits behind a question; a minute without an answer pauses.
+    fn ask_still(&mut self, cx: &mut Cx) {
+        self.asking = Some(Asking { since: host::time(), choice: 0, paused: false, chain: cx.auto_chain, shown: Ease::at(0.0) });
+        cx.timer(ASK_SECONDS * 1000.0, self.sid, ASK_T);
+        cx.redraw();
+    }
+    fn unanswered(&mut self, cx: &mut Cx) {
+        let Some(a) = self.asking.as_mut().filter(|a| !a.paused && host::time() - a.since > ASK_SECONDS * 1000.0 - 200.0) else { return };
+        a.paused = true;
+        self.resting = true;
+        if self.playing && av::pause() {
+            self.playing = false;
+            self.moved_at = host::time();
+            self.count_played();
+            self.health.calm(self.moved_at);
+        }
+        self.save(cx, true);
+        cx.timer(1500.0, self.sid, DOZE); // once that save is in, the server knows where they dozed off
+        cx.redraw();
+    }
+    /// The answers on the card, the first one with the focus.
+    fn ask_choices(&self, cx: &Cx) -> Vec<(&'static str, u8)> {
+        let paused = self.asking.as_ref().is_some_and(|a| a.paused);
+        if paused && super::doze::offer(cx, show_tmdb(cx, &self.f)).is_some() {
+            return alloc::vec![(t!("Go back"), 2), (t!("Keep watching"), 0)];
+        }
+        alloc::vec![(t!("Keep watching"), 0), (t!("Stop for now"), 1)]
+    }
+    fn answer_still(&mut self, cx: &mut Cx, what: u8) {
+        self.asking = None;
+        self.resting = false;
+        let tmdb = show_tmdb(cx, &self.f);
+        match what {
+            // Someone is here and says they watched: the episodes that played on their own count.
+            0 => {
+                if tmdb > 0 {
+                    cx.post_quiet("/api/me/doze", serde_json::json!({ "key": super::doze::show_key(tmdb), "answer": "keep" }));
+                    if let Some(m) = cx.state.doze.as_object_mut() {
+                        m.remove(&super::doze::show_key(tmdb));
+                    }
+                }
+                self.play_next(cx);
+            }
+            2 => {
+                if let Some(o) = super::doze::offer(cx, tmdb).cloned() {
+                    self.unsaved = true;
+                    self.close(cx);
+                    let d = super::doze::Dozed::going_back(cx, tmdb, o);
+                    cx.nav.push(Nav::Replace(Box::new(d)));
+                }
+            }
+            _ => {
+                // Nobody has said they watched these: this save must not count as a press here either.
+                self.resting = true;
+                self.leave_player(cx);
+            }
+        }
+    }
+    /// Up: the show's episodes over the picture.
+    fn open_strip(&mut self, cx: &mut Cx) {
+        let (Some(se), Some(ep)) = (i(&self.f, "season"), i(&self.f, "episode")) else {
+            self.show_osd(cx, false);
+            return;
+        };
+        let tmdb = show_tmdb(cx, &self.f);
+        self.strip = super::strip::Strip::new(cx, self.sid, tmdb, s(&self.f, "show"), (se, ep));
+        match self.strip {
+            Some(_) => self.osd_on = false,
+            None => self.show_osd(cx, false),
+        }
+    }
+    /// Another episode, picked in the strip: yours at once (from where it was left), any other gets ready first.
+    fn play_picked(&mut self, cx: &mut Cx, se: i64, ep: i64, still: String) {
+        self.strip = None;
+        self.close(cx);
+        let show = String::from(s(&self.f, "show"));
+        let tmdb = show_tmdb(cx, &self.f);
+        let same = |x: &&Value| f(x, "season").map(|n| n as i64) == Some(se) && f(x, "episode").map(|n| n as i64) == Some(ep) && !crate::util::b(x, "converting")
+            && ((!show.is_empty() && s(x, "show") == show) || (tmdb > 0 && show_tmdb(cx, x) == tmdb));
+        if let Some(x) = cx.state.library.iter().find(same).cloned() {
+            let p = cx.state.progress.get(logic::progress_ref(&x)).cloned();
+            let at = if logic::resumable(p.as_ref()) { f(p.as_ref().unwrap(), "time").unwrap_or(0.0) } else { 0.0 };
+            play(cx, &x, at, true);
+            return;
+        }
+        let sub = t!("S{0} E{1}", logic::pad2(se), logic::pad2(ep));
+        let title = file_title(cx, &self.f);
+        super::ready::replace_with(cx, super::ready::Target { tv: true, tmdb, season: se, episode: ep, title, sub, art: still, allow_cam: false });
     }
     fn stop_countdown(&mut self, cx: &mut Cx) {
         cx.cancel(self.timers[3]);
@@ -954,8 +1120,7 @@ impl Player {
     fn hand_over(&mut self, cx: &mut Cx, item: Value) {
         let at = self.playing_at();
         self.time = at;
-        self.close(cx);
-        play(cx, &item, at, true);
+        self.swap(cx, &item, at);
         cx.toast(t!("The download finished: playing the full file now."));
     }
     fn watch_stall(&mut self, cx: &mut Cx) {
@@ -1074,6 +1239,9 @@ impl Player {
         if items.len() == 2 {
             items.push(MenuItem { head: false, note: true, label: String::from(t!("None found for this one yet")), on: false, act: MenuAct::None });
         }
+        for (name, now, act) in [(t!("Size"), cx.subs.size_name(), MenuAct::SubSize), (t!("Style"), cx.subs.style_name(), MenuAct::SubStyle)] {
+            items.push(MenuItem { head: false, note: false, label: alloc::format!("{}: {}", name, now), on: false, act });
+        }
         let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
         let tracks = arr(&audio, "tracks");
         // Play now streams carry one track, made on the server: its menu lists the file's tracks instead.
@@ -1179,6 +1347,47 @@ impl Player {
         let pos = if self.osd_on { logic::fmt_time(t) } else { String::new() };
         let sub = if self.shown_cues().is_empty() { String::new() } else { logic::cue_text(self.shown_cues(), self.time) };
         alloc::format!("{}|{}|{}|{}|{}|{:?}|{}|{}|{}", pos, sub, self.skip_on() as u8 + self.recap_on() as u8, self.up_next_on(), self.playing, self.auto_left.map(|x| libm::ceil(x) as i64), self.osd_on, self.credits_on, self.song.is_some() as u8 + 2 * self.stinger)
+    }
+}
+
+impl Player {
+    /// The menu's focus is on the subtitles' size or style: a sample line shows it when nobody is speaking.
+    fn menu_on_look(&self) -> bool {
+        self.menu.as_ref().and_then(|m| m.get(self.menu_i)).is_some_and(|m| matches!(m.act, MenuAct::SubSize | MenuAct::SubStyle))
+    }
+    fn draw_asking(&mut self, cx: &mut Cx) {
+        let choices = self.ask_choices(cx);
+        let words = if self.asking.as_ref().is_some_and(|a| a.paused) { super::doze::offer(cx, show_tmdb(cx, &self.f)).map(super::doze::line) } else { None };
+        let Some(a) = self.asking.as_mut() else { return };
+        a.shown.set(1.0);
+        let al = a.shown.step01(cx, 9.0);
+        cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), ui::deep().alpha(if a.paused { 0.94 } else { 0.84 } * al));
+        cx.g.push_alpha(al);
+        let r = rect(460.0, 310.0 + 20.0 * (1.0 - al), 1000.0, 460.0);
+        ui::panel(cx, r);
+        let (x, w) = (r.x + 60.0, r.w - 120.0);
+        cx.tx.draw(&mut cx.g, display(52.0, 700), t!("Still watching?"), x, r.y + 48.0, ui::paper());
+        let text = match words {
+            Some(l) => alloc::format!("{} {}", t!("Nobody answered, so Lilin paused here."), l),
+            None if a.paused => String::from(t!("Nobody answered, so Lilin paused here.")),
+            None if a.chain == 1 => String::from(t!("An episode has played on its own.")),
+            None => t!("{0} episodes have played on their own.", a.chain.to_string()),
+        };
+        cx.tx.para(&mut cx.g, body(30.0, 400), &text, x, r.y + 132.0, w, 3, 42.0, ui::dust().mix(ui::paper(), 0.4));
+        let bw = (w - 24.0) / 2.0;
+        for (n, (l, _)) in choices.iter().enumerate() {
+            let lit = if a.choice == n { 1.0 } else { 0.0 };
+            ui::pill(cx, rect(x + n as f32 * (bw + 24.0), r.b() - 172.0, bw, 84.0), l, body(30.0, 700), if n == 0 { ui::Pill::Gold } else { ui::Pill::Plain }, lit);
+        }
+        if !a.paused {
+            // The minute, running out.
+            let p = ((host::time() - a.since) / (ASK_SECONDS * 1000.0)).clamp(0.0, 1.0) as f32;
+            let b = rect(x, r.b() - 40.0, w, 4.0);
+            cx.g.fill(b, ui::edge(0.2));
+            cx.g.fill(rect(b.x, b.y, b.w * (1.0 - p), b.h), ui::bulb());
+            cx.ambient = true;
+        }
+        cx.g.pop_alpha();
     }
 }
 
@@ -1291,8 +1500,9 @@ impl Screen for Player {
             }
             return;
         }
-        self.osd.set(if self.osd_on || self.menu.is_some() { 1.0 } else { 0.0 });
+        self.osd.set(if (self.osd_on || self.menu.is_some()) && self.strip.is_none() && self.asking.is_none() { 1.0 } else { 0.0 });
         let o = self.osd.step01(cx, 12.0);
+        let mut skipping = false;
         let shown_t = self.seek_target.unwrap_or(self.time);
         // OSD
         if o > 0.0 {
@@ -1328,6 +1538,10 @@ impl Screen for Player {
                 let tall = if self.seek_target.is_some() { 34.0 } else { 22.0 };
                 cx.g.fill(rect(x0 - 2.5, mid - tall / 2.0, 5.0, tall), ui::paper());
             }
+            // Skipping: the picture at the spot you'd land on, over it.
+            if self.seek_target.is_some() {
+                skipping = self.previews.draw(cx, shown_t, x0, y - 26.0);
+            }
             let ty = by + 10.0 + 14.0;
             let nf = body(28.0, 400);
             cx.tx.draw(&mut cx.g, nf, &logic::fmt_time(shown_t), ui::EDGE, ty, ui::dust());
@@ -1343,8 +1557,8 @@ impl Screen for Player {
             let down = if self.upgrade_key().is_empty() { t!("Down: subtitles and audio") } else { t!("Down: subtitles, audio and quality") };
             let ok = if self.playing || self.ended { t!("OK: pause") } else { t!("OK: play") };
             // The buttons do other things while the menu is open.
-            let hints = if self.menu.is_some() { [t!("Up / Down: choose"), t!("OK: select"), t!("Back: close")] } else { [t!("Left / Right: 10 s"), ok, down] };
-            for h in hints {
+            let hints = if self.menu.is_some() { [t!("Up / Down: choose"), t!("OK: select"), t!("Back: close"), ""] } else { [t!("Left / Right: 10 s"), ok, down, if crate::util::has(&self.f, "season") { t!("Up: episodes") } else { "" }] };
+            for h in hints.into_iter().filter(|h| !h.is_empty()) {
                 hx += cx.tx.draw(&mut cx.g, hf, h, hx, hy, ui::dust().alpha(0.8)) + 40.0;
             }
             if !self.sub_name.is_empty() {
@@ -1353,26 +1567,27 @@ impl Screen for Player {
             cx.g.pop_alpha();
         }
         // Subtitles
-        if !self.shown_cues().is_empty() {
+        if !self.shown_cues().is_empty() && !skipping && self.asking.is_none() {
             let text = logic::cue_text(self.shown_cues(), self.time);
-            if !text.is_empty() {
-                let f = crate::text::plain(52.0, 700).dark();
-                let lines = cx.tx.wrap(f, &text, 1600.0, 4);
-                let lh = 65.0;
-                let bottom = 1080.0 - if o > 0.5 { 300.0 } else { 90.0 };
-                let mut y = bottom - lines.len() as f32 * lh;
-                for l in &lines {
-                    cx.tx.draw_center(&mut cx.g, f, l, 960.0, y, ui::WHITE);
-                    y += lh;
-                }
+            // Out of the way of the episode strip and the bar.
+            let bottom = if self.strip.is_some() { 560.0 } else if o > 0.5 { 780.0 } else { 990.0 };
+            if !self.menu_on_look() {
+                crate::subs::draw(cx, &text, bottom);
             }
+        }
+        if self.menu_on_look() {
+            // Beside the menu, so the whole line can be seen while its look is picked.
+            crate::subs::draw_at(cx, t!("This is how subtitles look."), 670.0, 1080.0, 780.0);
+        }
+        if let Some(st) = self.strip.as_mut() {
+            st.draw(cx);
         }
         let menu_open = self.menu.is_some();
         let k = if menu_open { 0 } else if self.up_next_on() { 10 + self.card_focus as u64 } else if self.skip_on() { 1 } else { 0 };
         self.lit.focus(k);
         self.lit.step(cx);
         // Skip intro / Skip recap
-        if self.skip_on() && !self.up_next_on() {
+        if self.skip_on() && !self.up_next_on() && self.strip.is_none() {
             let f = body(34.0, 700);
             let label = if self.recap_on() { t!("Skip recap") } else { t!("Skip intro") };
             let w = cx.tx.width(f, label) + 38.0 * 2.0 + 46.0;
@@ -1457,7 +1672,7 @@ impl Screen for Player {
             cx.tx.draw(&mut cx.g, body(22.0, 400), t!("Up: the picture full size"), x, y, ui::dust().alpha(0.8));
         }
         // Up next
-        if self.up_next_on() {
+        if self.up_next_on() && self.asking.is_none() {
             if let Some(next) = self.next.clone() {
                 let (r, art_h) = if self.credits_on {
                     (rect(ui::EDGE, 1080.0 - 78.0 - 432.0, 660.0, 432.0), 150.0)
@@ -1551,6 +1766,7 @@ impl Screen for Player {
             }
             cx.g.pop_clip();
         }
+        self.draw_asking(cx);
         // Loading / errors
         if let Some(sp) = self.spinner.clone() {
             let f = body(32.0, 400);
@@ -1579,6 +1795,44 @@ impl Screen for Player {
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();
+        if let Some(a) = self.asking.as_mut() {
+            match k.code {
+                key::LEFT | key::UP => a.choice = 0,
+                key::RIGHT | key::DOWN => a.choice = 1,
+                key::ENTER | key::PLAYPAUSE | key::PLAY => {
+                    let n = if k.code == key::ENTER { a.choice } else { 0 };
+                    let what = self.ask_choices(cx).get(n).map(|x| x.1).unwrap_or(1);
+                    // The play button always means keep watching.
+                    self.answer_still(cx, if k.code == key::ENTER { what } else { 0 });
+                }
+                key::BACK | key::STOP => self.answer_still(cx, 1),
+                _ => {}
+            }
+            return true;
+        }
+        // Someone is here, at this spot (doze.rs).
+        self.resting = false;
+        self.touch = Some((self.time, host::time()));
+        if let Some(st) = self.strip.as_mut() {
+            if k.code == key::STOP {
+                self.strip = None;
+                self.leave_player(cx);
+                return true;
+            }
+            if matches!(k.code, key::PLAYPAUSE | key::PLAY | key::PAUSE) {
+                self.strip = None; // the buttons they always were
+            } else {
+                match st.key(cx, k) {
+                    super::strip::Did::Play(se, ep, still) => self.play_picked(cx, se, ep, still),
+                    super::strip::Did::Close => {
+                        self.strip = None;
+                        self.settle(cx);
+                    }
+                    super::strip::Did::Nothing => {}
+                }
+                return true;
+            }
+        }
         // The error card: OK tries again from the same spot, Back leaves.
         if self.failed && self.menu.is_none() {
             match k.code {
@@ -1607,8 +1861,24 @@ impl Screen for Player {
                         MenuAct::Autoplay(on) => MenuAct::Autoplay(*on),
                         MenuAct::Version(n) => MenuAct::Version(*n),
                         MenuAct::Sharper => MenuAct::Sharper,
+                        MenuAct::SubSize => MenuAct::SubSize,
+                        MenuAct::SubStyle => MenuAct::SubStyle,
                         MenuAct::None => MenuAct::None,
                     });
+                    // Size and style: the next one, seen at once behind the open menu.
+                    if let Some(a @ (MenuAct::SubSize | MenuAct::SubStyle)) = act {
+                        let name = if matches!(a, MenuAct::SubSize) {
+                            cx.subs.next_size();
+                            alloc::format!("{}: {}", t!("Size"), cx.subs.size_name())
+                        } else {
+                            cx.subs.next_style();
+                            alloc::format!("{}: {}", t!("Style"), cx.subs.style_name())
+                        };
+                        if let Some(m) = self.menu.as_mut().and_then(|m| m.get_mut(self.menu_i)) {
+                            m.label = name;
+                        }
+                        return true;
+                    }
                     self.menu = None;
                     match act {
                         Some(MenuAct::Subs(code, name)) => {
@@ -1718,7 +1988,7 @@ impl Screen for Player {
             key::LEFT | key::RW => self.nudge(cx, -10.0),
             key::RIGHT | key::FF => self.nudge(cx, if k.code == key::FF { 30.0 } else { 10.0 }),
             key::DOWN | key::MENU => self.open_menu(cx),
-            key::UP => self.show_osd(cx, false),
+            key::UP => self.open_strip(cx),
             key::BACK | key::STOP => self.leave_player(cx),
             _ => {}
         }
@@ -1729,7 +1999,20 @@ impl Screen for Player {
         if self.closed {
             return;
         }
+        if tag & super::strip::TAG != 0 {
+            if let Some(st) = self.strip.as_mut() {
+                st.on_http(cx, tag, &res);
+            }
+            cx.redraw();
+            return;
+        }
         match tag {
+            PREVIEW => self.previews.answer(&res),
+            DOZE => {
+                if res.ok() {
+                    super::doze::take(cx, Some(&res.json));
+                }
+            }
             FRESH_LINK => {
                 if res.ok() && !s(&res.json, "url").is_empty() {
                     self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
@@ -1801,7 +2084,7 @@ impl Screen for Player {
                 // stream sees it to the end).
                 let near_end = self.duration > 0.0 && self.duration - self.time < 180.0;
                 if crate::util::b(&res.json, "done") && !lib_id.is_empty() && self.playing && !near_end && !self.ended && !self.reopening
-                    && !self.opening && self.menu.is_none() && self.seek_target.is_none() {
+                    && !self.opening && self.menu.is_none() && self.strip.is_none() && self.asking.is_none() && self.seek_target.is_none() {
                     self.find_finished(cx, &lib_id, false);
                     return;
                 }
@@ -1918,8 +2201,7 @@ impl Screen for Player {
                 }
                 let at = { let t = av::time_ms() / 1000.0; if t > 5.0 { t } else { self.time } };
                 self.time = at;
-                self.close(cx);
-                play(cx, &v, at, true);
+                self.swap(cx, &v, at);
                 let label = String::from(s(&v, "versionLabel"));
                 let label = match label.rfind(" · ") {
                     Some(i) if label[i + 3..].ends_with("GB") || label[i + 3..].ends_with("MB") => String::from(&label[..i]),
@@ -2078,6 +2360,8 @@ impl Screen for Player {
                 self.open_stream(cx, at);
             }
             REST_T => cx.redraw(),
+            ASK_T => self.unanswered(cx),
+            DOZE => cx.get("/api/me/doze", self.sid, DOZE),
             SONG_T => self.ask_song(cx),
             SHARPER_T => {
                 self.sharper_polls += 1;
@@ -2105,6 +2389,11 @@ impl Screen for Player {
                 }
                 if self.buffering_since > 0.0 && !self.failed && !self.reopening && self.waiting_download() {
                     self.spinner = Some(String::from(t!("Waiting for the download to catch up…")));
+                }
+                // The timeline's frames: asked for once it plays well (a film nobody has played before gets them made
+                // now, in the background), so they're there by the first skip.
+                if self.upgrade_ticks % 60 == 40 && self.playing && self.buffering_since == 0.0 && self.time > self.open_at + 10.0 {
+                    self.previews.ask(cx, self.sid, PREVIEW);
                 }
                 self.sub_ticks += 1;
                 // Play now: every 60 s (the server reads the video again at most every 2 min). Otherwise every 10 s
@@ -2218,7 +2507,7 @@ impl Screen for Player {
                 self.playing = false;
                 self.count_played();
                 self.save(cx, true);
-                if self.next.is_some() && !self.dismissed {
+                if self.asking.is_some() || self.strip.is_some() || (self.next.is_some() && !self.dismissed) {
                     self.card_focus = 0;
                 } else {
                     self.leave_player(cx);

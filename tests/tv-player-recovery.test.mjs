@@ -39,7 +39,7 @@ test('a reopen asks for a fresh link; Play now asks how the download is first', 
   // Finished (or gone from the server): over to the library file; else a new signed Play now link.
   assert.match(rs, /PART_CHECK => \{[\s\S]*?self\.find_finished\(cx, &lib_id, true\);[\s\S]*?res\.status == 404[\s\S]*?self\.part_fresh\(cx\);/);
   assert.match(fn('part_fresh'), /\/api\/part\/open\?id=\{\}/);
-  assert.match(fn('hand_over'), /self\.close\(cx\);\s*play\(cx, &item, at, true\);/);
+  assert.match(fn('hand_over'), /self\.swap\(cx, &item, at\);/);
 });
 
 test('Play now hands over to the finished file by itself while it plays', () => {
