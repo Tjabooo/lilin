@@ -54,6 +54,9 @@ const MAX_INFLIGHT: u32 = 6;
 const BUDGET: f64 = 48.0 * 1024.0 * 1024.0; // ~60 posters and a few backdrops: Fire TV Sticks have 1 GB for everything
 /// While a video plays: enough for the page Back returns to (its backdrop and a few posters), and for the player's own.
 const VIDEO_BUDGET: f64 = 12.0 * 1024.0 * 1024.0;
+/// A picture this big (pixels) covers the whole screen and takes 8 MB: only the ones on screen are
+/// kept, or a row's posters would have to make room. The browser still has the file, and the small one shows meanwhile.
+const HUGE: f32 = 1_500_000.0;
 const FADE_MS: f64 = 260.0;
 /// Loads before a picture counts as broken; the wait before another try grows with each one.
 const TRIES: u8 = 4;
@@ -114,6 +117,10 @@ impl Images {
     pub fn failed(&self, url: &str) -> bool {
         self.pics.get(&key(url)).map(|p| p.st == St::Failed && p.tries >= TRIES).unwrap_or(false)
     }
+    /// Is it here already? Doesn't ask for it.
+    pub fn has(&self, url: &str) -> bool {
+        self.pics.get(&key(url)).map(|p| p.st == St::Ready).unwrap_or(false)
+    }
     /// Asks for what was wanted this frame, newest wishes first; wishes nobody drew lately are dropped.
     pub fn pump(&mut self) {
         let frame = self.frame;
@@ -165,12 +172,24 @@ impl Images {
             }
         }
     }
+    fn forget(&mut self, k: u64) {
+        if let Some(p) = self.pics.remove(&k) {
+            self.bytes -= (p.w * p.h * 4.0) as f64;
+            self.ids.remove(&p.id);
+            host::drop_picture(p.id);
+        }
+    }
     fn evict(&mut self) {
+        let frame = self.frame;
+        let huge: Vec<u64> =
+            self.pics.iter().filter(|(_, p)| p.st == St::Ready && p.w * p.h > HUGE && p.used + 1 < frame).map(|(k, _)| *k).collect();
+        for k in huge {
+            self.forget(k);
+        }
         let budget = if self.video { VIDEO_BUDGET } else { BUDGET };
         if self.bytes <= budget {
             return;
         }
-        let frame = self.frame;
         let mut ready: Vec<(u64, u64)> =
             self.pics.iter().filter(|(_, p)| p.st == St::Ready && p.used + 1 < frame).map(|(k, p)| (p.used, *k)).collect();
         ready.sort();
@@ -178,11 +197,7 @@ impl Images {
             if self.bytes <= budget * 0.8 {
                 break;
             }
-            if let Some(p) = self.pics.remove(&k) {
-                self.bytes -= (p.w * p.h * 4.0) as f64;
-                self.ids.remove(&p.id);
-                host::drop_picture(p.id);
-            }
+            self.forget(k);
         }
     }
 }

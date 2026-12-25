@@ -165,7 +165,10 @@ impl Screen for Home {
         self.amb.step(cx, ui::ART_REST);
         let art = rect(520.0, 0.0, 1400.0, 788.0);
         let shape = |x: f32, y: f32| ui::smooth(0.0, 0.55, x) * (1.0 - ui::smooth(0.35, 1.0, y)) * (0.55 + 0.45 * x);
-        self.amb.draw_with(cx, 0.4, &|cx, url, a| ui::backdrop_fade(cx, url, art, a, &shape));
+        // (1400 px across: w1280 is as sharp as it gets here.)
+        self.amb.draw_with(cx, 0.4, &|cx, url, a| {
+            ui::sharpen(cx, url, &ui::tmdb_size(url, "w1280"), a, &|cx, url, a| ui::backdrop_fade(cx, url, art, a, &shape))
+        });
 
         let view = rect(0.0, 160.0, 1920.0, 920.0);
         self.rows.on = !self.at_top;

@@ -450,6 +450,33 @@ pub fn tmdb_size(url: &str, size: &str) -> alloc::string::String {
     alloc::string::String::from(url)
 }
 
+/// A backdrop as sharp as the screen can show it. The app is drawn at 1920 × 1080 (the TV scales it up to 4K), so
+/// that's the size to have: TMDB's w1280 is soft on a big TV, and its original is up to 33 MB of the TV's memory.
+/// Only for what arrives as a backdrop (w780): a poster standing in for one would be cropped to 16:9.
+pub fn full_size(url: &str) -> alloc::string::String {
+    if url.contains("image.tmdb.org") && url.contains("/w780/") {
+        return url.replacen("/w780/", "/w1920_and_h1080_bestv2/", 1);
+    }
+    tmdb_size(url, "w1280")
+}
+/// Paints `small` at once and `big` over it when it has come: `paint(cx, url, opacity)` draws one of them. The big one
+/// is asked for once the small one is in, so a title that's only passed by never loads it.
+pub fn sharpen(cx: &mut Cx, small: &str, big: &str, alpha: f32, paint: &dyn Fn(&mut Cx, &str, f32) -> bool) -> bool {
+    if small == big {
+        return paint(cx, small, alpha);
+    }
+    // Asked for even when it isn't painted: it stays in memory, for coming back from a video (which drops the big one).
+    let small_in = cx.picture(small).map(|p| p.fade >= 1.0).unwrap_or(false) || cx.im.failed(small);
+    let f = if small_in || cx.im.has(big) { cx.picture(big).map(|p| p.fade).unwrap_or(0.0) } else { 0.0 };
+    if f >= 1.0 {
+        return paint(cx, big, alpha);
+    }
+    // While the big one fades in over it, the small one thins out just enough for the two together to stay at `alpha`.
+    let under = paint(cx, small, alpha * (1.0 - f) / (1.0 - alpha * f).max(0.001));
+    let over = f > 0.0 && paint(cx, big, alpha);
+    under || over
+}
+
 /// The little notice that drops in at the top.
 pub fn toast(cx: &mut Cx) {
     let Some((text, at)) = cx.toast.clone() else { return };

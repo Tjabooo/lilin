@@ -109,7 +109,9 @@ impl Hero {
         // Dark text on a light theme gets lost on a dark coat or a night sky sooner than light text on a dark one.
         let across: &[(f32, f32)] = if crate::theme::is_light() { &[(0.0, 1.0), (0.38, 0.86), (0.66, 0.3), (1.0, 0.0)] } else { &[(0.0, 1.0), (0.30, 0.78), (0.64, 0.1), (1.0, 0.0)] };
         self.amb.draw_with(cx, 0.7, &|cx, url, a| {
-            ui::backdrop_shaded(cx, url, art, a, seen, across, &[(0.0, 0.0), (0.34 / 0.74, 0.0), (1.0, 1.0)])
+            ui::sharpen(cx, url, &ui::full_size(url), a, &|cx, url, a| {
+                ui::backdrop_shaded(cx, url, art, a, seen, across, &[(0.0, 0.0), (0.34 / 0.74, 0.0), (1.0, 1.0)])
+            })
         });
         let a = self.text_in.v;
         cx.g.push_alpha(a);
