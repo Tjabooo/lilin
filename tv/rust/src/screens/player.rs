@@ -649,6 +649,34 @@ impl Player {
         self.play_tick = if self.playing { Some(t) } else { None };
     }
     fn save(&mut self, cx: &mut Cx, force: bool) {
+        self.save_as(cx, force, false);
+    }
+    /// Near the end, or at the closing credits (the credits card / Up next): leaving there counts as watched.
+    fn done(&self) -> bool {
+        self.ended || self.duration - self.time < logic::DONE_SECONDS || logic::is_next_time(self.time, self.duration, self.credits_at, false)
+    }
+    /// What this is, for the server's own lists (watch time, Activity).
+    fn about(&self) -> Value {
+        let f = &self.f;
+        let title = ["filmTitle", "canonicalTitle", "title"].into_iter().map(|k| s(f, k)).find(|x| !x.is_empty()).unwrap_or("");
+        serde_json::json!({
+            "titleKey": logic::title_key(f),
+            "title": title,
+            "season": f.get("season").cloned().unwrap_or(Value::Null),
+            "episode": f.get("episode").cloned().unwrap_or(Value::Null),
+        })
+    }
+    /// Activity's "stopped watching", with where. A finished one is said by its save; 90 % in is finished, as the server
+    /// counts it (FINISHED_SHARE).
+    fn say_left(&self, cx: &mut Cx) {
+        if self.duration <= 0.0 || self.done() || (cx.auto_chain == 0 && self.time / self.duration >= 0.9) {
+            return;
+        }
+        let exit = serde_json::json!({ "ref": logic::progress_ref(&self.f), "about": self.about(), "time": self.time, "duration": self.duration, "loaded": true });
+        cx.post_quiet("/api/activity/exit", exit);
+    }
+    /// `closing`: the player closes with this save, so Activity takes them off "Watching now" and says where they left.
+    fn save_as(&mut self, cx: &mut Cx, force: bool, closing: bool) {
         if self.duration <= 0.0 || self.unsaved {
             return;
         }
@@ -658,8 +686,7 @@ impl Player {
         }
         self.last_save = t;
         self.count_played();
-        // Near the end, or at the closing credits (the credits card / Up next): leaving there counts as watched.
-        let done = self.ended || self.duration - self.time < logic::DONE_SECONDS || logic::is_next_time(self.time, self.duration, self.credits_at, false);
+        let done = self.done();
         let key = logic::progress_ref(&self.f);
         let wall = host::epoch_ms();
         if let Value::Object(m) = &mut cx.state.progress {
@@ -682,14 +709,6 @@ impl Player {
         }
         let watched_secs = libm::round(self.played * 10.0) / 10.0;
         self.played = 0.0;
-        let f = &self.f;
-        let title = if !s(f, "filmTitle").is_empty() {
-            s(f, "filmTitle")
-        } else if !s(f, "canonicalTitle").is_empty() {
-            s(f, "canonicalTitle")
-        } else {
-            s(f, "title")
-        };
         let mut body = serde_json::json!({
             "ref": key,
             "time": if done { Value::Null } else { Value::from(self.time) },
@@ -697,12 +716,7 @@ impl Player {
             "watched": watched_secs,
             // Up next started it and nobody has pressed a key since (asleep?): not marked finished on the server.
             "auto": cx.auto_chain > 0,
-            "about": {
-                "titleKey": logic::title_key(f),
-                "title": title,
-                "season": f.get("season").cloned().unwrap_or(Value::Null),
-                "episode": f.get("episode").cloned().unwrap_or(Value::Null),
-            }
+            "about": self.about(),
         });
         // Who's there (src/doze.js): the last press and how long ago, or that nobody answered.
         if self.resting {
@@ -710,11 +724,17 @@ impl Player {
         } else if let Some((pos, at)) = self.touch.filter(|_| cx.auto_chain == 0) {
             body["touch"] = serde_json::json!({ "pos": pos, "ago": (t - at).max(0.0) / 1000.0 });
         }
+        // Activity's "Watching now" (the website's nowFacts): paused, or gone. Without it a pause looked like a lost signal.
+        if closing {
+            body["closing"] = Value::from(true);
+        } else if !self.playing {
+            body["paused"] = Value::from(true);
+        }
         cx.post_quiet("/api/me/progress", body);
     }
     /// The same video goes on in another copy: where the last press was goes along.
     fn swap(&mut self, cx: &mut Cx, item: &Value, at: f64) {
-        self.close(cx);
+        self.close_as(cx, false); // they're still watching it
         cx.touch = Some(self.touch);
         play(cx, item, at, true);
     }
@@ -750,7 +770,9 @@ impl Player {
         self.count_played();
         if pause {
             self.health.calm(self.moved_at);
-            self.save(cx, true);
+        }
+        if pause || !self.ended {
+            self.save(cx, true); // playing again too, so Activity doesn't go on saying "Paused"
         }
         self.show_osd(cx, pause);
         self.rest(cx, pause);
@@ -1040,10 +1062,17 @@ impl Player {
         self.auto_left = None;
     }
     fn close(&mut self, cx: &mut Cx) {
+        self.close_as(cx, true);
+    }
+    /// `gone`: they left this video; false when the same one goes on in another copy.
+    fn close_as(&mut self, cx: &mut Cx, gone: bool) {
         if self.closed {
             return;
         }
-        self.save(cx, true);
+        if gone {
+            self.say_left(cx);
+        }
+        self.save_as(cx, true, gone);
         self.closed = true;
         self.health.send(cx, &self.f, self.adaptive, true);
         for t in self.timers {
