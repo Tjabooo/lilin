@@ -200,7 +200,8 @@ the CPU. See [hardware-acceleration.md](hardware-acceleration.md).
 | --- | --- | --- |
 | `MEDIA_FREE_GB` | `0` | Free space to keep on the media drive, in GiB. Set a positive target to enable disk-pressure eviction. `0` disables it. |
 | `CLEANUP_MIN_AGE_DAYS` | `30` | Minimum age for ordinary clean-up. Disk pressure can remove younger downloads. |
-| `CLEANUP_IDLE_DAYS` | `30` | ...and only when nobody has watched it (or, for a show, any of its episodes) in this many days. `node src/cleanup.js` lists what would go; `--run` deletes it now. |
+| `CLEANUP_IDLE_DAYS` | `30` | ...and only when nobody has watched it (or, for a show, any of its episodes) in this many days. `node src/cleanup.js` lists what would go; `--run` deletes it now. With `MEDIA_FREE_GB` on, 3 is the least. |
+| `CLEANUP_UNOPENED_EPISODES` | `0` | `1`: a show someone watches only holds on to the episodes that have been opened and the next few after each viewer's place (as many as `KEEP_AHEAD_EPISODES`, at least 3). Unopened ones past that go once they're older than `CLEANUP_MIN_AGE_DAYS`; keep-ahead fetches them again as people get there. |
 | `MOVIE_PARK_HOURS` | `0` | A film someone started that nobody has played for this many hours leaves the disk; each person's place is kept, their Continue watching card stays, and Play now fetches it again from that place. `0` = off. |
 | `DELETE_FINISHED` | `0` | `1`: a film or episode leaves the disk 10 minutes after the person who downloaded it finishes it (or marks it watched), unless someone else is partway through it or it was copied in by hand. |
 

@@ -1,4 +1,17 @@
 {
+  "2026-12-26-three-days": {
+    "title": "Mer plats på servern",
+    "items": {
+      "Downloads leave after three days": {
+        "title": "Nedladdningar försvinner efter tre dagar",
+        "text": "En nedladdning som ingen har tittat på på tre dagar tas nu bort för att ge plats, i stället för efter en vecka. Det gäller även filmer du är mitt i: din plats sparas, och när du trycker på spela laddas filmen ner igen och fortsätter därifrån."
+      },
+      "Shows keep the episodes you’re about to watch": {
+        "title": "Serier behåller avsnitten du snart ska se",
+        "text": "Lilin behåller de tre avsnitten efter det du är på och laddar ner fler medan du tittar. Avsnitt längre fram som ingen har öppnat tas bort efter tre dagar."
+      }
+    }
+  },
   "2026-12-26-books-covers": {
     "title": "Nytt utseende för Böcker",
     "items": {

@@ -753,6 +753,14 @@ export function cleanupFacts() {
   return { videos, watched };
 }
 
+// Every episode people watched for real (two minutes, like keep-ahead; not shuffled), with when: [{ userId, key, at }].
+export function episodePlaces() {
+  return db.prepare(`SELECT user_id AS userId, ref, MAX(at) AS at FROM (
+      SELECT user_id, ref, last_at AS at FROM watch_log WHERE ref LIKE 'm:%' AND shuffled = 0 AND (seconds >= 120 OR finished > 0)
+      UNION ALL SELECT user_id, ref, updated_at AS at FROM progress WHERE ref LIKE 'm:%' AND position >= 120
+    ) GROUP BY user_id, ref`).all().map((r) => ({ userId: r.userId, key: r.ref.slice(2), at: Number(r.at) }));
+}
+
 // Videos waiting to be deleted (a delete can fail while the file is playing; it's retried).
 export const markDeleting = (key) => db.prepare("INSERT INTO media (key, state, first_seen) VALUES (?, 'deleting', ?) ON CONFLICT(key) DO UPDATE SET state = 'deleting'").run(key, Date.now());
 export const markGone = (key) => db.prepare("UPDATE media SET state = 'gone' WHERE key = ?").run(key);

@@ -10739,8 +10739,8 @@ async function claimFiles() {
 }
 
 // ---------- clean-up ----------
-// Once an hour cleanup.js picks the downloads older than a month that nobody has watched in 30 days (shows as a
-// whole) and takes them out of every library; then the files go. A delete that fails (the file is playing) is
+// Once an hour cleanup.js picks the downloads nobody has watched in a while (CLEANUP_* in .env, shows as a whole or
+// only the episodes people are about to get to) and takes them out of every library; then the files go. A delete that fails (the file is playing) is
 // tried again next round. Live TV picks that are done (tv-picks.js forget) go through the same queue.
 const SYSTEM = { headers: { 'user-agent': 'Lilin' } }; // stands in for a request in the activity log
 const cleanedUp = new Set(); // keys the clean-up took, so the log says why they went
@@ -10752,7 +10752,7 @@ async function cleanupLibrary() {
     const stale = cleanup.sweep(accounts, { run: true });
     for (const v of stale) cleanedUp.add(v.key);
     if (stale.length) {
-      console.log(`[cleanup] ${stale.length} video${stale.length === 1 ? '' : 's'} nobody has watched in ${cleanup.rules().idleDays} days`);
+      console.log(`[cleanup] ${stale.length} video${stale.length === 1 ? '' : 's'} nobody has watched in ${cleanup.rules().idleDays} days or is about to`);
       invalidateLibrary();
     }
     await parkFilms().catch((e) => console.warn(`[movie-park] ${e.message}`));

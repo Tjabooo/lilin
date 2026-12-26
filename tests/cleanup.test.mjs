@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
-import { findStale, groupOf, sweep } from '../src/cleanup.js';
+import { findStale, groupOf, sweep, upNext } from '../src/cleanup.js';
 
 const DAY = 86400000;
 const NOW = Date.UTC(2026, 10, 22, 12);
@@ -40,6 +40,46 @@ test('a show stays while anyone watches any of it, even episodes already gone', 
   // e04 was deleted earlier, but watching it yesterday still counts for the show
   assert.deepEqual(findStale(videos, new Map([[ep(4), NOW - DAY]]), { now: NOW }), []);
   assert.equal(findStale(videos, new Map([[ep(1), NOW - 31 * DAY]]), { now: NOW }).length, 3);
+});
+
+test('with a place for each viewer, only opened episodes and their next three stay', () => {
+  const ep = (n, s = 1) => `tv/the bear season ${s}/the.bear.s0${s}e${String(n).padStart(2, '0')}`;
+  const videos = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ep(n)), ep(1, 2), ep(2, 2)].map((key) => ({ key, addedAt: NOW - 10 * DAY }));
+  const run = (places, extra = {}) => {
+    const watched = new Map(places.map((p) => [p.key, p.at]));
+    return keys(findStale(extra.videos || videos, watched, { now: NOW, minAgeDays: 3, idleDays: 3, next: upNext(videos, places, { now: NOW, ahead: 3 }) }));
+  };
+  const at = (userId, key, d) => ({ userId, key, at: NOW - d * DAY });
+  // At episode 2: 3, 4 and 5 stay. 1 is behind them and never opened.
+  assert.deepEqual(run([at(1, ep(2), 1)]), keys([ep(1), ...[6, 7, 8, 9, 10].map((n) => ep(n)), ep(1, 2), ep(2, 2)].map((key) => ({ key }))));
+  // The next ones run on into the next season; someone slower keeps theirs, and what they opened stays.
+  assert.deepEqual(run([at(1, ep(9), 1), at(2, ep(2), 10)]), [ep(1), ep(6), ep(7), ep(8)].sort());
+  // The place is the last one watched, also when its file is gone.
+  assert.deepEqual(run([at(1, ep(8), 2), at(1, ep(9), 1)], { videos: videos.filter((v) => v.key !== ep(9)) }).includes(ep(2, 2)), false);
+  // Fresh arrivals wait their days, hand-copied ones always stay, and nobody in the show for days means all of it goes.
+  assert.deepEqual(run([at(1, ep(2), 1)], { videos: [{ key: ep(9), addedAt: NOW - DAY }, { key: ep(10), addedAt: NOW - 99 * DAY, existing: true }] }), []);
+  assert.equal(run([at(1, ep(2), 5)]).length, videos.length);
+  // Watched, but nobody's place is known: the whole show stays, as before.
+  assert.deepEqual(findStale(videos, new Map([[ep(2), NOW - DAY]]), { now: NOW, minAgeDays: 3, idleDays: 3, next: upNext(videos, [], { now: NOW }) }), []);
+});
+
+test('the sweep only lets unopened episodes go when it is switched on', (t) => {
+  const env = ['CLEANUP_UNOPENED_EPISODES', 'CLEANUP_MIN_AGE_DAYS', 'CLEANUP_IDLE_DAYS', 'KEEP_AHEAD_EPISODES', 'MEDIA_FREE_GB'];
+  const old = env.map((k) => process.env[k]);
+  t.after(() => env.forEach((k, i) => { if (old[i] == null) delete process.env[k]; else process.env[k] = old[i]; }));
+  for (const k of env) delete process.env[k];
+  Object.assign(process.env, { CLEANUP_MIN_AGE_DAYS: '3', CLEANUP_IDLE_DAYS: '3' });
+  accounts.initAccounts({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-cleanup-')), adminEmails: ['owner@example.test'], mediaDir: null });
+  const owner = accounts.userFor({ headers: { 'cf-access-authenticated-user-email': 'owner@example.test' } });
+  const ep = (n) => `tv/fargo/fargo.s01e0${n}`;
+  for (let n = 1; n <= 7; n++) accounts.addEntry(owner.id, ep(n), 'download');
+  const db = accounts.database();
+  db.prepare('UPDATE library SET added_at = ?').run(Date.now() - 9 * DAY);
+  db.prepare('UPDATE media SET first_seen = ?').run(Date.now() - 9 * DAY);
+  db.prepare("INSERT OR REPLACE INTO progress (user_id, ref, position, duration, updated_at) VALUES (?, ?, 600, 3000, ?)").run(owner.id, 'm:' + ep(1), Date.now() - DAY);
+  assert.deepEqual(sweep(accounts), []);
+  process.env.CLEANUP_UNOPENED_EPISODES = '1';
+  assert.deepEqual(keys(sweep(accounts)), [ep(5), ep(6), ep(7)]);
 });
 
 test('the sweep reads the database, takes stale videos out of every library and queues the files', () => {

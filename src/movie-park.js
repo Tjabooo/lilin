@@ -13,7 +13,7 @@
 // The place is dropped once they play the film again (any copy: server.js on the next save), finish it, or take it
 // off Continue watching.
 import { database } from './accounts.js';
-import { mediaFreeTarget } from './disk-space.js';
+import { mediaFreeTarget, MIN_IDLE_DAYS } from './disk-space.js';
 import { groupOf } from './cleanup.js';
 
 const HOUR = 3600e3;
@@ -25,7 +25,7 @@ const num = (v, fallback) => { const n = Number(v); return Number.isFinite(n) &&
 export function rules() {
   const hours = num(process.env.MOVIE_PARK_HOURS, 0);
   return {
-    idleHours: hours && mediaFreeTarget() ? Math.max(7 * 24, hours) : hours,
+    idleHours: hours && mediaFreeTarget() ? Math.max(MIN_IDLE_DAYS * 24, hours) : hours,
     graceDays: num(process.env.CLEANUP_IDLE_DAYS, 30),
   };
 }

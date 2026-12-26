@@ -77,8 +77,8 @@ test('all libraries contribute protection, including a save during the torrent l
   t.after(() => env.forEach((k, i) => { if (old[i] == null) delete process.env[k]; else process.env[k] = old[i]; }));
   Object.assign(process.env, { MEDIA_FREE_GB: '100', CLEANUP_IDLE_DAYS: '1', MOVIE_PARK_HOURS: '24', CLEANUP_MIN_AGE_DAYS: '1' });
   assert.equal(mediaFreeTarget(), 100 * GB);
-  assert.equal(cleanup.rules().idleDays, 7);
-  assert.equal(moviePark.rules().idleHours, 168);
+  assert.equal(cleanup.rules().idleDays, 3);
+  assert.equal(moviePark.rules().idleHours, 72);
   db.prepare('UPDATE library SET added_at = ?').run(now - 12 * day);
   assert.ok(!cleanup.sweep(accounts).some(v => v.key === 'half'), 'ordinary expiry must not bypass parking');
   assert.deepEqual(moviePark.sweep(accounts).map(v => v.key), ['half']);

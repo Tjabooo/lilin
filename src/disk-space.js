@@ -10,6 +10,9 @@ export function mediaFreeTarget() {
   return Number.isFinite(gb) && gb > 0 ? gb * GB : 0;
 }
 
+// With that reserve on, the shortest time the clean-up and movie-park leave something nobody plays.
+export const MIN_IDLE_DAYS = 3;
+
 // Free bytes on the drive holding `dir`, or null when the system can't tell.
 export async function freeBytes(dir) {
   try {

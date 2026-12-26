@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-26-three-days",
+    "date": "2026-12-26",
+    "title": "More room on the server",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Downloads leave after three days",
+        "text": "A download nobody has watched for three days is now removed to make room, instead of after a week. That includes films you’re partway through: your place is kept, and pressing play downloads the film again and carries on from there."
+      },
+      {
+        "kind": "improved",
+        "title": "Shows keep the episodes you’re about to watch",
+        "text": "Lilin keeps the next three episodes after the one you’re on, and downloads more as you watch. Episodes further ahead that nobody has opened are removed after three days."
+      }
+    ]
+  },
+  {
     "id": "2026-12-26-books-covers",
     "date": "2026-12-26",
     "title": "A new look for Books",
