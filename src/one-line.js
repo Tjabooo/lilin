@@ -93,16 +93,18 @@ export function createOneLine({ lines, rand = Math.random, keep = 400 }) {
   }
   // films: [{ id, keys, title, … }], the ones this person may be shown. not: ids that came up already.
   return function next(films, { langs = ['en'], not = new Set() } = {}) {
-    let pool = films.filter((f) => !not.has(f.id));
-    if (!pool.length) pool = [...films]; // been through all of them: round again
-    for (let tries = 0; pool.length && tries < 60; tries++) {
+    return from(films.filter((f) => !not.has(f.id)), langs) || from([...films], langs); // been through all of them: round again
+  };
+  function from(pool, langs) {
+    // Most films may have no subtitles saved beside them: looked through to the end, that's only a lookup each.
+    while (pool.length) {
       const film = pick(pool);
       pool = pool.filter((f) => f !== film);
       const found = of(film, langs);
       if (found) return { film, lang: found.lang, line: pick(found.good).text };
     }
     return null;
-  };
+  }
 }
 
 const SEEN_SECONDS = 1200; // twenty minutes counts as having seen it, as in Pick together

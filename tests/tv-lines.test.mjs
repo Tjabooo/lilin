@@ -60,6 +60,10 @@ test('one line: another film each time, in the person’s language', () => {
   assert.equal(next(films, { langs: ['sv'], not: new Set([1]) }).film.id, 2);
   assert.ok(next(films, { not: new Set([1, 2, 3]) })); // been through them all: round again
   assert.equal(next([films[2]]), null);
+  // A big library where hardly anything has subtitles saved: the one that does is still found, and again once it has been shown.
+  const many = [...Array.from({ length: 900 }, (_, i) => ({ id: 100 + i, keys: ['none'], title: 'N' })), films[1]];
+  assert.equal(next(many).film.id, 2);
+  assert.equal(next(many, { not: new Set([2]) }).film.id, 2);
 });
 test('one line: only films they haven’t seen', () => {
   const db = new DatabaseSync(':memory:');
