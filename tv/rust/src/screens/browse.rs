@@ -366,6 +366,13 @@ pub fn vibe_card(v: &Value, n: usize, tag: u32) -> Card {
     }
     c
 }
+/// One line, among the moods: grey, it has no mood of its own.
+pub fn line_card(tag: u32) -> Card {
+    let mut c = Card::new(String::from("line"), Kind::Genre(0), String::from(t!("One line")), Act::Local(tag));
+    c.tint = Some((0x8A8090, 0x4A4450));
+    c.hero = Some(serde_json::json!({ "title": t!("One line"), "overview": t!("One sentence from a film you haven’t seen. No title, no poster.") }));
+    c
+}
 pub fn genre_card(name: &str, n: usize, tag: u32) -> Card {
     Card::new(alloc::format!("genre:{}", name), Kind::Genre((n % 6) as u8), String::from(name), Act::Local(tag))
 }

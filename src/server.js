@@ -18,7 +18,7 @@ import * as torrents from './torrents.js';
 import * as subtitles from './subtitles.js';
 import { initSubfix } from './subfix.js';
 import { createMagicSearch } from './magic-search.js';
-import { createQuoteSearch } from './quote-search.js'; // lines: quote search over the subtitles on the server
+import { createQuoteSearch, decodeSubtitle, parseSrt } from './quote-search.js'; // lines: quote search over the subtitles on the server
 import { createPreviously, initPreviously, noteStop as noteWatchStop } from './previously.js'; // previously: the "Last time" recap card
 import { cleanSubtitle } from './subfix.js'; // lines: OCR'd English is tidied before it's indexed
 import * as subsync from './subsync.js';
@@ -85,6 +85,9 @@ import * as mangaEpub from './manga-epub.js'; // read: chapters as an EPUB for a
 import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { createTvVersion } from './tv-version.js';
+import { createTvType } from './tv-type.js'; // Phone keyboard: typing in the TV's Search from a phone
+import { createOneLine, unseenFilms } from './one-line.js'; // One line: a film by one sentence
+import { softPoint } from './soft-landing.js'; // a TV resumes at a pause in the talking
 import { createTvOpen, cleanTitle } from './tv-open.js'; // Open on TV: a title page from a phone onto the TV
 import { createDownloadPause, CHOICES as PAUSE_CHOICES } from './download-pause.js'; // Pause all downloads
 import { checkup } from './checkup.js'; // "Is everything okay?"
@@ -521,6 +524,9 @@ const PREVIEW_DIR = preview.previewDir();
 const androidTv = createAndroidTv({ port: () => PORT }); // the Android TV app's install page and file (tv/android)
 const tvOpen = createTvOpen();
 lifecycle.onDrain(() => tvOpen.close());
+// Phone keyboard (tv-type.js): Search is open on a TV, so the phones of whoever is in there get a text box.
+const tvType = createTvType({ changed: (userId) => live.publish('tv-type', { audience: 'user', userId }) });
+lifecycle.onDrain(() => tvType.close());
 const agentOf = (req) => String(req.headers['user-agent'] || '').slice(0, 300) || null;
 // "LG TV", "Fire TV", …; null for a computer's browser trying the TV app.
 const tvKind = (agent) => { const os = osOf(agent); return !os || ['Windows', 'Mac', 'Linux', 'iPhone', 'iPad'].includes(os) ? null : os === 'Android' ? 'Android TV' : os; };
@@ -604,16 +610,29 @@ async function quoteItems() {
 }
 // previously: "Last time" for a show or film someone comes back to (previously.js): the last episode they watched and
 // the last lines they heard before they stopped, from the subtitles saved beside the video.
+function savedLines(id, langs) {
+  const file = converter.preferConverted(librarySource(id));
+  for (const lang of new Set([...langs, ...subtitles.localLanguages(file)])) {
+    const srt = subtitles.validLang(lang) && subtitles.findSidecar(file, lang);
+    if (srt) return { lang, file: srt };
+  }
+  return null;
+}
+// One line (one-line.js): a film picked by one sentence from it.
+const oneLine = createOneLine({ lines: quotes });
+// Soft landing (soft-landing.js): where a TV picks a video up again after a day away, or null for where it asked.
+async function softLanding(user, id, at) {
+  const listed = librarySource(id);
+  const saved = accounts.progressOf(user.id)[`m:${accounts.mediaKey(listed)}`];
+  if (softPoint(saved, at) == null) return null; // not that long ago: nothing to read
+  const srt = savedLines(id, [user.settings?.subLang, 'en'].filter(Boolean));
+  const cues = srt ? parseSrt(decodeSubtitle(await fs.promises.readFile(srt.file))).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : [];
+  const intro = storedIntro(converter.originalFor(listed) || listed);
+  return softPoint(saved, at, { cues, introEnd: intro?.end ?? null });
+}
 const previously = createPreviously({
   items: () => quoteItems(), progressOf: (userId) => accounts.progressOf(userId),
-  subtitle: (id, langs) => {
-    const file = converter.preferConverted(librarySource(id));
-    for (const lang of new Set([...langs, ...subtitles.localLanguages(file)])) {
-      const srt = subtitles.validLang(lang) && subtitles.findSidecar(file, lang);
-      if (srt) return { lang, file: srt };
-    }
-    return null;
-  },
+  subtitle: savedLines,
   tidy: (srt) => subtitles.dropSubtitleCredits(subtitles.dropStereoTwins(srt)),
   episode: async (id, season, episode) => (tmdbOn() ? seasonEpisodes(await cachedTmdb(`/tv/${id}/season/${season}`, { append_to_response: 'credits' }, 6 * 3600 * 1000))
     .find((e) => e.number === episode) || null : null),
@@ -7400,6 +7419,21 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await tvOpen.listen(tvHashKey(key), { userId: user.id, home: req.auth.via === 'home', name: tvKind(agentOf(req)) || 'TV' },
       { got: url.searchParams.get('got'), onGone: (fn) => res.once('close', fn) }));
   }
+  // Phone keyboard (tv-type.js). The TV asks (GET /type) while its Search is up; phones hear 'tv-type', ask which TVs
+  // (GET /typing) and send what's typed (POST /type).
+  if (p === '/api/tv/type' && req.method === 'GET') {
+    const key = req.headers[TV_DEVICE_HEADER];
+    if (!tvProfiles.knows(key) || req.auth.via === 'home') throw new HttpError(404, 'Not found.');
+    const device = tvHashKey(key), q = url.searchParams;
+    if (q.get('done')) { tvType.done(device, user.id); return sendJson(res, 200, { typed: null }); }
+    return sendJson(res, 200, await tvType.listen(device, { userId: user.id, name: tvKind(agentOf(req)) || 'TV' }, { q: q.get('q'), got: q.get('got'), onGone: (fn) => res.once('close', fn) }));
+  }
+  if (p === '/api/tv/typing' && req.method === 'GET') return sendJson(res, 200, { tvs: req.viewAs || req.auth.via === 'home' ? [] : tvType.typing(user.id) });
+  if (p === '/api/tv/type' && req.method === 'POST') {
+    const body = await readJson(req, 4 * 1024);
+    if (!tvType.type(user.id, String(body.tv || ''), body.text)) throw new HttpError(404, 'Search isn’t open on that TV any more.');
+    return sendJson(res, 200, { ok: true });
+  }
   if (p === '/api/tv/reach' && req.method === 'GET') return sendJson(res, 200, { tvs: tvsFor(user, req) });
   if (p === '/api/tv/send' && req.method === 'POST') {
     const body = await readJson(req);
@@ -8591,6 +8625,19 @@ async function handleApi(req, res, url) {
   if (p === '/api/tv/screensaver' && req.method === 'GET') {
     return sendJson(res, 200, screensaver.deckFor(user, await libraryView(user), { nameOf: personName, disliked: social.dislikedKeys(user.id) }));
   }
+  // One line: a sentence from a film they haven't seen, and which film it is (the TV shows the title only once it starts).
+  // ?not=ID,ID: films that came up already.
+  if (p === '/api/tv/line' && req.method === 'GET') {
+    if (!quoteSearchOn()) throw new HttpError(404, 'Quote search is off on this server.');
+    const noAnime = noAnimeOnTv(req, user);
+    const films = unseenFilms(await libraryView(user), accounts.database(), user.id, { skip: social.dislikedKeys(user.id), keep: (it) => !it.converting && !(noAnime && it.genres?.includes(16)) });
+    const langs = [...new Set([user.settings?.subLang, currentLanguage(), 'en'].filter(Boolean))];
+    const not = new Set((url.searchParams.get('not') || '').split(',').slice(0, 300).map(Number));
+    const found = oneLine(films, { langs, not });
+    if (!found) return sendJson(res, 200, { line: null });
+    const { id, title, year, poster, backdrop } = found.film;
+    return sendJson(res, 200, { line: found.line, lang: found.lang, title: { type: 'movie', id, title, year, poster, backdrop } });
+  }
   // tv: what the TV app's Settings may change about the account (not the rest of /api/me: a TV's session lives in a living room)
   if (p === '/api/tv/settings' && req.method === 'POST') {
     const body = await readJson(req, 4 * 1024);
@@ -8909,6 +8956,11 @@ async function handleApi(req, res, url) {
         }
       } catch { /* unreadable: the file's default track */ }
     }
+    // The TV apps say where they mean to start (at=SECONDS).
+    if (link.url && q.get('kind') === 'lib' && Number(q.get('at')) > 0) {
+      const soft = await softLanding(user, q.get('id') || '', Number(q.get('at'))).catch((e) => { console.warn(`[soft] ${e.message}`); return null; });
+      if (soft != null) link.soft = soft;
+    }
     return sendJson(res, link.ready === false ? 202 : 200, link);
   }
   // The player's connection test (public/connection.js): up to 8 MB of random bytes (random, so nothing on the way
@@ -9028,7 +9080,8 @@ async function handleApi(req, res, url) {
     const reading = subtitles.readingOwn(file, lang);
     if (reading) reading.then(check).catch((e) => console.warn(`[subtitles] ${path.basename(file)}: ${e.message}`));
     else check();
-    activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${activityName(file)}`, { quietMs: 24 * 3600 * 1000 });
+    // quiet: a TV reading along with the subtitles off (Last lines): nobody asked for subtitles.
+    if (!body.quiet) activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${activityName(file)}`, { quietMs: 24 * 3600 * 1000 });
     // Picked in a player (web, or the TV apps, which don't say): the account's subtitle language from now on, so the
     // next episode starts with them. The web player's automatic pick at the start sends remember: false.
     if (body.remember !== false && user?.id && user.settings?.subLang !== lang) {
@@ -9802,6 +9855,7 @@ async function handleRequest(req, res) {
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || /^\/api\/waits(?:\/[a-f0-9]{10}\/cancel)?$/.test(url.pathname) // Get it when it's out (waits.js)
         || url.pathname === '/api/tv/send' // Open on TV
+        || url.pathname === '/api/tv/type' // the phone keyboard for the TV's Search
         || url.pathname === '/api/tv/settings' // the TV app's Settings
         || url.pathname === '/api/downloads/pause-all' || url.pathname === '/api/downloads/start-all'
         || url.pathname === '/api/tv/update' // House → Server rules → Update the TVs

@@ -71,6 +71,9 @@ const ASK_SECONDS: f64 = 60.0;
 /// No connection: is Lilin back? (lost)
 const LOST_T: u32 = 38;
 const LOST: u32 = 39;
+/// The lines nobody asked to see (subtitles are off): for Last lines and for a short skip back.
+const QUIET: u32 = 40;
+const QUIET_FILE: u32 = 41;
 
 /// While the credits card shows, the picture sits here (16:9, right of the card).
 const CREDITS_RECT: (f32, f32, f32, f32) = (1000.0, 210.0, 824.0, 464.0);
@@ -278,6 +281,14 @@ const SKIP: u32 = 2;
 const PICTURE: u32 = 3;
 const NEXT: u32 = 4;
 const PAUSE: u32 = 5;
+const LINES: u32 = 6;
+/// Settings: subtitles come along on a short skip back ('false': they don't), on this TV.
+pub const ECHO_KEY: &str = "lilin:tv-echo";
+pub fn echo_on() -> bool {
+    host::load(ECHO_KEY).as_deref() != Some("false")
+}
+/// How many lines Last lines goes back.
+const LINES_MOST: usize = 40;
 
 pub struct Player {
     asking: Option<Asking>,
@@ -342,6 +353,18 @@ pub struct Player {
     forced: Vec<Cue>,
     sub_lang: String,
     sub_name: String,
+    /// The languages saved beside this video, and the lines read quietly while the subtitles are off (how many times,
+    /// and when last: the timing check may have moved them since).
+    saved: Vec<String>,
+    quiet: Vec<Cue>,
+    quiet_asks: u32,
+    quiet_at: f64,
+    /// After a short skip back those lines show until here.
+    echo: f64,
+    /// Last lines is open, on this one.
+    reading: Option<usize>,
+    /// One episode straight after another: its number and name fill the screen while it opens.
+    card: bool,
     last_save: f64,
     played: f64,
     play_tick: Option<f64>,
@@ -454,7 +477,9 @@ impl Player {
             // Asked without a language of their own too: an anime's English ones, and the lines for foreign speech and signs.
             cx.get(&alloc::format!("/api/subs/langs?kind=part&id={}", crate::util::enc(&fid)), sid, LANGS_PREF);
         } else {
-            cx.get(&alloc::format!("/api/play-link?kind=lib&id={}&variant={}", crate::util::enc(&fid), variant), sid, LINK);
+            // `at`: after a day away the server says where the talking last paused before it ("soft").
+            let from = if at > 0.0 { alloc::format!("&at={}", libm::floor(at)) } else { String::new() };
+            cx.get(&alloc::format!("/api/play-link?kind=lib&id={}&variant={}{}", crate::util::enc(&fid), variant, from), sid, LINK);
             let base = alloc::format!("/api/media/lib/{}", crate::util::enc(&fid));
             cx.get(&alloc::format!("{}/intro", base), sid, INTRO);
             cx.get(&alloc::format!("{}/recap", base), sid, RECAP);
@@ -483,6 +508,7 @@ impl Player {
         let filled = crate::util::f(&f, "filled").map(|v| v as f32);
         let health = crate::health::Health::new(crate::util::f(&f, "pressedAt"));
         let media = if part { String::new() } else { alloc::format!("/api/media/lib/{}", crate::util::enc(s(&f, "id"))) };
+        let card = core::mem::take(&mut cx.next_card) && !part;
         let touch = cx.touch.take().unwrap_or(if cx.auto_chain == 0 { Some((at, host::time())) } else { None });
         let mut p = Player {
             asking: None,
@@ -531,6 +557,13 @@ impl Player {
             forced: Vec::new(),
             sub_lang: String::new(),
             sub_name: String::new(),
+            saved: Vec::new(),
+            quiet: Vec::new(),
+            quiet_asks: 0,
+            quiet_at: 0.0,
+            echo: 0.0,
+            reading: None,
+            card,
             last_save: 0.0,
             played: 0.0,
             play_tick: None,
@@ -689,6 +722,7 @@ impl Player {
                 }
             }
             Btn::Play => self.toggle(cx, Some(false)),
+            Btn::Lines => self.reading = Some(self.script().len().saturating_sub(1)),
             Btn::Leave => {}
         }
     }
@@ -732,6 +766,9 @@ impl Player {
     /// What the pause screen offers: only what this video has.
     fn pause_items(&self) -> Vec<Btn> {
         let mut v = alloc::vec![Btn::Play];
+        if self.has_script() {
+            v.push(Btn::Lines);
+        }
         v.extend([Btn::Episodes, Btn::Subs, Btn::Audio].into_iter().filter(|b| self.buttons.contains(b)));
         v.push(Btn::Start);
         v
@@ -747,6 +784,43 @@ impl Player {
             if tmdb > 0 {
                 cx.get(&alloc::format!("/api/tv/{}/season/{}", tmdb, se), self.sid, ABOUT);
             }
+        }
+    }
+    /// What has been said: the subtitles on screen, or the ones read quietly while they're off.
+    fn heard(&self) -> &[Cue] {
+        if self.sub_lang.is_empty() { &self.quiet } else { &self.cues }
+    }
+    /// The last lines before where the video stands (its clock is a hair behind what was just heard).
+    fn script(&self) -> Vec<(f64, String)> {
+        logic::spoken(self.heard(), self.time + 0.2, LINES_MOST)
+    }
+    fn has_script(&self) -> bool {
+        !logic::spoken(self.heard(), self.time + 0.2, 1).is_empty()
+    }
+    /// Subtitles off: the lines saved beside the video are read anyway, without a word and without touching anyone's
+    /// setting. Only ones already there; read again later on, since the timing check may have moved them.
+    fn listen(&mut self, cx: &mut Cx) {
+        if !self.sub_lang.is_empty() || self.quiet_asks >= 4 || (self.quiet_at > 0.0 && host::time() - self.quiet_at < 60_000.0) {
+            return;
+        }
+        let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
+        let current = i(&audio, "current").unwrap_or(-1);
+        let tag = arr(&audio, "tracks").iter().find(|t| i(t, "index") == Some(current)).map(|t| logic::audio_code(s(t, "language"))).unwrap_or_default();
+        let tag = if tag.is_empty() { self.want_audio.clone() } else { tag };
+        let Some(lang) = logic::quiet_language(&self.saved, &tag, if crate::platform::swedish() { "sv" } else { "en" }) else { return };
+        self.quiet_asks += 1;
+        self.quiet_at = host::time();
+        let body = serde_json::json!({ "kind": self.media_kind(), "id": s(&self.f, "id"), "lang": lang, "remember": false, "quiet": true });
+        cx.post("/api/subs/fetch", body, self.sid, QUIET);
+    }
+    /// A short skip back from `from` to `to` brings the lines along until they're back there; any other jump ends that.
+    fn echo_from(&mut self, from: f64, to: f64) {
+        if !self.sub_lang.is_empty() || !echo_on() {
+            self.echo = 0.0;
+            return;
+        }
+        if let Some(end) = logic::echo_end(&self.quiet, from, to) {
+            self.echo = self.echo.max(end);
         }
     }
     fn count_played(&mut self) {
@@ -850,6 +924,9 @@ impl Player {
         let hi = if self.duration > 0.0 { self.duration - 2.0 } else { sec };
         let sec = sec.min(hi).max(0.0);
         self.time = sec;
+        if sec >= self.echo || self.echo - sec > logic::ECHO_BACK + 6.0 {
+            self.echo = 0.0;
+        }
         self.jumped = host::time();
         self.health.calm(self.jumped);
         av::seek(libm::floor(sec * 1000.0));
@@ -873,6 +950,9 @@ impl Player {
             self.slide.v = (self.slide.v + ((to - from) / self.hop) as f32).clamp(-1.6, 1.6);
         }
         self.previews.ask(cx, self.sid, PREVIEW);
+        if delta < 0.0 {
+            self.listen(cx); // the lines are here by the time it lands
+        }
         self.show_osd(cx, true);
         cx.cancel(self.timers[2]);
         self.timers[2] = cx.timer(1000.0, self.sid, SEEK_T);
@@ -881,6 +961,7 @@ impl Player {
     fn land(&mut self, cx: &mut Cx) {
         cx.cancel(self.timers[2]);
         if let Some(t) = self.seek_target.take() {
+            self.echo_from(self.came_from.unwrap_or(self.time), t);
             self.seek_to(cx, t);
             self.show_osd(cx, !self.playing);
             if !self.playing {
@@ -919,6 +1000,7 @@ impl Player {
         self.settle(cx);
     }
     fn rest(&mut self, cx: &mut Cx, on: bool) {
+        self.reading = None;
         if !on {
             self.rest_since = 0.0;
             return;
@@ -927,6 +1009,7 @@ impl Player {
         cx.timer(self.rest_after() + 50.0, self.sid, REST_T);
         self.ask_page(cx);
         self.ask_about(cx);
+        self.listen(cx);
     }
     /// The title page (logo, big textless backdrop): for the pause screen and the credits card, asked once.
     fn ask_page(&mut self, cx: &mut Cx) {
@@ -1247,6 +1330,7 @@ impl Player {
         self.busy = true;
         self.ended |= watched;
         self.close(cx);
+        cx.next_card = !crate::util::b(&next, "fetch");
         if crate::util::b(&next, "fetch") {
             let tmdb = show_tmdb(cx, &self.f);
             let sub = logic::episode_label(&next);
@@ -1555,6 +1639,7 @@ impl Player {
     fn set_subs(&mut self, cx: &mut Cx, lang: &str, name: &str, remember: bool) {
         self.sub_lang = String::from(lang);
         self.sub_name = String::from(name);
+        self.echo = 0.0;
         self.cues.clear();
         self.sub_url.clear();
         self.sub_stamp.clear();
@@ -1567,8 +1652,15 @@ impl Player {
         cx.post("/api/subs/fetch", body, self.sid, SUB_FETCH);
     }
     /// The subtitles on screen: the chosen language, or with subtitles off the forced track's foreign-language lines.
+    /// A short skip back shows the quiet ones for a moment.
     fn shown_cues(&self) -> &[Cue] {
-        if self.sub_lang.is_empty() { &self.forced } else { &self.cues }
+        if !self.sub_lang.is_empty() {
+            &self.cues
+        } else if self.time < self.echo && !self.quiet.is_empty() {
+            &self.quiet
+        } else {
+            &self.forced
+        }
     }
     /// Starts on the wanted audio language when the file has it and isn't already playing it (a Russian
     /// voice-over first on an English film).
@@ -1890,6 +1982,9 @@ impl Player {
         const WIDE: f32 = 740.0;
         let x = ui::EDGE;
         let mut y = 92.0;
+        if self.reading.is_some() {
+            return self.draw_lines(cx);
+        }
         cx.tx.draw(&mut cx.g, body(27.0, 500), t!("Paused"), x, y, ui::dust());
         y += 50.0;
         let logo = self.logo.clone();
@@ -1947,6 +2042,110 @@ impl Player {
             y += 72.0;
         }
     }
+    /// Last lines, in the pause screen's place: what was just said, as a script. OK plays from the lit one.
+    fn draw_lines(&mut self, cx: &mut Cx) {
+        const WIDE: f32 = 860.0;
+        const TOP: f32 = 306.0;
+        const ROW: f32 = 80.0;
+        const STEP: f32 = 38.0;
+        const HIGH: f32 = 640.0;
+        let x = ui::EDGE;
+        cx.tx.draw(&mut cx.g, body(27.0, 500), t!("Paused"), x, 92.0, ui::dust());
+        cx.tx.draw(&mut cx.g, display(60.0, 700), t!("Last lines"), x - 2.0, 134.0, ui::paper());
+        let mut name = file_title(cx, &self.f);
+        if crate::util::has(&self.f, "season") {
+            name = crate::util::join(&[&name, &episode_line(&self.f)], "  ");
+        }
+        cx.tx.draw_fit(&mut cx.g, body(28.0, 500), &name, x, 224.0, WIDE, ui::dust());
+        let lines = self.script();
+        let at = self.reading.unwrap_or(0).min(lines.len().saturating_sub(1));
+        self.reading = Some(at);
+        let (thin, bold, when) = (body(32.0, 500), body(32.0, 700), body(25.0, 500));
+        let shown: Vec<Vec<String>> = lines.iter().map(|(_, w)| cx.tx.wrap(bold, w, WIDE - 126.0 - 30.0, 3)).collect();
+        let high = |n: usize| ROW + STEP * (shown[n].len().max(1) - 1) as f32;
+        // As many as fit, the lit one among them: from the end while it's there, else moved up with it.
+        let (mut first, mut last, mut sum) = (lines.len(), lines.len(), 0.0);
+        while first > 0 && sum + high(first - 1) <= HIGH && last - first < 6 {
+            first -= 1;
+            sum += high(first);
+        }
+        while first > at {
+            first -= 1;
+            sum += high(first);
+            while sum > HIGH || last - first > 6 {
+                last -= 1;
+                sum -= high(last);
+            }
+        }
+        self.lit.focus(controls::LIT + at as u64);
+        self.lit.step(cx);
+        let mut y = TOP;
+        for n in first..last {
+            let r = rect(x, y, WIDE, high(n) - 6.0);
+            cx.spot(r, LINES, n);
+            let lit = self.lit.get(controls::LIT + n as u64);
+            if lit > 0.0 {
+                cx.g.cut(r, 14.0, ui::paper().alpha(lit));
+            }
+            let c = ui::paper().mix(ui::deep(), lit);
+            cx.tx.draw(&mut cx.g, when, &logic::fmt_time(lines[n].0), x + 26.0, y + (r.h - when.line()) / 2.0, ui::dust().mix(ui::deep(), lit * 0.7));
+            let f = if n == at { bold } else { thin };
+            let top = y + (r.h - STEP * shown[n].len() as f32) / 2.0 + (STEP - f.line()) / 2.0;
+            for (k, l) in shown[n].iter().enumerate() {
+                cx.tx.draw(&mut cx.g, f, l, x + 136.0, top + k as f32 * STEP, c);
+            }
+            y += high(n);
+        }
+        cx.tx.draw(&mut cx.g, body(28.0, 500), t!("OK: play from this line  ·  Back: menu"), x, 984.0, ui::dust());
+    }
+    /// One episode straight after another (`draw_opening` for those): black, its number and its name as large as they go,
+    /// and the same line with the light running along it. With spoilers hidden the season stands where the name would.
+    fn draw_card(&mut self, cx: &mut Cx) {
+        cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), hexa(0x000000, 1.0));
+        let x = ui::EDGE;
+        let show = file_title(cx, &self.f);
+        cx.tx.draw_fit(&mut cx.g, display(40.0, 600), &show, x, 82.0, 1200.0, ui::paper());
+        let num = i(&self.f, "episode").unwrap_or(0).to_string();
+        const NARROW: f32 = 0.8;
+        let mut nf = display(500.0, 800);
+        if num.len() > 3 {
+            nf = display(340.0, 800);
+        }
+        let w = cx.tx.width(nf, &num) * NARROW;
+        cx.tx.draw_narrow(&mut cx.g, nf, &num, 1920.0 - ui::EDGE + 6.0 - w, 236.0 - nf.line() / 2.0, NARROW, ui::paper());
+        let name = String::from(s(&self.f, "episodeName"));
+        let name = if crate::shield::on() || logic::numbered(&name) {
+            t!("Season {0}", i(&self.f, "season").unwrap_or(1).to_string())
+        } else {
+            name
+        };
+        // As large as it fits: two lines, then smaller with three. (One line can't be wider than the page the letters are on.)
+        const SLIM: f32 = 0.74;
+        let mut words = Vec::new();
+        let mut nf = display(236.0, 800);
+        for (size, most) in [(236.0, 2), (176.0, 2), (150.0, 3), (112.0, 3)] {
+            nf = display(size, 800);
+            words = cx.tx.wrap(nf, &name, 1880.0, most);
+            if !words.iter().any(|l| l.ends_with('…')) {
+                break;
+            }
+        }
+        let step = nf.size * 0.86;
+        let foot = 872.0;
+        for (n, l) in words.iter().enumerate() {
+            let line = foot - step * (words.len() - n) as f32;
+            cx.tx.draw_narrow(&mut cx.g, nf, l, x - 6.0, line + (step - nf.line()) / 2.0, SLIM, ui::paper());
+        }
+        if !self.failed {
+            let (w, _) = ui::waiting(cx);
+            cx.g.push_alpha(w);
+            ui::ghost_wave(cx, 0.0, 1920.0, 960.0, 10.0);
+            if let Some(l) = self.spinner.as_deref().filter(|l| *l != t!("Loading…")).map(String::from) {
+                cx.tx.draw_fit(&mut cx.g, body(28.0, 400), &l, x, 994.0, 1700.0, ui::dust());
+            }
+            cx.g.pop_alpha();
+        }
+    }
     /// While the video opens: what you're about to watch, over its own backdrop, and the light running along the wave.
     /// It melts into the picture as that starts.
     fn draw_opening(&mut self, cx: &mut Cx) {
@@ -1960,6 +2159,12 @@ impl Player {
             self.cover_at = cx.now;
         }
         self.ask_page(cx);
+        if self.card {
+            cx.g.push_alpha(a);
+            self.draw_card(cx);
+            cx.g.pop_alpha();
+            return;
+        }
         let age = cx.now - self.cover_at;
         let full = rect(0.0, 0.0, 1920.0, 1080.0);
         cx.g.push_alpha(a);
@@ -2390,6 +2595,13 @@ impl Screen for Player {
             return Tap::Ok; // tries again
         }
         if self.resting() {
+            if self.reading.is_some() {
+                if hit.zone != LINES {
+                    return Tap::Key(key::BACK);
+                }
+                self.reading = Some(hit.n);
+                return Tap::Ok;
+            }
             if hit.zone == PAUSE {
                 self.pause_i = hit.n;
                 return Tap::Ok;
@@ -2413,6 +2625,7 @@ impl Screen for Player {
                 self.seek_target = None;
                 self.came_from = Some(self.time); // Back goes there again
                 let to = controls::when(hit.x, self.duration).min(self.duration - 2.0).max(0.0);
+                self.echo_from(self.time, to);
                 self.seek_to(cx, to);
                 self.show_osd(cx, !self.playing);
                 if !self.playing {
@@ -2521,6 +2734,29 @@ impl Screen for Player {
                 }
                 _ => self.land(cx),
             }
+        }
+        if let (true, Some(at)) = (self.resting(), self.reading) {
+            let lines = self.script();
+            let at = at.min(lines.len().saturating_sub(1));
+            match k.code {
+                key::UP => self.reading = Some(at.saturating_sub(1)),
+                key::DOWN => self.reading = Some((at + 1).min(lines.len().saturating_sub(1))),
+                key::ENTER => {
+                    if let Some((start, _)) = lines.get(at) {
+                        // A breath before it, so its first word isn't cut off.
+                        let (from, to) = (self.time, (start - 0.4).max(0.0));
+                        self.echo_from(from, to);
+                        self.came_from = Some(from);
+                        self.seek_to(cx, to);
+                    }
+                    self.toggle(cx, Some(false));
+                }
+                key::BACK | key::LEFT | key::MENU => self.reading = None,
+                key::PLAYPAUSE | key::PLAY => self.toggle(cx, Some(false)),
+                key::STOP => self.leave_player(cx),
+                _ => {}
+            }
+            return true;
         }
         if self.resting() {
             self.btn = None;
@@ -2874,6 +3110,9 @@ impl Screen for Player {
                 if self.want_audio.is_empty() {
                     self.want_audio = String::from(s(&res.json, "preferAudio"));
                 }
+                if let Some(to) = f(&res.json, "soft").filter(|t| *t > 0.0 && *t < self.start_at) {
+                    self.start_at = to;
+                }
                 let at = self.start_at;
                 self.open_stream(cx, at);
             }
@@ -3008,6 +3247,7 @@ impl Screen for Player {
                 }
                 let pref = String::from(cx.state.setting("subLang"));
                 let langs = arr(&res.json, "languages");
+                self.saved = langs.iter().filter(|l| crate::util::b(l, "saved")).map(|l| String::from(s(l, "code"))).collect();
                 if let Some(l) = langs.iter().find(|l| s(l, "code") == pref) {
                     let name = String::from(s(l, "name"));
                     self.set_subs(cx, &pref, &name, true);
@@ -3118,6 +3358,27 @@ impl Screen for Player {
                 }
                 self.sub_growing = growing;
                 self.sub_watch = growing || checking;
+            }
+            QUIET => {
+                if res.ok() {
+                    cx.get(&alloc::format!("{}{}", cx.server, s(&res.json, "url")), self.sid, QUIET_FILE);
+                }
+            }
+            QUIET_FILE => {
+                if res.ok() {
+                    let had = self.pause_items().len();
+                    self.quiet = logic::parse_vtt(&res.body);
+                    // The pause screen got one more choice above the one they're on.
+                    if self.pause_i > 0 && self.pause_items().len() > had {
+                        self.pause_i += 1;
+                    }
+                    // They came while the skip back is playing already.
+                    if self.echo == 0.0 {
+                        if let Some(from) = self.came_from.filter(|_| self.seek_target.is_none()) {
+                            self.echo_from(from, self.time);
+                        }
+                    }
+                }
             }
             FORCED_FILE => {
                 if res.ok() {

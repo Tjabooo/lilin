@@ -12,7 +12,7 @@ export function guard(method, pathname, refusal) {
   if (/^(GET|HEAD)$/i.test(method || 'GET')) {
     // Checking in would add this browser to the list of TVs, and take the profiles waiting for a real one.
     if (pathname === '/api/tv/profiles/inbox') return { status: 200, body: { device: null, profiles: [] } };
-    if (pathname === '/api/tv/open') return { status: 404, body: { error: 'Not found.' } };
+    if (pathname === '/api/tv/open' || pathname === '/api/tv/type') return { status: 404, body: { error: 'Not found.' } };
     // A message can't be marked as read here, so it would come back again and again.
     if (pathname === '/api/notices/pending') return { status: 200, body: { next: null } };
     return null;

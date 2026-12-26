@@ -41,6 +41,8 @@ const GENRE_ALL: u32 = 3000;
 const CATEGORY: u32 = 4000;
 const CAT_ALL: u32 = 5000;
 const VIBE_TILE: u32 = 6000;
+/// One line (line.rs), first among the moods.
+const LINE_TILE: u32 = 6900;
 const ROOM_CARD: u32 = 7000;
 
 /// The words follow the focus sooner than the picture (ui::ART_REST).
@@ -583,7 +585,10 @@ impl Discover {
         let ty = self.ty;
         self.vibes.retain(|v| ty == "all" || (ty == "anime" && s(v, "id").contains("anime")) || arr(v, "types").is_empty() || arr(v, "types").iter().any(|x| x.as_str() == Some(ty)));
         if self.vibes.len() >= 3 {
-            let tiles: Vec<Card> = self.vibes.iter().enumerate().map(|(n, v)| browse::vibe_card(v, n, VIBE_TILE + n as u32)).collect();
+            let mut tiles: Vec<Card> = self.vibes.iter().enumerate().map(|(n, v)| browse::vibe_card(v, n, VIBE_TILE + n as u32)).collect();
+            if matches!(ty, "all" | "movie") {
+                tiles.insert(0, browse::line_card(LINE_TILE));
+            }
             rows.insert(rows.len().min(1), Row::new(t!("Moods"), Kind::Genre(0), tiles));
         }
         let own: Vec<Row> = (0..4).filter_map(|n| self.own_row(cx, n)).collect();
@@ -653,6 +658,11 @@ impl Discover {
             if let Some(room) = self.rooms.get((tag - ROOM_CARD) as usize).cloned() {
                 together::join(cx, &room);
             }
+            return;
+        }
+        if tag == LINE_TILE {
+            let l = super::line::OneLine::new(cx);
+            cx.push(Box::new(l));
             return;
         }
         let gs = self.genres(cx);

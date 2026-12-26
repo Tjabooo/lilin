@@ -39,6 +39,7 @@ enum What {
     Filler,
     SubSize,
     SubStyle,
+    Echo,
     Anime,
     Spoilers,
     Wait,
@@ -108,6 +109,8 @@ impl Settings {
             Part::Subtitles => {
                 out.push(Opt { what: What::SubSize, name: t!("Size"), help: String::new(), choices: crate::subs::sizes(), on: Some(cx.subs.size) });
                 out.push(Opt { what: What::SubStyle, name: t!("Style"), help: String::new(), choices: crate::subs::styles(), on: Some(cx.subs.style) });
+                out.push(Opt { what: What::Echo, name: t!("What did they say?"), help: String::from(t!("With subtitles off: skip back 30 seconds or less and they show until you’re back where you were.")),
+                    choices: words(&[t!("Show them"), t!("Leave them off")]), on: Some(!player::echo_on() as usize) });
             }
             Part::Discover => {
                 if self.mine {
@@ -160,6 +163,7 @@ impl Settings {
             What::Autoplay => host::save(player::AUTOPLAY_KEY, if n == 0 { "true" } else { "false" }),
             What::SubSize => cx.subs.pick(Some(n), None),
             What::SubStyle => cx.subs.pick(None, Some(n)),
+            What::Echo => host::save(player::ECHO_KEY, if n == 0 { "true" } else { "false" }),
             What::Spoilers => crate::shield::set(n == 1),
             What::Wait => {
                 host::save(screensaver::KEY, screensaver::CHOICES[n.min(2)]);

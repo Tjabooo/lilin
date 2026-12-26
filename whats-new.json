@@ -1,5 +1,42 @@
 [
   {
+    "id": "2026-12-26-tv-lines",
+    "date": "2026-12-26",
+    "title": "Six new things in the TV app",
+    "items": [
+      {
+        "kind": "new",
+        "title": "Last lines",
+        "text": "Pause on the TV and pick Last lines: what was just said stands there as a script. Go up to a line and press OK to hear it again."
+      },
+      {
+        "kind": "new",
+        "title": "What did they say?",
+        "text": "Skip back 30 seconds or less with subtitles off, and they show until you’re back where you were. You can turn it off in Settings, under Subtitles."
+      },
+      {
+        "kind": "new",
+        "title": "One line",
+        "text": "The first tile under Moods shows one sentence from a film you haven’t seen, and nothing else. Right brings another, OK plays it, and only then do you find out which film it is."
+      },
+      {
+        "kind": "new",
+        "title": "Type on your phone",
+        "text": "Open Search on the TV while Lilin is open on your phone, and a text box shows up there. It works when you’re signed in as yourself on both."
+      },
+      {
+        "kind": "improved",
+        "title": "A new screen between episodes",
+        "text": "While the next episode loads, its number and name fill the screen. With spoilers hidden, the name is left out."
+      },
+      {
+        "kind": "improved",
+        "title": "Picks up where the talking paused",
+        "text": "After a day away, a film or episode starts at the last pause in the conversation instead of in the middle of a sentence."
+      }
+    ]
+  },
+  {
     "id": "2026-12-26-three-days",
     "date": "2026-12-26",
     "title": "More room on the server",

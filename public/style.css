@@ -2304,6 +2304,23 @@ body.has-nowbar .toast { bottom: calc(var(--tabs-h) + var(--safe-bottom) + 84px)
 .del-confirm:disabled, .del-cancel:disabled { opacity: 0.6; }
 
 /* ---------- toast ---------- */
+/* Phone keyboard (tv-type.js): at the top, where the phone's own keyboard never covers it */
+.tv-type {
+  position: fixed; z-index: 69; left: 12px; right: 12px; top: calc(var(--safe-top) + 10px);
+  max-width: 520px; margin: 0 auto;
+  display: flex; align-items: center; gap: 12px; padding: 8px 6px 8px 14px;
+  color: var(--text); background: var(--surface-solid-glass);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  border: 1px solid var(--hairline-2); border-radius: 14px;
+  box-shadow: 0 18px 44px -14px rgb(0 0 0 / .7);
+}
+body.in-player .tv-type { display: none; }
+.tv-type-icon { display: grid; color: var(--dust); }
+.tv-type label { flex: 1; min-width: 0; display: grid; font-size: 12.5px; color: var(--dust); }
+.tv-type input { width: 100%; min-height: 32px; padding: 0; font: inherit; font-size: 18px; font-weight: 600; color: var(--text); background: none; border: 0; border-bottom: 2px solid var(--bulb); border-radius: 0; outline: 0; }
+.tv-type input::placeholder { color: var(--dust); font-weight: 400; opacity: 1; }
+.tv-type-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--dust); background: none; border: 0; }
+
 .toast {
   position: fixed; left: 50%; z-index: 70;
   bottom: calc(var(--tabs-h) + var(--safe-bottom) + 14px);

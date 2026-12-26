@@ -315,6 +315,17 @@ export function createQuoteSearch({ cacheDir, library, languages = () => ['en'],
     close() { clearTimeout(timer); timer = null; db?.close(); db = null; },
     round,
     search,
+    // One video's lines (one-line.js): which source it has in the first of these languages, and everything said in it.
+    source(key, langs) {
+      if (!db) return null;
+      const rows = db.prepare('SELECT id, lang, indexed_at FROM sources WHERE media_key = ? AND lines > 0 AND srt NOT LIKE \'%.forced.%\'').all(key);
+      const row = langs.map((l) => rows.find((r) => r.lang === l)).find(Boolean);
+      return row ? { id: `${row.id}:${row.indexed_at}`, row: row.id, lang: row.lang } : null;
+    },
+    cues(src) {
+      const s = db?.prepare('SELECT first_id, last_id FROM sources WHERE id = ?').get(src.row);
+      return s?.first_id == null ? [] : db.prepare('SELECT start, end, text FROM cues WHERE id BETWEEN ? AND ? AND source = ? ORDER BY start').all(s.first_id, s.last_id, src.row);
+    },
     ready: () => count() > 0,
     status: () => ({ files: count(), indexing: Boolean(running), total: progress.total, done: progress.done, at: progress.at || null }),
   };

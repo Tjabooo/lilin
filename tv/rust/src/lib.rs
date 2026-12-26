@@ -128,6 +128,8 @@ pub enum AppJob {
     NoticeSeen,
     /// Something to open from someone's phone? (phone.rs)
     Phone,
+    /// Something typed on someone's phone for the search field? (phone.rs)
+    Typed,
     /// A newer version of this app on the server? (updates.rs)
     Update,
     UpdateTick,
@@ -168,6 +170,11 @@ pub trait Screen {
     fn leave(&mut self, _cx: &mut Cx) {}
     /// Back on top after the screen above it closed.
     fn refresh(&mut self, _cx: &mut Cx) {}
+    /// What's in this screen's search field: a phone may type in it (phone.rs), and `typed` hears what.
+    fn typing(&self) -> Option<&str> {
+        None
+    }
+    fn typed(&mut self, _cx: &mut Cx, _text: &str) {}
     /// Drawn over the screen below it (dialogs).
     fn overlay(&self) -> bool {
         false
@@ -358,6 +365,8 @@ pub struct Cx {
     pub auto_chain: u32,
     /// Where the last button was pressed in the video that's being swapped for another copy of itself (player.rs).
     pub touch: Option<Option<(f64, f64)>>,
+    /// The next player opens straight after another episode: its number and name fill the screen meanwhile.
+    pub next_card: bool,
     /// How subtitles look (subs.rs).
     pub subs: subs::Look,
     /// Films whose sharper version playback already moved to (or tried) this session (player.rs).
@@ -471,6 +480,7 @@ impl Cx {
         st.live.sub_lang = None;
         self.upgraded.clear();
         self.touch = None;
+        self.next_card = false;
     }
     /// Library, resume points and downloads; `then` hears about it when all three are in.
     pub fn load_library(&mut self, then: Option<(u32, u32)>) {
@@ -532,6 +542,7 @@ pub struct App {
     ambient_timer: bool,
     inbox: notices::Inbox,
     phone: phone::Phone,
+    typing: phone::Typing,
     video: bool,
     pace: Pace,
 }
@@ -604,6 +615,8 @@ impl App {
         // A menu, or the screensaver over one, with somebody's profile in.
         let phone = !self.cx.hidden && self.stack.last().is_some_and(|s| s.idle_ok() || s.passive()) && !self.stack.iter().any(|s| s.picker());
         self.phone.listening(&mut self.cx, phone);
+        let field = if self.cx.hidden { None } else { self.stack.last().and_then(|s| s.typing()) };
+        self.typing.listening(&mut self.cx, field);
         let video = self.stack.last().map(|s| s.video()).unwrap_or(false);
         if video != self.video {
             self.video = video;
@@ -780,6 +793,11 @@ impl App {
                 let over = self.stack.last().is_some_and(|s| s.passive());
                 self.phone.update(cx, res, over);
             }
+            AppJob::Typed => {
+                if let Some(top) = self.stack.last_mut() {
+                    self.typing.update(cx, res, top.as_mut());
+                }
+            }
             AppJob::Update => {
                 if let Some(r) = res {
                     let mut u = core::mem::take(&mut cx.updates);
@@ -870,6 +888,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         toast: None,
         auto_chain: 0,
         touch: None,
+        next_card: false,
         subs: subs::Look::load(),
         upgraded: Vec::new(),
         hidden: false,
@@ -880,7 +899,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         sleep: Default::default(),
     };
     unsafe {
-        APP = Some(App { cx, inbox: Default::default(), phone: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false, pace: Pace { gap: [0; 200], own: [0; 200], n: 0 } });
+        APP = Some(App { cx, inbox: Default::default(), phone: Default::default(), typing: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false, pace: Pace { gap: [0; 200], own: [0; 200], n: 0 } });
     }
     let a = app();
     // Started over for a newer version: in as the same profile.

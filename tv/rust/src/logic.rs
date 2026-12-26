@@ -174,6 +174,15 @@ pub fn episode_label(x: &Value) -> String {
         _ => String::new(),
     }
 }
+/// No name of its own: none at all, or "Episode 5" (what TMDB says until somebody has written one).
+pub fn numbered(name: &str) -> bool {
+    let mut w = name.trim().split_whitespace();
+    match (w.next(), w.next(), w.next()) {
+        (None, ..) => true,
+        (Some(a), Some(n), None) => ["episode", "avsnitt", "ep", "ep.", "folge", "episodio"].contains(&a.to_lowercase().as_str()) && n.chars().all(|c| c.is_ascii_digit()),
+        _ => false,
+    }
+}
 pub fn minutes_left(p: &Value) -> String {
     let left = (f(p, "duration").unwrap_or(0.0) - f(p, "time").unwrap_or(0.0)) / 60.0;
     let mins = libm::ceil(left).max(1.0) as i64;
@@ -584,6 +593,63 @@ pub struct Cue {
     pub start: f64,
     pub end: f64,
     pub text: String,
+}
+/// Nothing but sounds and songs: "[door creaks]", "(sighs)", "♪ la la ♪".
+fn only_sounds(line: &str) -> bool {
+    let mut depth = 0i32;
+    let mut letters = false;
+    for c in line.chars() {
+        match c {
+            '♪' | '♫' | '#' => return true,
+            '[' | '(' => depth += 1,
+            ']' | ')' => depth -= 1,
+            c if depth <= 0 && c.is_alphanumeric() => letters = true,
+            _ => {}
+        }
+    }
+    !letters
+}
+/// The last `most` things said before `now`, oldest first: when each starts, and its words (two people in one cue stay
+/// on a row each, a sentence broken over two rows becomes one).
+pub fn spoken(cues: &[Cue], now: f64, most: usize) -> Vec<(f64, String)> {
+    let mut out: Vec<(f64, String)> = Vec::new();
+    for c in cues.iter().rev().skip_while(|c| c.start > now) {
+        if out.len() >= most {
+            break;
+        }
+        let mut words = String::new();
+        for l in c.text.split('\n').map(|l| l.trim()).filter(|l| !l.is_empty() && !only_sounds(l)) {
+            if !words.is_empty() {
+                words.push(if l.starts_with(['-', '–', '—', '‐']) { '\n' } else { ' ' });
+            }
+            words.push_str(l);
+        }
+        // The same words twice in a row (two tracks in one file, or a cue cut in half) are one line.
+        if words.is_empty() || out.last().is_some_and(|(_, w)| *w == words) {
+            if let Some(l) = out.last_mut().filter(|_| !words.is_empty()) {
+                l.0 = c.start;
+            }
+            continue;
+        }
+        out.push((c.start, words));
+    }
+    out.reverse();
+    out
+}
+/// Skipping back this far (s) or less brings the subtitles along until you're back where you were.
+pub const ECHO_BACK: f64 = 30.5;
+/// When they go away again: the end of what was being said there, so the last line isn't cut off (None: not that kind of skip).
+pub fn echo_end(cues: &[Cue], from: f64, to: f64) -> Option<f64> {
+    let back = from - to;
+    if !(1.0..=ECHO_BACK).contains(&back) {
+        return None;
+    }
+    let end = cues.iter().filter(|c| c.start <= from && c.end > from).map(|c| c.end).fold(from, f64::max);
+    Some(end.min(from + 6.0))
+}
+/// Which saved subtitles to read quietly while they're off: what's being heard, else the app's language, else English.
+pub fn quiet_language(saved: &[String], heard: &str, app: &str) -> Option<String> {
+    [heard, app, "en"].into_iter().find(|l| !l.is_empty() && saved.iter().any(|s| s == l)).map(String::from)
 }
 fn parse_ts(s: &str) -> Option<f64> {
     // [h:]mm:ss.mmm

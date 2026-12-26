@@ -149,6 +149,15 @@ impl Search {
 }
 
 impl Screen for Search {
+    /// Typed on a phone (phone.rs): the whole field, as it stands there.
+    fn typing(&self) -> Option<&str> {
+        Some(&self.q)
+    }
+    fn typed(&mut self, cx: &mut Cx, text: &str) {
+        if self.q != text {
+            self.set_query(cx, text.chars().take(60).collect());
+        }
+    }
     /// A menu: the library screensaver may take over when it sits idle (screens/screensaver.rs).
     fn idle_ok(&self) -> bool {
         true

@@ -56,6 +56,8 @@ const SIGNED_IN = [
   /^\/api\/watchlist$/, // My list: the row, and the button on a title page
   /^\/api\/tv\/settings$/, // the few account settings the TV's Settings may change
   /^\/api\/reviews$/, // a film or show's reviews on its title page (59a62ef)
+  /^\/api\/tv\/type$/, // what someone types on their phone while Search is open here (src/tv-type.js)
+  /^\/api\/tv\/line$/, // One line: a film by one sentence (src/one-line.js)
   /^\/api\/tv\/open$/, // a title page someone sends to this TV from their phone (src/tv-open.js)
   /^\/api\/tv\/for-you$/, // Discover's For you rows (src/tv-for-you.js)
   /^\/api\/tv\/screensaver$/, // the library screensaver's slides (src/screensaver.js)

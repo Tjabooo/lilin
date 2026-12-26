@@ -1,4 +1,33 @@
 {
+  "2026-12-26-tv-lines": {
+    "title": "Sex nya saker i tv-appen",
+    "items": {
+      "Last lines": {
+        "title": "Senaste replikerna",
+        "text": "Pausa på tv:n och välj Senaste replikerna: det som nyss sades står där som ett manus. Gå upp till en replik och tryck OK för att höra den igen."
+      },
+      "What did they say?": {
+        "title": "Vad sa de?",
+        "text": "Hoppa tillbaka högst 30 sekunder med undertexterna av, så syns de tills du är tillbaka där du var. Du kan stänga av det i Inställningar, under Undertexter."
+      },
+      "One line": {
+        "title": "En replik",
+        "text": "Den första rutan under Stämningar visar en mening ur en film du inte har sett, och inget annat. Höger ger en ny, OK spelar den, och först då får du veta vilken film det är."
+      },
+      "Type on your phone": {
+        "title": "Skriv på mobilen",
+        "text": "Öppna Sök på tv:n medan Lilin är öppet på din mobil, så dyker en textruta upp där. Det fungerar när du är inloggad som dig själv på båda."
+      },
+      "A new screen between episodes": {
+        "title": "En ny skärm mellan avsnitten",
+        "text": "Medan nästa avsnitt laddar fyller dess nummer och namn skärmen. Med dolda spoilers visas inte namnet."
+      },
+      "Picks up where the talking paused": {
+        "title": "Börjar där samtalet tog paus",
+        "text": "Efter en dags uppehåll börjar en film eller ett avsnitt vid den senaste pausen i samtalet i stället för mitt i en mening."
+      }
+    }
+  },
   "2026-12-26-three-days": {
     "title": "Mer plats på servern",
     "items": {

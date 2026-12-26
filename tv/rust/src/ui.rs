@@ -662,7 +662,7 @@ impl Wave {
         cx.g.pop_alpha();
     }
 }
-fn wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f32) {
+pub fn wave(cx: &mut Cx, x0: f32, x1: f32, y: f32, high: f32, mid: f32, half: f32) {
     wave_line(cx, x0, x1, y, high, mid, half);
     cx.g.fill(rect(mid - half, y - 2.0, half * 2.0, 4.0), bulb());
 }

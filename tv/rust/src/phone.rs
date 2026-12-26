@@ -3,7 +3,7 @@
 //! did. Nothing is asked during a video, on Who's watching? or while the app is away, so nothing interrupts those.
 use crate::screens::title::TitleScreen;
 use crate::util::s;
-use crate::{host, AppJob, Cx, Nav, Res, Route};
+use crate::{host, AppJob, Cx, Nav, Res, Route, Screen};
 use alloc::boxed::Box;
 use alloc::string::String;
 
@@ -58,6 +58,62 @@ impl Phone {
             self.ask(cx, "");
         } else {
             self.timer = cx.app_timer(LATER, AppJob::Phone);
+        }
+    }
+}
+
+/// Phone keyboard: while a search field is on screen another request waits, for what someone types on their phone
+/// (src/tv-type.js: the phone shows a text box meanwhile). Closed, or covered by a title's page: the server hears it.
+#[derive(Default)]
+pub struct Typing {
+    on: bool,
+    request: u32,
+    timer: u32,
+    asked_at: f64,
+}
+impl Typing {
+    pub fn listening(&mut self, cx: &mut Cx, field: Option<&str>) {
+        match field {
+            Some(q) if !self.on => {
+                self.on = true;
+                self.ask(cx, q, "");
+            }
+            None if self.on => {
+                cx.reqs.remove(&self.request);
+                cx.cancel(self.timer);
+                *self = Self::default();
+                cx.request("GET", "/api/tv/type?done=1", None, Route::App(AppJob::Ignore, 0));
+            }
+            _ => {}
+        }
+    }
+    fn ask(&mut self, cx: &mut Cx, q: &str, got: &str) {
+        self.asked_at = host::time();
+        let path = alloc::format!("/api/tv/type?q={}&got={}", crate::util::enc(q), crate::util::enc(got));
+        self.request = cx.request("GET", &path, None, Route::App(AppJob::Typed, 0));
+    }
+    pub fn update(&mut self, cx: &mut Cx, res: Option<Res>, top: &mut dyn Screen) {
+        self.timer = 0;
+        if !self.on {
+            return;
+        }
+        let Some(r) = res else {
+            let q = String::from(top.typing().unwrap_or(""));
+            self.ask(cx, &q, "");
+            return;
+        };
+        self.request = 0;
+        let id = String::from(s(&r.json["typed"], "id"));
+        if r.ok() && !id.is_empty() {
+            top.typed(cx, s(&r.json["typed"], "text"));
+            cx.idle.from = cx.now; // someone is here
+            let q = String::from(top.typing().unwrap_or(""));
+            self.ask(cx, &q, &id);
+        } else if r.ok() && host::time() - self.asked_at > HELD {
+            let q = String::from(top.typing().unwrap_or(""));
+            self.ask(cx, &q, "");
+        } else {
+            self.timer = cx.app_timer(LATER, AppJob::Typed);
         }
     }
 }

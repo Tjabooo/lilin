@@ -32,6 +32,8 @@ pub const LIT: u64 = 40;
 pub enum Btn {
     /// The pause screen's Continue.
     Play,
+    /// The pause screen's Last lines: what was just said.
+    Lines,
     Subs,
     Audio,
     Episodes,
@@ -45,6 +47,7 @@ impl Btn {
     pub fn label(self, cx: &Cx) -> String {
         String::from(match self {
             Btn::Play => t!("Continue"),
+            Btn::Lines => t!("Last lines"),
             Btn::Subs => t!("Subtitles"),
             Btn::Audio => t!("Audio"),
             Btn::Episodes => t!("Episodes"),
@@ -113,6 +116,11 @@ pub fn icon(g: &mut Gfx, b: Btn, x: f32, y: f32, size: f32, c: Rgba) {
     let mut p = Pen { g, x, y, s: size / 28.0, c };
     match b {
         Btn::Play => p.play(-8.0, -11.0, 18.0, 22.0, false),
+        Btn::Lines => {
+            for (dy, w) in [(-9.0, 26.0), (0.0, 19.0), (9.0, 23.0)] {
+                p.fill(-13.0, dy - W / 2.0, w, W);
+            }
+        }
         Btn::Subs => {
             p.ring(-14.0, -11.0, 28.0, 22.0, 5.0);
             p.fill(-8.0, 2.0, 8.0, 3.0);

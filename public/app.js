@@ -87,6 +87,7 @@ import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMD
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
 import { createKeep, keepEstimate } from './keep.js'; // keep in Lilin (beta): phone copies saved in the browser, for airplane mode
 import { createCheckup } from './checkup.js'; // House: Is everything okay?
+import { createTvType } from './tv-type.js'; // a text box for the TV app's Search
 import { createOpenOnTv } from './open-on-tv.js'; // a title page's ⋯: Open on TV
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
@@ -4617,6 +4618,7 @@ async function applyLive() {
   if (has('waits')) jobs.push(waitsUI.refresh()); // Get it when it's out: found it, it's here, cancelled elsewhere
   if (has('travel')) jobs.push(loadTravel());
   if (has('push')) jobs.push(refreshPush());
+  if (has('tv-type')) tvType.refresh(); // Search is open (or closed again) on a TV of theirs
   if (has('match')) pickUi.onLive(); // pick: Pick together
   if (has('pacts')) pactsUI.onLive(); // together: a pact partner answered, finished an episode or left a note
   if (has('invites')) { invite.forget(); invite.refresh('lilin'); if (state.view === 'you' && location.hash.includes('invite')) renderSettingsWhenStill(); } // asking to invite someone
@@ -5397,6 +5399,7 @@ const titleDoctor = createTitleDoctor({ h, icon: (name) => icon(name), api, json
 const openOnTv = createOpenOnTv({ h, icon, api, jsonPost, toast, sheet: {
   open: (nodes, opener) => { $('#picker-body').replaceChildren(...nodes); pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.focus({ preventScroll: true }))); },
   close: () => closeTopOverlay() } });
+const tvType = createTvType({ h, icon, api, jsonPost });
 const notices = createNotices({ h, api, jsonPost, toast: (t) => toast(t), ago: (ms) => ago(ms), rerender: () => { if (settingsOpen()) renderSettingsWhenStill(); } });
 const people = createPeople({ h, api, toast, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener) }); // faces and profile pictures (people.js); a face with an id opens its profile
 const social = createSocial({ h, api, jsonPost, toast, icon, people }); // likes, Popular, watch parties, Wrapped (social.js)

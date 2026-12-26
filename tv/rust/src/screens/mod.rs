@@ -5,6 +5,7 @@ pub mod discover;
 pub mod doze;
 pub mod grid;
 pub mod home;
+pub mod line;
 pub mod live;
 pub mod options;
 pub mod pair;

@@ -227,6 +227,12 @@ impl Text {
 
     /// Draws one line with its line box's top-left at (x, y). Returns the advance width.
     pub fn draw(&mut self, g: &mut Gfx, f: Font, s: &str, x: f32, y: f32, c: Rgba) -> f32 {
+        self.draw_narrow(g, f, s, x, y, 1.0, c)
+    }
+    /// The same squeezed sideways to `k` of its width (the typeface has no narrow cut): only for the very largest words.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_narrow(&mut self, g: &mut Gfx, f: Font, s: &str, x: f32, y: f32, k: f32, c: Rgba) -> f32 {
+        let wide = k;
         if s.is_empty() {
             return 0.0;
         }
@@ -252,8 +258,8 @@ impl Text {
         let run = &self.runs[&k];
         let x = libm::roundf(x);
         let y = libm::roundf(y);
-        g.glyphs(run.page, rect(x - run.pad, y - run.pad, run.w, run.h), run.uv, c);
-        run.adv
+        g.glyphs(run.page, rect(x - run.pad * wide, y - run.pad, run.w * wide, run.h), run.uv, c);
+        run.adv * wide
     }
     pub fn draw_fit(&mut self, g: &mut Gfx, f: Font, s: &str, x: f32, y: f32, max: f32, c: Rgba) -> f32 {
         let t = self.fit(f, s, max);

@@ -149,6 +149,8 @@ export default {
   // House › Server rules revamp (app.js ownerSettings, notices.js ownerCard)
   "Announcements": "Meddelanden",
   "Announcements, new people, clean-up": "Meddelanden, nya personer, städning",
+  // The TV app's Search from a phone; One line (tv-type.js, src/server.js)
+  "Search on {0}": "Sök på {0}",
   // House: Is everything okay?, the TVs, Pause all downloads; Open on TV (checkup.js, open-on-tv.js, app.js)
   "Is everything okay?": "Är allt okej?",
   "Checks the server, drives, downloads, subtitles and the way in from outside.": "Kollar servern, diskarna, nedladdningarna, undertexterna och vägen in utifrån.",
