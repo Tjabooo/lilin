@@ -327,6 +327,20 @@ test('a device without room says so when the copy is asked for, before it’s ma
   assert.match(p.said[0], /needs 2\.0 GB and there’s 0\.1 GB free/);
 });
 
+test('a saved episode keeps its name on the device, and a hidden one is taken away again', () => {
+  const ep = { ...ready, title: 'The Queens Gambit S01 E04' }, store = { 'lilin:offline:videos': { [KEY]: { done: true, title: ep.title, size: 1e9 } } };
+  let name = 'Middle Game';
+  const p = phone({ store, extra: { episodeName: () => name } });
+  p.keep.sync([ep]);
+  assert.equal(p.read('lilin:offline:videos')[KEY].name, 'Middle Game');
+  assert.match(said(p.keep.savedList([])), /The Queens Gambit\s+S01 E04\s+· Middle Game/);
+  name = ''; p.keep.sync([ep]);
+  assert.match(said(p.keep.savedList([])), /Middle Game/);
+  name = null; p.keep.sync([ep]);
+  assert.equal(p.read('lilin:offline:videos')[KEY].name, undefined);
+  assert.doesNotMatch(said(p.keep.savedList([])), /Middle Game/);
+});
+
 test('what the server has cleared away is still listed on the device that saved it', () => {
   const p = phone({ store: { 'lilin:offline:videos': { [KEY]: { done: true, title: 'Candy (2006)', size: 1e9 } } } });
   assert.match(said(p.keep.savedList([])), /Candy \(2006\)/);

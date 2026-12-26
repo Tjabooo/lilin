@@ -1,4 +1,13 @@
 {
+  "2026-12-26-offline-names": {
+    "title": "Sparade avsnitt visar vilket det är",
+    "items": {
+      "Episode names on what you’ve saved": {
+        "title": "Avsnittsnamn på det du har sparat",
+        "text": "Avsnitt som du har sparat på mobilen visar nu nummer och namn på en egen rad, i Huset, i Offlinenedladdningar och i flygplansläge. Tidigare doldes numret av Titta-knappen."
+      }
+    }
+  },
   "2026-12-26-tv-lines": {
     "title": "Sex nya saker i tv-appen",
     "items": {

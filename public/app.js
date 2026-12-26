@@ -1089,6 +1089,7 @@ const keep = createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost: 
     const f = kind === 'lib' && state.library?.find((x) => x.id === id);
     return f ? { ref: progressRef(libraryFile(f)), about: watchAbout(f) } : null;
   },
+  episodeName: phoneEpisodeName,
   self: () => !viewAsUi.viewing(),
   onSent: (sent) => { // watched offline: Continue watching goes on from there
     for (const s of sent) if (s.finished) { try { localStorage.removeItem(resumeKey({ kind: 'lib', key: s.id })); } catch { /* blocked */ } }
@@ -1329,6 +1330,15 @@ async function retryWait(item) {
   return runDownloadCommand(f);
 }
 
+// A phone copy's episode name: the library's, else what the server sent along (the file may be gone, or still on its way).
+// '' when nobody knows it; null when it's a spoiler (names hidden too: only shown once the show's place is known).
+function phoneEpisodeName(item) {
+  const f = item.kind === 'lib' && state.library?.find((x) => x.id === item.id);
+  const name = f?.episodeName || item.episodeName || '';
+  if (!name || spoilers.level() !== 'titles') return name;
+  const at = f || item.fromWait, key = f ? titleKeyOf(f) : at?.tmdbId && `tv:${at.tmdbId}`;
+  return key && !spoilers.view(key).hides(at.season, at.episode)?.title ? name : null;
+}
 // Phone copies as rows, with Download buttons as copies finish: in Offline downloads (sheet and You page) and House › Downloads.
 function travelRows(items, redraw) {
   return items.map((item) => {
@@ -1342,7 +1352,7 @@ function travelRows(items, redraw) {
     const removeLabel = T('Remove {0} ({1}) from your phone list', item.title, item.label);
     return h('li', { class: `row travel-row${save ? ' is-keep' : ''}` },
       h('div', { class: 'row-text' },
-        h('div', { class: 'row-title' }, item.title),
+        keep.titleLines(item),
         h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), item.dub && T('Dub'), sizeWords(item, fmtBytes), (!local || item.kind === 'wait') && stateWords(item), local,
           !save && item.downloadedAt && T('Downloaded')].filter(Boolean).map((t) => h('span', {}, t))),
         travelProgress(item)),
@@ -2901,7 +2911,7 @@ function renderLibraryDownloads(all) {
   }
   const copies = travelOrder(travelView.items);
   d.phone.node.hidden = !copies.length && !touchDevice();
-  const phoneKey = JSON.stringify(copies.map((i) => [i.id, i.quality, i.state, i.percent, i.url, i.downloadedAt, keep.status(i)]));
+  const phoneKey = JSON.stringify(copies.map((i) => [i.id, i.quality, i.state, i.percent, i.url, i.downloadedAt, keep.status(i), phoneEpisodeName(i)]));
   if (d.phone.key !== phoneKey) {
     d.phone.key = phoneKey;
     d.phone.list.replaceChildren(...(copies.length ? travelRows(copies, () => { d.phone.key = null; renderLibrary(); })

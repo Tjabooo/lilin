@@ -13,6 +13,7 @@
 .kv-go svg { width: 20px; height: 20px; margin-left: 2px; fill: currentColor; stroke: none; }
 .kv-text { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .kv-text b { font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.kv-ep { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .kv-text small { color: var(--dust); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .kv-bar { height: 3px; margin-top: 4px; background: var(--line); }
 .kv-bar i { display: block; height: 100%; background: var(--bulb); }

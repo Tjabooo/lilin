@@ -3,7 +3,9 @@
 // In beta: for everyone, except accounts with "keepInLilin": false in their settings.
 // The copy is one of Download to phone's (src/travel.js: any size); keep-worker.js saves it and sw.js opens kept.html offline.
 // Its own words in both languages, like offline.html: only the Download to phone sheet uses them.
-const STORE = 'lilin:offline:videos'; // { [copy key]: { kind, id, title, size, have, done, at, duration, codec, dub, subs, sub } }
+import { episodeLines } from './kept-next.js';
+
+const STORE = 'lilin:offline:videos'; // { [copy key]: { kind, id, title, name (the episode's), size, have, done, at, duration, codec, dub, subs, sub } }
 const PENDING = 'lilin:offline:pending'; // copy key -> title and request time on this device
 const DIR = 'kept-videos';
 const NO_HEVC = 'lilin:offline:nohevc'; // kept.html sets it when a saved HEVC copy wouldn't play here
@@ -76,7 +78,7 @@ export async function hevcWorks(nav) {
   } catch { return false; }
 }
 
-export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost, me, redraw, languageName, onRequest = () => {}, onResume = () => {}, about = () => null, self = () => true, onSent = () => {}, env = window }) {
+export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost, me, redraw, languageName, onRequest = () => {}, onResume = () => {}, about = () => null, episodeName = () => '', self = () => true, onSent = () => {}, env = window }) {
   const L = () => (env.document.documentElement.lang === 'sv' ? SV : EN);
   const nav = env.navigator;
   const live = new Map(); // key -> { waiting, from, since }: being saved right now
@@ -305,6 +307,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (!all()[key]) { live.delete(key); toast(L().errors.write, 7000); redraw(); return; }
     remember(key, null);
     patch(key, { who: me()?.id, ...about(item.kind, item.id) });
+    nameEpisode(key, item);
     stayAwake(); redraw();
     getWorker().postMessage({ cmd: 'save', key, url: item.url, size: item.size });
     saveSubs(key, { kind: item.kind, id: item.id, subs });
@@ -336,6 +339,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     const saved = all(), list = pending(), offers = [];
     if (complete) mine = new Set(items.map((i) => i.key));
     if (Object.keys(saved).length) saveCues();
+    for (const item of items) if (saved[item.key]) nameEpisode(item.key, item);
     sendPlaces();
     // The server carries the exact reservation into the real copy. A title can refer to several films.
     for (const item of items) {
@@ -397,6 +401,19 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     return entry?.done ? L().savedShort : live.has(item.key) ? L().savingNow : '';
   };
   const pause = (key) => { patch(key, { paused: true }); getWorker().postMessage({ cmd: 'stop', key }); };
+
+  // The episode's name goes with the video, for the list without a connection. episodeName: '' = not known (what's written
+  // down stays), null = a spoiler they asked to have hidden.
+  function nameEpisode(key, item) {
+    const entry = all()[key], name = entry && episodeName(item);
+    if (entry && name !== '' && (name || null) !== (entry.name || null)) patch(key, { name: name || undefined });
+  }
+  // A row's title: a film's on its own, an episode's show with its number and name under it.
+  function titleLines(item) {
+    const name = episodeName(item), ep = episodeLines(item.title, name === '' ? all()[item.key]?.name : name);
+    return ep ? [h('div', { class: 'row-title' }, ep.show), h('div', { class: 'travel-ep' }, h('b', {}, ep.number), ep.name && ` · ${ep.name}`)]
+      : [h('div', { class: 'row-title' }, item.title || '')];
+  }
 
   // One copy in the phone list: save it, how far that is, or watch it.
   function row(item) {
@@ -463,7 +480,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     const listed = new Set(items.map((i) => i.key)), list = Object.entries(all()).filter(([key, e]) => e.done && !listed.has(key));
     if (!list.length) return '';
     return h('section', { class: 'travel-saved' }, h('h3', {}, L().savedTitle), h('ul', { class: 'rows travel-list' }, list.map(([key, e]) => h('li', { class: 'row travel-row' },
-      h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, e.title || ''), h('div', { class: 'row-meta' }, h('span', {}, fmtBytes(e.size || 0)))),
+      h('div', { class: 'row-text' }, titleLines({ ...e, key }), h('div', { class: 'row-meta' }, h('span', {}, fmtBytes(e.size || 0)))),
       h('div', { class: 'row-actions' }, watchLink(key), h('button', { type: 'button', class: 'cast-btn del-btn', title: L().remove, 'aria-label': L().removeOf(e.title || ''), onclick: () => remove(key) }, icon('trash')))))));
   }
   // The line across the app when the connection goes while Lilin is open (app.js): the way to what's saved.
@@ -473,5 +490,5 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   const iosTab = () => (/iPhone|iPad|iPod/.test(nav.userAgent || '') || (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent || '')))
     && !nav.standalone && !env.matchMedia?.('(display-mode: standalone)').matches;
 
-  return { on, usable, quality, local, badge, choice, progressHint, lead, words, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, sendPlaces, row, request, waiting, saving, summary, forget, status };
+  return { on, usable, quality, local, badge, choice, progressHint, lead, words, listHint, savedList, count, offlineLine, wanted, requestKey, titleLines, start, remove, sync, sendPlaces, row, request, waiting, saving, summary, forget, status };
 }

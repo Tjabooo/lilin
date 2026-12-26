@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-26-offline-names",
+    "date": "2026-12-26",
+    "title": "Saved episodes say which one they are",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Episode names on what you’ve saved",
+        "text": "Episodes saved on your phone now show their number and name on a line of their own, in House, in Offline downloads and in airplane mode. Before, the number was cut off by the Watch button."
+      }
+    ]
+  },
+  {
     "id": "2026-12-26-tv-lines",
     "date": "2026-12-26",
     "title": "Six new things in the TV app",

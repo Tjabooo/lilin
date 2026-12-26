@@ -4574,14 +4574,21 @@ async function travelWaitItems(userId) {
     return { ...item, ...waitProgress(downloads, { askedAt: row.requested_at, seenAt: waitSeen.get(key), startedAt: waitSweepStart }) };
   }));
 }
+// "Severance S01 E03" → that episode's name, from the show cache: a copy can outlive its file in the library.
+function travelEpisodeName(title, wait = null) {
+  const m = /^(.+?) S(\d+) E(\d+)$/.exec(title || '');
+  if (!m) return null;
+  return (wait?.tmdbId && shows.episodeNameById(wait.tmdbId, Number(m[2]), Number(m[3]), TMDB_TOKEN || TMDB_KEY ? tmdb : null))
+    || shows.knownShowNamed(m[1])?.episodes?.[Number(m[2])]?.[Number(m[3])]?.name || null;
+}
 const travelWaitItem = (row) => ({ kind: 'wait', id: TravelStore.waitId(row), fromWait: TravelStore.waitRef(row), quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
-  title: row.title, requestedAt: row.requested_at, downloadedAt: null, duration: null, estimate: null, state: 'waiting', url: null, fetch: waitFetch(row) });
+  title: row.title, episodeName: travelEpisodeName(row.title, TravelStore.waitRef(row)), requestedAt: row.requested_at, downloadedAt: null, duration: null, estimate: null, state: 'waiting', url: null, fetch: waitFetch(row) });
 const travelItems = async (userId) => [...await travelWaitItems(userId), ...travel.rowsFor(userId).map(travelItem)];
 const travelUrl = (row) => `/api/travel/file/${row.copy_key}/${encodeURIComponent(travelName(row.title, row.quality))}`;
 function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
   return { kind: row.kind, id: row.media_id, quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
-    title: row.title, requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null, dub: Boolean(row.dub),
+    title: row.title, episodeName: travelEpisodeName(row.title, row.wait_ref ? JSON.parse(row.wait_ref) : null), requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null, dub: Boolean(row.dub),
     key: row.copy_key, fromWait: row.wait_ref ? JSON.parse(row.wait_ref) : null, estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
     saveUrl: copy.state === 'ready' ? saveLink(row.user_id, `t-${row.copy_key}`, travelName(row.title, row.quality)) : null };
 }

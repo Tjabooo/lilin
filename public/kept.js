@@ -9,7 +9,7 @@ import { offsetCues } from './watch-sync.js';
 import { createHoldSpeed, createSeekMap } from './player-qol.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js';
 import { isNextEpisodeTime, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN } from './player-next.js';
-import { titleParts, nextKept } from './kept-next.js';
+import { titleParts, episodeLines, nextKept } from './kept-next.js';
 
 const STORE = 'lilin:offline:videos', PLACES = 'lilin:offline:places', NO_HEVC = 'lilin:offline:nohevc', PREFS = 'lilin:offline:prefs', AUTOPLAY = 'lilin:autoplayNext', DIR = 'kept-videos';
 const ICONS = {
@@ -82,9 +82,10 @@ function row(key, v, place) {
     drop.classList.add('sure'); drop.textContent = T('Sure?');
     setTimeout(() => { drop.classList.remove('sure'); drop.textContent = T('Remove'); }, 4000);
   } }, T('Remove'));
+  const ep = episodeLines(v.title, v.name);
   const facts = [total && (at > 0 ? T('{0} min left', mins(total - at)) : T('{0} min', mins(total))), size(v.size || 0), v.codec].filter(Boolean).join(' · ');
   return h('li', {}, h('button', { type: 'button', class: 'kv-open', onclick: () => { history.pushState(null, '', `#${key}`); open(key); } },
-    h('span', { class: 'kv-go' }, icon('play')), h('span', { class: 'kv-text' }, h('b', {}, v.title || ''), h('small', {}, facts), bar)), drop);
+    h('span', { class: 'kv-go' }, icon('play')), h('span', { class: 'kv-text' }, h('b', {}, ep ? ep.show : v.title || ''), ep && h('span', { class: 'kv-ep' }, [ep.number, ep.name].filter(Boolean).join(' · ')), h('small', {}, facts), bar)), drop);
 }
 async function remove(key, v) {
   const all = read(STORE), places = read(PLACES);
@@ -110,7 +111,7 @@ function open(key) {
   if (!entry?.done) return;
   const c = cur = { key, entry, way: null, urls: [], tracks: new Map(), sub: entry.sub || '', shift: entry.shift || 0, timer: 0,
     next: nextKept(entries(), key), ready: false, dismissed: false, finished: false, introDone: false, left: null };
-  const { name, ep } = titleParts(entry.title);
+  const { name, ep: number } = titleParts(entry.title), ep = [number, episodeLines(entry.title, entry.name)?.name].filter(Boolean).join(' · ');
   $('player-name').textContent = name; $('player-ep').textContent = ep; $('player-ep').hidden = !ep;
   document.title = entry.title || 'Lilin';
   errorEl.hidden = true; player.hidden = false; $('kept').hidden = true; document.body.classList.add('in-player');

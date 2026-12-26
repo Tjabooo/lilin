@@ -3949,6 +3949,10 @@ html.wrapped-on { overflow: hidden; }
    they drop under the text instead of squashing it to one word per line. */
 .travel-row .row-text { flex: 1 1 180px; }
 .travel-row .row-actions { margin-left: auto; }
+/* The name wraps instead of losing its end behind the Watch button; an episode's number and name have their own line. */
+.travel-row .row-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.travel-ep { margin: 2px 0 3px; font-size: 14px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.travel-ep b { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .travel-row .row-actions > .travel-progress { flex: 1 1 100%; min-width: 220px; }
 .travel-row .row-actions:has(> .travel-progress) { flex: 1 1 100%; margin-left: 0; }
 /* Rows with Save in Lilin or Watch: that button and ⋯ stay on one line, beside the text when it fits, else full width under it. */
