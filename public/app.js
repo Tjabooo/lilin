@@ -4554,7 +4554,7 @@ function refreshMediaLibrary() {
 let pollTimer;
 function schedulePoll() {
   clearTimeout(pollTimer);
-  const clipsBusy = state.view === 'clips' && state.clips?.clips?.some((c) => (c.share && !c.share.ready && !c.share.error) || c.editing);
+  const clipsBusy = state.view === 'clips' && state.clips?.clips?.some((c) => c.share?.working || c.editing);
   const powerBusy = state.view === 'house' && state.house?.power?.some((pw) => pw.pending);
   const downloading = state.downloads.some((d) => d.mine !== false && !d.done);
   const delay = state.view === 'library' && state.sub === 'downloads' ? 2000 : state.view === 'notes' ? 5000 : state.view === 'library' || downloading || current || clipsBusy || powerBusy ? 3000 : ['activity', 'house'].includes(state.view) ? 10000 : 15000;
@@ -4565,7 +4565,7 @@ function schedulePoll() {
         if (state.view === 'activity' && !$('#activity-body .person-name .clip-rename-form')) { await loadActivity(); if (state.view === 'activity') renderActivityIfChanged(); }
         if (houseLive()) { await loadHouse(); if (houseLive()) renderHouse(); }
         if (state.view === 'notes') await notesView?.poll();
-        if (state.view === 'clips' && clipsBusy && !$('#clips-body .clip-rename-form')) { await loadClips(); if (state.view === 'clips') renderClips(); }
+        if (state.view === 'clips' && clipsBusy && !$('#clips-body .clip-rename-form')) { await loadClips(); if (state.view === 'clips') renderClipsIfChanged(); }
         if (state.view === 'library') renderConvertBanner();
       }
     } finally { schedulePoll(); }
@@ -4658,7 +4658,7 @@ async function applyLive() {
     })());
   }
   if (has('notes') && view === 'notes') jobs.push(notesView?.poll());
-  if (has('clips') && view === 'clips' && !$('#clips-body .clip-rename-form')) jobs.push(loadClips().then(() => { if (state.view === 'clips') renderClips(); }));
+  if (has('clips') && view === 'clips' && !$('#clips-body .clip-rename-form')) jobs.push(loadClips().then(() => { if (state.view === 'clips') renderClipsIfChanged(); }));
   if (has('house') && houseLive()) jobs.push(loadHouse().then(() => { if (state.view === 'house') renderHouse(); }));
   // Every change shows up in the Activity log.
   if (topics.size && view === 'activity') jobs.push(loadActivity().then(() => { if (state.view === 'activity') renderActivityIfChanged(); }));
@@ -16209,6 +16209,7 @@ function clipTitle(c) {
     },
   });
 }
+const clipShared = (c) => Boolean(c.share && !c.share.working && !c.share.error);
 function clipCard(c) {
   const when = new Date(c.mtime).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const thumb = h('button', { class: 'clip-thumb', 'aria-label': T('Play {0}', c.title) },
@@ -16220,9 +16221,11 @@ function clipCard(c) {
   let actions;
   if (!s) actions = [h('button', { class: 'retry', onclick: (e) => shareClip(c, e.currentTarget) }, T('Share'))];
   else if (s.error) actions = [h('span', { class: 'muted clip-error' }, T('Couldn’t prepare it: {0}', s.error)), h('button', { class: 'retry', onclick: (e) => shareClip(c, e.currentTarget) }, T('Try again'))];
-  else if (!s.ready) actions = [h('span', { class: 'muted clip-working' }, T('Preparing for Discord…'))];
+  else if (s.working) actions = [h('span', { class: 'muted clip-working' }, T('Preparing for Discord…'))];
+  // Shared, but the prepared copy is gone (the cache was cleared): the link still works, so it's offered as usual and
+  // copying it makes the copy again.
   // the label hides on narrow cards (style.css), leaving the copy icon; aria-label keeps the name
-  else actions = [h('button', { class: 'retry clip-copy', 'aria-label': T('Copy link'), title: T('Copy link'), onclick: () => copyLink(link) }, icon('copy'), h('span', { class: 'clip-btn-label' }, T('Copy link')))];
+  else actions = [h('button', { class: 'retry clip-copy', 'aria-label': T('Copy link'), title: T('Copy link'), onclick: async (e) => { const b = e.currentTarget; await copyLink(link); if (!s.ready) shareClip(c, b); } }, icon('copy'), h('span', { class: 'clip-btn-label' }, T('Copy link')))];
   if (s) actions.push(h('button', { class: 'icon-btn clip-unshare', 'aria-label': T('Stop sharing'), title: T('Stop sharing (the link stops working)'), onclick: () => unshareClip(c) }));
   // two taps: the first turns the bin into "Delete?", the second deletes (it waits 30 days in .deleted)
   const del = h('button', {
@@ -16245,15 +16248,15 @@ function clipCard(c) {
     'aria-label': T('Download {0}', c.title), title: T('Download (original quality)'), onclick: () => savedWhere() }));
   actions.push(h('button', { class: 'icon-btn clip-trim', 'aria-label': T('Edit {0}', c.title), title: T('Edit: trim or cut out parts (no quality loss)'), onclick: (e) => openTrim(c, e.currentTarget) }));
   actions.push(del);
-  if (s?.ready) thumb.append(h('span', { class: 'clip-badge' }, T('Shared')));
+  if (clipShared(c)) thumb.append(h('span', { class: 'clip-badge' }, T('Shared')));
   // Favorites (Oliver 2026-12-15): the star sits on the picture's corner, outside the play button
   const fav = h('button', { type: 'button', class: `clip-fav${c.favorite ? ' is-on' : ''}`, 'data-id': c.id, 'aria-pressed': String(Boolean(c.favorite)),
     'aria-label': T('Favorite {0}', c.title), title: T('Favorite'), onclick: (e) => toggleFavorite(c, e.currentTarget) });
   fav.innerHTML = ICONS.star;
-  const card = h('li', { class: 'clip' }, thumb, fav,
+  const card = h('li', { class: 'clip', 'data-key': c.id }, thumb, fav,
     h('div', { class: 'clip-text' },
       clipTitle(c),
-      h('div', { class: 'row-meta' }, h('span', {}, clipGameName(c.game)), h('span', {}, when), h('span', {}, fmtBytes(c.size)), s?.ready && h('span', { class: 'clip-shared' }, T('shared')))),
+      h('div', { class: 'row-meta' }, h('span', {}, clipGameName(c.game)), h('span', {}, when), h('span', {}, fmtBytes(c.size)), clipShared(c) && h('span', { class: 'clip-shared' }, T('shared')))),
     h('div', { class: 'clip-actions' }, actions));
   const un = $('.clip-unshare', card);
   if (un) un.innerHTML = UNLINK_ICON;
@@ -16340,9 +16343,35 @@ function gamePosterCard(game, clips) {
     art, h('span', { class: 'clip-poster-name' }, name), h('span', { class: 'clip-poster-meta' }, `${plural(clips.length, 'clip')} · ${ago(clips[0].mtime)}`)));
 }
 
+// Background refreshes (the poll, live updates) only touch the page when something on it changed. Rebuilding it every
+// few seconds threw the phone back to the top while scrolling (Oliver 2026-12-27).
+let clipsDrawn = '';
+const clipsSignature = () => JSON.stringify([clipsShelf, pageFilters.clips, state.clipsError, state.clips], (k, v) => (k === 'editing' && v ? true : v));
+function renderClipsIfChanged() {
+  if (clipsDrawn !== clipsSignature() || !$('#clips-body').firstElementChild) { renderClips(); return; }
+  for (const c of state.clips?.clips || []) { // a camera edit's percentage changes in place
+    if (!c.editing) continue;
+    for (const el of document.querySelectorAll(`#clips-body .clip[data-key="${c.id}"] .clip-editing`)) el.textContent = T('Adding your camera… {0}%', Math.round(c.editing.progress * 100));
+  }
+}
+// Draws the page and keeps your place: the first clip on screen stays where it was, and so does the Latest row.
 function renderClips() {
-  filterField('clips', T('Filter by game or name'), renderClips);
   const body = $('#clips-body');
+  const cards = () => [...body.querySelectorAll('.clip-grid:not(.clip-latest) > .clip[data-key]')];
+  const y = window.scrollY, rowX = body.querySelector('.clip-latest')?.scrollLeft || 0;
+  const first = y > 0 ? cards().find((el) => el.getBoundingClientRect().bottom > 0) : null;
+  const key = first?.dataset.key, top = first?.getBoundingClientRect().top;
+  drawClips(body);
+  clipsDrawn = clipsSignature();
+  const row = rowX && body.querySelector('.clip-latest');
+  if (row) row.scrollLeft = rowX;
+  if (y <= 0) return;
+  const same = key && cards().find((el) => el.dataset.key === key);
+  const target = same ? window.scrollY + same.getBoundingClientRect().top - top : y;
+  if (Math.abs(window.scrollY - target) > 1) window.scrollTo({ top: target, behavior: 'instant' });
+}
+function drawClips(body) {
+  filterField('clips', T('Filter by game or name'), renderClips);
   if (state.clipsError) { body.replaceChildren(notice(T('Couldn’t load clips'), state.clipsError, () => loadClips().then(renderClips))); return; }
   if (!state.clips) return;
   if (!state.clips.configured) { body.replaceChildren(notice(T('No clips folder'), T('Set CLIPS_DIR in .env to the folder your desktop syncs clips to.'))); return; }
@@ -16379,7 +16408,7 @@ function renderClips() {
     return;
   }
   // The shelf: a line of what's here, the posters (Favorites, then games by their newest clip), then the newest clips.
-  const shared = all.filter((c) => c.share?.ready).length;
+  const shared = all.filter(clipShared).length;
   const out = [h('p', { class: 'clips-summary muted' }, [plural(all.length, 'clip'), fmtBytes(all.reduce((n, c) => n + (c.size || 0), 0)),
     shared ? T('{0} shared', shared) : null].filter(Boolean).join(' · '))];
   const games = new Map();
