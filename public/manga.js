@@ -90,7 +90,7 @@ export function offlineSaveError(error, data, saved, count = 0) {
   return T('Couldn’t save this chapter for offline reading. Try again later.');
 }
 
-export function createManga({ h, emptyPage, notice, api: request, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null, safariLink = () => null, me = () => null }) {
+export function createManga({ h, emptyPage, notice, api: request, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null, safariLink = () => null, me = () => null, onSaved = () => {} }) {
   // Without a connection: saved chapters answer, and your place and reading time wait on this device (comics-offline.js).
   const onDevice = comicsOffline(), kept = onDevice.api(request), readOnly = () => Boolean(viewingAs());
   const api = (path, opts) => (readOnly() ? request : kept)(path, opts);
@@ -1976,6 +1976,7 @@ export function createManga({ h, emptyPage, notice, api: request, jsonPost, toas
       svg(kept ? 'check' : 'disk'), kept ? T('{0} saved', kept) : T('Offline'));
   }
   function refreshOffline(id) {
+    onSaved(); // You → Offline downloads
     if (sheet?.data?.series.id === id) {
       if (saving.has(id)) {
         if (sheet.el.querySelector('.mg-offline.mg-busy')) moveSave(id);
@@ -2298,7 +2299,24 @@ export function createManga({ h, emptyPage, notice, api: request, jsonPost, toas
   window.addEventListener('online', sendWaiting);
   document.addEventListener('visibilitychange', sendWaiting);
 
+  // You → Offline downloads: the series with chapters saved on this device, beside the videos and books.
+  function savedList() {
+    const list = onDevice.list().sort((a, b) => b.at - a.at);
+    if (!list.length) return null;
+    return h('section', { class: 'travel-saved' }, h('h3', {}, T('Comics')), h('ul', { class: 'rows travel-list' }, list.map((s) => {
+      const job = saving.get(s.id);
+      return h('li', { class: 'row travel-row' },
+        h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, s.title || ''), h('div', { class: 'row-meta' },
+          h('span', {}, [chN(s.chapters.length), s.bytes ? size(s.bytes) : null, job ? saveWord(job) : null].filter(Boolean).join(' · ')))),
+        h('div', { class: 'row-actions' },
+          h('button', { type: 'button', class: 'chip travel-get', onclick: async () => location.assign(`/kept-comic.html#${(await onDevice.resume(s)).id}`) }, svg('book'), T('Read')),
+          job ? h('button', { type: 'button', class: 'chip travel-get', disabled: job.stop, onclick: () => { stopSave(s.id, job); onSaved(); } }, T('Stop saving'))
+            : h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove from this device'), 'aria-label': T('Remove {0}', s.title), onclick: () => dropOffline({ series: { id: s.id } }) }, svg('trash'))));
+    })));
+  }
+
   return {
+    savedList,
     setActive(on) {
       active = on;
       if (on) sendWaiting();

@@ -4,7 +4,7 @@
 // A new import here also goes into COMIC_FILES in sw.js, or the page is missing it on a plane (tests/comics-offline.test.mjs checks).
 import { T, translatePage } from './i18n.js';
 import { createReader, chapterLabel } from './comic-reader.js';
-import { comicsOffline } from './comics-offline.js';
+import { comicsOffline, goOn } from './comics-offline.js';
 import { $, h, size, toast, api, jsonPost, dropButton, createSteps } from './kept-shell.js';
 
 const shelf = comicsOffline(), read = shelf.api(api, { keptOnly: true });
@@ -15,12 +15,6 @@ translatePage(); // sets the page's language too
 // ---------- the list: a series per row, opening where you are in it; its chapters under it ----------
 const opened = new Set(); // series whose chapters show
 const chapters = (n) => (n === 1 ? T('1 chapter') : T('{0} chapters', n));
-// Where to go on: the chapter you're in, the one after the last you finished, else the first.
-function goOn(list) {
-  const last = list.filter((c) => c.read).sort((a, b) => b.read.at - a.read.at)[0];
-  if (!last) return list[0];
-  return last.read.done ? list[list.indexOf(last) + 1] || last : last;
-}
 let drawing = 0;
 async function draw() {
   const mine = ++drawing, list = shelf.list();

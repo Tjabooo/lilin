@@ -17,6 +17,14 @@ const refused = (e) => e?.status >= 400 && e.status < 500 && ![401, 408, 429].in
 // A chapter's number: the source's own, else the one in its name ("Chapter 12.5").
 const numOf = (c) => (Number.isFinite(c.num) ? c.num : Number((String(c.name || '').match(/(\d+(?:\.\d+)?)/) || [])[1]));
 
+// Where to go on in a series' chapters (each with its `read`): the one you're in, the one after the last you finished, else
+// the first.
+export function goOn(list) {
+  const last = list.filter((c) => c.read).sort((a, b) => b.read.at - a.read.at)[0];
+  if (!last) return list[0];
+  return last.read.done ? list[list.indexOf(last) + 1] || last : last;
+}
+
 export function createComicsOffline(env = globalThis) {
   const ls = env.localStorage;
   const read = (k) => { try { const v = JSON.parse(ls.getItem(k)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
@@ -76,6 +84,7 @@ export function createComicsOffline(env = globalThis) {
   }
   // Where you are in a saved chapter, for a list of them: this device's word, or the one that was saved with it.
   const readOf = async (id) => { const r = withPlace(id, { read: (await cachedJson(`/api/manga/chapter/${id}`))?.read || null }).read; return r?.at || r?.done ? { at: 0, page: 0, ...r } : null; };
+  const resume = async (s) => goOn(await Promise.all(s.chapters.map(async (c) => ({ ...c, read: await readOf(c.id) }))));
   function keep(id, place) { const o = read(PLACES); o[keyOf(id)] = place; write(PLACES, o); }
   // Lilin has it: a saved chapter's place stays (marked sent), any other is let go. A newer one kept meanwhile isn't touched.
   function settle(key, at) {
@@ -198,7 +207,7 @@ export function createComicsOffline(env = globalThis) {
     return syncing;
   }
 
-  return { all, list: series, seriesOf, isSaved, placeOf, readOf, uncache, drop, api, sync };
+  return { all, list: series, seriesOf, isSaved, placeOf, readOf, resume, uncache, drop, api, sync };
 }
 
 let shared = null;

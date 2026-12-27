@@ -10,6 +10,10 @@
         "title": "Din plats i mangan följer med",
         "text": "Läs på planet så öppnar Lilin varje kapitel där du slutade. När du är uppkopplad igen kommer Fortsätt läsa och din lästid ikapp av sig själva."
       },
+      "Saved manga in Offline downloads": {
+        "title": "Sparad manga under Offlinenedladdningar",
+        "text": "Du → Offlinenedladdningar visar nu din sparade manga bredvid videor och böcker: hur mycket plats varje serie tar, Läs för att fortsätta där du var och en knapp för att ta bort den."
+      },
       "Smaller fixes in saved books": {
         "title": "Mindre fixar i sparade böcker",
         "text": "En sparad bok hoppar inte längre tillbaka till en gammal plats på nästa resa, Tillbaka stänger den öppna menyn före boken, och sidan zoomar inte in när du trycker på sök."

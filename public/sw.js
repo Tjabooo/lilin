@@ -6,7 +6,7 @@
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html, kept.html, kept-book.html, kept-comic.html or a file they use changes: a changed
 // sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v30';
+const OFFLINE_CACHE = 'lilin-offline-v31';
 const OFFLINE_URL = '/offline.html';
 const KEPT_URL = '/kept.html', BOOK_URL = '/kept-book.html', COMIC_URL = '/kept-comic.html';
 const FONT_URL = '/fonts/bricolage-grotesque-latin.woff2';

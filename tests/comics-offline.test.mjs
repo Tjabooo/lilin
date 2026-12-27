@@ -108,3 +108,10 @@ test('sw.js keeps every file kept-comic.html uses', () => {
   assert.deepEqual([...need].filter((f) => !listed.has(f)), []);
   for (const f of listed) assert.ok(fs.existsSync(new URL(`../public/${f}`, import.meta.url)), f);
 });
+
+test('Read in Offline downloads goes on where you are', async () => {
+  const p = phone(), api = p.shelf.api(never, { keptOnly: true }), next = async () => (await p.shelf.resume(p.shelf.list()[0])).id;
+  assert.equal(await next(), 105);
+  await api('/api/manga/progress', post({ chapterId: 105, page: 2, pages: 4 })); assert.equal(await next(), 105);
+  await api('/api/manga/progress', post({ chapterId: 105, page: 3, pages: 4 })); assert.equal(await next(), 106, 'finished: the one after');
+});

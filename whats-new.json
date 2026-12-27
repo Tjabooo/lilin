@@ -15,6 +15,11 @@
         "text": "Read on a plane and Lilin opens each chapter where you stopped. Once you’re online again, Continue reading and your reading time catch up by themselves."
       },
       {
+        "kind": "new",
+        "title": "Saved manga in Offline downloads",
+        "text": "You → Offline downloads now lists your saved manga next to videos and books: how much room each series takes, Read to go on where you were, and a button to remove it."
+      },
+      {
         "kind": "fix",
         "title": "Smaller fixes in saved books",
         "text": "A saved book no longer jumps back to an old place on your next trip, Back closes the open menu before the book, and tapping search doesn’t zoom the page in."

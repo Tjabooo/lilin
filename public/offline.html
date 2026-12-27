@@ -293,7 +293,7 @@
     // reloads itself whenever Lilin answers), books and comics in Lilin's own readers (kept-book.html, kept-comic.html).
     (() => {
       const sv = document.documentElement.lang === 'sv';
-      const L = sv ? { back: 'Tillbaka', prev: 'Föregående', next: 'Nästa', nextCh: 'Nästa kapitel', part: 'Del', book: 'Bok', books: 'Böcker', comics: 'Serier', videos: 'Filmer och avsnitt', pages: 'sidor',
+      const L = sv ? { back: 'Tillbaka', prev: 'Föregående', next: 'Nästa', nextCh: 'Nästa kapitel', part: 'Del', book: 'Bok', books: 'Böcker', comics: 'Manga', videos: 'Filmer och avsnitt', pages: 'sidor',
         season: 'Säsong', episode: 'Avsnitt', eps: (n) => `${n} avsnitt`, chs: (n) => `${n} kapitel`, nVideos: (n) => (n === 1 ? '1 video' : `${n} videor`), nBooks: (n) => (n === 1 ? '1 bok' : `${n} böcker`),
         left: (n) => `${n} min kvar`, seen: 'Sedd', unfinished: 'Inte färdigsparat', hint: 'Anslut till internet och spara klart under Du → Offlinenedladdningar.' }
         : { back: 'Back', prev: 'Previous', next: 'Next', nextCh: 'Next chapter', part: 'Part', book: 'Book', books: 'Books', comics: 'Comics', videos: 'Films and episodes', pages: 'pages',

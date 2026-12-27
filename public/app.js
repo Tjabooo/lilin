@@ -1393,18 +1393,19 @@ function travelRows(items, redraw) {
 // Everything you asked for, with Download buttons as copies finish: a sheet over what you're doing (openTravelList),
 // and the same list as a page everyone finds in You (Offline downloads; members don't see House).
 function travelListBody(draw) {
-  const items = travelOrder(travelView.items), saved = keep.savedList(items), books = state.route === 'you/offline' ? booksUI.savedList() : null;
-  if (!items.length && !saved && !books && travelView.loaded) {
+  const items = travelOrder(travelView.items), saved = keep.savedList(items), books = state.route === 'you/offline' ? booksUI.savedList() : null, comics = state.route === 'you/offline' ? mangaUI.savedList() : null;
+  if (!items.length && !saved && !books && !comics && travelView.loaded) {
     return [emptyPage({ icon: 'download', title: T('Nothing saved yet'),
       text: T('What you save for a flight or a bad connection waits here. Open a film or episode, press ⋯ and choose To phone.'),
       ...(state.view === 'you' ? { label: T('Find something to save'), run: () => setView('discover') } : {}) })];
   }
   return [
-    items.length || !(saved || books) ? h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Loading…')) : null,
+    items.length || !(saved || books || comics) ? h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Loading…')) : null,
     items.length ? keep.listHint(items) : null,
     items.length ? h('ul', { class: 'rows travel-list' }, travelRows(items, draw)) : null,
     saved || null,
     books,
+    comics,
     items.length ? h('p', { class: 'muted travel-note' }, T('Removing one here doesn’t touch the copy already on your phone. Copies leave the server a week after you last download them.')) : null].filter(Boolean);
 }
 function openTravelList(opener) {
@@ -9555,11 +9556,13 @@ function part(load) {
   };
   return p;
 }
-const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(), me: () => state.me?.id ?? null,
+const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(), me: () => state.me?.id ?? null, onSaved: () => redrawOffline(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, safariLink, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
 const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), openSeries: (id) => comicsPart.get().then((ui) => ui.openSeries(id)).catch((e) => toast(e.message)),
-  search: (q) => comicsPart.search(q) };
+  search: (q) => comicsPart.search(q),
+  savedCount: () => Object.keys(comicsOffline().all()).length, // chapters
+  savedList: () => { if (!comicsOffline().list().length) return null; if (comicsPart.ui) return comicsPart.ui.savedList(); comicsPart.get().then(() => redrawOffline()).catch(() => {}); return null; } };
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksPart = part(async () => (await import('./books.js')).createBooks({ h, emptyPage, notice, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
@@ -12329,7 +12332,8 @@ function youRowMeta(sub) {
     case 'waiting': return waitsUI.summary(); // Get it when it's out
     case 'offline': {
       const n = booksUI.savedCount(), books = n && (n === 1 ? T('1 book') : T('{0} books', n));
-      return books && !keep.count() && !travelView.items.length ? books : [keep.summary(travelView.items), books].filter(Boolean).join(' · ');
+      const c = mangaUI.savedCount(), reading = [books, c && (c === 1 ? T('1 chapter') : T('{0} chapters', c))].filter(Boolean).join(' · ');
+      return reading && !keep.count() && !travelView.items.length ? reading : [keep.summary(travelView.items), reading].filter(Boolean).join(' · ');
     }
     case 'liked': return st && (st.likes ? n1(st.likes, T('1 title'), T('{0} titles', st.likes)) : T('Nothing yet'));
     case 'friends': {
