@@ -9395,6 +9395,8 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { items: await travelItems(user.id) });
   }
+  // The poster and wide picture of a video saved on a phone, kept with it for the offline page (keep.js).
+  if (p === '/api/travel/art') return sendJson(res, 200, { art: shows.artForTitle(String(url.searchParams.get('title') || '').slice(0, 200)) });
   // A phone copy of an episode that's still downloading: made as soon as it lands.
   if (p === '/api/travel/wait' && req.method === 'POST') {
     const body = await readJson(req);

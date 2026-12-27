@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-27-offline-page",
+    "date": "2026-12-27",
+    "title": "A new page for airplane mode",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "What you’ve saved comes first",
+        "text": "Open Lilin without internet and the film or episode you’re on is at the top, with its picture and how much is left. Below it, everything you’ve saved has covers, and episodes and chapters are gathered under their show or comic. Open Lilin once with internet to get it and its pictures."
+      }
+    ]
+  },
+  {
     "id": "2026-12-27-phone-only",
     "date": "2026-12-27",
     "title": "Downloads just for your phone",

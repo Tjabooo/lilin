@@ -148,15 +148,15 @@ test('HEVC is picked only where the device decodes it in hardware', async () => 
   assert.equal(await hevcWorks({}), false);
 });
 
-function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true, api = async () => ({}), extra = {} } = {}) {
+function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true, api = async () => ({}), extra = {}, caches = { match: async () => true }, fetch = async () => ({ ok: false }) } = {}) {
   let worker;
   const said = [], offers = [], posts = [];
   const data = new Map(Object.entries(store).map(([k, v]) => [k, JSON.stringify(v)]));
   const h = (tag, props, ...kids) => ({ tag, props: props || {}, text: kids.flat(9).filter((k) => k && k !== true).map((k) => (typeof k === 'string' ? k : k.text || '')).join(' ') });
-  const env = { document: { documentElement: { lang: 'en' }, addEventListener() {}, querySelectorAll: () => [], hidden: false }, caches: { match: async () => true },
+  const env = { document: { documentElement: { lang: 'en' }, addEventListener() {}, querySelectorAll: () => [], hidden: false }, caches,
     navigator: { userAgent, standalone, serviceWorker: { ready: Promise.resolve() }, storage: { getDirectory: async () => ({}), estimate: async () => ({ quota, usage: 0 }) } },
     localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }, matchMedia: () => ({ matches: false }),
-    Worker: class { constructor() { worker = this; } postMessage(m) { posts.push(m); } }, fetch: async () => ({ ok: false }) };
+    Worker: class { constructor() { worker = this; } postMessage(m) { posts.push(m); } }, fetch };
   const keep = createKeep({ h, icon: () => '', toast: (t) => said.push(t), actionToast: (t, label, run) => offers.push({ t, label, run }), fmtBytes: (b) => `${(b / 1e9).toFixed(1)} GB`,
     api, jsonPost: (b) => b, me: () => ({ id: 7, settings: {} }), redraw() {}, languageName: (l) => l, onResume: () => offers.shown = true, env, ...extra });
   return { keep, said, offers, posts, finish: ({ key, size }) => worker.onmessage({ data: { type: 'done', key, size, have: size } }), read: (k) => JSON.parse(data.get(k) || '{}') };
@@ -447,4 +447,22 @@ test('someone else’s video, or one nobody can name, isn’t sent; removed afte
   const viewing = home({ [KEY]: { t: 600, d: 2700, at: 5000 } }, { [KEY]: clipOf('e2') }, { self: () => false });
   viewing.keep.sync([{ key: KEY }]); await tick();
   assert.deepEqual([viewing.calls.length, viewing.read(VIDEOS)[KEY].who], [0, undefined], 'not while viewing as someone else');
+});
+
+test('the pictures for the offline page are saved once, and go with their video', async () => {
+  const stored = new Map(), asked = [], got = [], entry = { kind: 'lib', id: 'x', title: 'Show S01 E01', done: true, size: 1, cues: { creditsAt: 5 } };
+  const cache = { match: async (u) => stored.get(u), put: async (u, r) => { stored.set(u, r); }, keys: async () => [...stored.keys()].map((u) => ({ url: `https://lilin.test${u}` })),
+    delete: async (r) => { const u = new URL(r.url); return stored.delete(u.pathname + u.search); } };
+  const p = phone({ store: { 'lilin:offline:videos': { [KEY]: entry } }, api: async (u) => { asked.push(u); return u.startsWith('/api/travel/art') ? { art: { name: 'Show', poster: '/t/p/w185/abcd.jpg', wide: '/t/p/w780/efgh.jpg' } } : {}; },
+    caches: { match: async () => true, open: async () => cache }, fetch: async (u) => { got.push(u); return { ok: true }; } });
+  p.keep.sync([]); await tick();
+  assert.equal(stored.size, 2);
+  assert.equal(p.read('lilin:offline:videos')[KEY].art.name, 'Show');
+  p.keep.sync([]); await tick();
+  assert.equal(asked.filter((u) => u.startsWith('/api/travel/art')).length, 1);
+  assert.equal(got.length, 2);
+  const other = 'b'.repeat(24), again = phone({ store: { 'lilin:offline:videos': { [other]: { ...entry, title: 'Film', art: { poster: '/t/p/w185/zzzz.jpg', wide: null, at: Date.now() } } } },
+    caches: { match: async () => true, open: async () => cache }, fetch: async () => ({ ok: true }) });
+  again.keep.sync([]); await tick();
+  assert.deepEqual([...stored.keys()], ['/api/art?path=%2Ft%2Fp%2Fw185%2Fzzzz.jpg'], 'pictures of videos that are gone are cleared');
 });

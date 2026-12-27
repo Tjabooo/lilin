@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import vm from 'node:vm';
 import { createServer, parseUntil, parseArgs } from '../maintenance.js';
 
@@ -208,4 +210,27 @@ test('a closed Lilin with an allow list still lets a TV ask for its sign-in code
   assert.equal(closedTvSignIn('/api/tv/pair/poll'), true);
   assert.equal(closedTvSignIn('/api/tv/pair/approve'), false);
   assert.equal(closedTvSignIn('/api/library'), false);
+});
+
+test('the offline page: every script parses, and it reads the pictures keep.js stores', () => {
+  const page = fs.readFileSync(new URL('../public/offline.html', import.meta.url), 'utf8');
+  const keep = fs.readFileSync(new URL('../public/keep.js', import.meta.url), 'utf8');
+  for (const [, code] of page.matchAll(/<script>([^]*?)<\/script>/g)) assert.doesNotThrow(() => new vm.Script(code));
+  const cache = /const ART = '([^']+)'/.exec(keep)[1];
+  assert.ok(page.includes(`cacheName: '${cache}'`));
+  assert.ok(!cache.startsWith('lilin-offline-'), 'sw.js clears those when it updates');
+});
+
+test('a saved video finds its pictures by title, once its file is gone too', async () => {
+  const { initShows, artForTitle } = await import('../src/shows.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-art-')), img = 'https://image.tmdb.org/t/p/';
+  fs.writeFileSync(path.join(dir, '.lilin-shows.json'), JSON.stringify({
+    shows: { 1: { id: 1, title: "The Queen's Gambit", poster: `${img}w342/poster.jpg`, backdrop: `${img}w780/wide.jpg` } },
+    filmFiles: { x: { id: 2, title: 'Superbad', year: 2007, poster: `${img}w342/bad.jpg`, backdrop: null } } }));
+  initShows({ dataDir: dir });
+  assert.deepEqual(artForTitle('The Queens Gambit S01 E04'), { name: "The Queen's Gambit", poster: '/t/p/w185/poster.jpg', wide: '/t/p/w780/wide.jpg' });
+  assert.deepEqual(artForTitle('Superbad (2007)'), { name: 'Superbad', poster: '/t/p/w185/bad.jpg', wide: null });
+  assert.deepEqual(artForTitle('Superbad (1999)'), {});
+  assert.deepEqual(artForTitle(''), {});
+  fs.rmSync(dir, { recursive: true });
 });

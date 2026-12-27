@@ -1,4 +1,13 @@
 {
+  "2026-12-27-offline-page": {
+    "title": "En ny sida för flygplansläge",
+    "items": {
+      "What you’ve saved comes first": {
+        "title": "Det du har sparat kommer först",
+        "text": "Öppna Lilin utan internet så ligger filmen eller avsnittet du är på överst, med bild och hur mycket som är kvar. Under den har allt du har sparat omslag, och avsnitt och kapitel är samlade under sin serie. Öppna Lilin en gång med internet för att få sidan och bilderna."
+      }
+    }
+  },
   "2026-12-27-phone-only": {
     "title": "Nedladdningar bara till telefonen",
     "items": {

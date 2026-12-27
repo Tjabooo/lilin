@@ -433,6 +433,15 @@ export function knownShowNamed(title) {
   if (!key) return null;
   return knownShow(title) || Object.values(cache.shows).find((s) => s?.title && showKey(s.title) === key) || null;
 }
+// The pictures for a phone copy, by the title it was saved under ("Severance S01 E03", "Heat (1995)"): the copy often outlives its
+// file here, and the offline page (offline.html) shows them without a server. TMDB paths for /api/art; {} when it isn't known.
+export function artForTitle(title) {
+  const text = String(title || ''), show = /^(.+?)\s+S\d+\s?E\d+/.exec(text), film = /^(.+?)(?:\s+\((\d{4})\))?$/.exec(text);
+  const hit = show ? knownShowNamed(show[1]) : film && (knownFilm('', film[1], film[2]) || [...Object.values(cache.filmFiles), ...Object.values(cache.films)].find((f) => f?.title && showKey(f.title) === showKey(film[1]) && (!film[2] || String(f.year) === film[2])));
+  if (!hit?.title) return {};
+  const at = (url, size) => /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+(\/[\w-]+\.(?:jpg|png))$/.exec(url || '')?.[1]?.replace(/^/, `/t/p/${size}`) || null;
+  return { name: hit.title, poster: at(hit.poster, 'w185'), wide: at(hit.backdrop, 'w780') };
+}
 export function knownFilm(key, title, year) {
   const explicit = cache.filmFiles[key];
   if (explicit) return explicit;

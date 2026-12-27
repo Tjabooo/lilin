@@ -226,6 +226,35 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     } finally { cueing = false; }
   }
 
+  // The poster and a wide picture of each saved video, for the page that opens without a connection (offline.html). Kept
+  // here in the browser: written with the video, and later for one saved before this. Pictures nothing uses any more go.
+  const ART = 'lilin-kept-art-v1';
+  let arting = false;
+  async function saveArt() {
+    if (arting || !env.caches?.open) return;
+    arting = true;
+    try {
+      const cache = await env.caches.open(ART), used = new Set();
+      for (const [key, v] of Object.entries(all())) {
+        let { art } = v;
+        if (!art || (!art.poster && !art.wide && Date.now() - art.at > 20 * 3600000)) {
+          const got = await api(`/api/travel/art?title=${encodeURIComponent(v.title || '')}`);
+          if (!got?.art) return;
+          art = { ...got.art, at: Date.now() };
+          if (all()[key]) patch(key, { art });
+        }
+        for (const path of [art.poster, art.wide].filter(Boolean)) {
+          const url = `/api/art?path=${encodeURIComponent(path)}`;
+          used.add(url);
+          if (await cache.match(url)) continue;
+          const res = await env.fetch(url, { credentials: 'same-origin' });
+          if (res.ok && !res.redirected) await cache.put(url, res);
+        }
+      }
+      for (const req of await cache.keys()) { const { pathname, search } = new URL(req.url); if (!used.has(pathname + search)) await cache.delete(req); }
+    } catch { /* no connection or no room: next time */ } finally { arting = false; }
+  }
+
   // What they watched without a connection goes back to Lilin: Continue watching, watched episodes, watch time. What Lilin
   // knows the video by is kept with it while the library has it, and whose it is: a shared tablet can have two accounts.
   const PLACES = 'lilin:offline:places';
@@ -313,7 +342,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     stayAwake(); redraw();
     getWorker().postMessage({ cmd: 'save', key, url: item.url, size: item.size });
     saveSubs(key, { kind: item.kind, id: item.id, subs });
-    saveCues();
+    saveCues(); saveArt();
   }
 
   async function remove(key) {
@@ -340,7 +369,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (!on() || !supported()) return;
     const saved = all(), list = pending(), offers = [];
     if (complete) mine = new Set(items.map((i) => i.key));
-    if (Object.keys(saved).length) saveCues();
+    if (Object.keys(saved).length) { saveCues(); saveArt(); }
     for (const item of items) if (saved[item.key]) nameEpisode(item.key, item);
     sendPlaces();
     // The server carries the exact reservation into the real copy. A title can refer to several films.
