@@ -1373,7 +1373,9 @@ export async function cover(res, mangaId, { webp = false } = {}) {
 }
 
 // The reader's place: the page someone is on in a chapter (done at the last page). Returns what to log, if anything.
-export async function progress(user, { chapterId, page: at, pages, pos }) {
+// readAt: read without a connection and sent afterwards (public/comics-offline.js): when it was read. A place saved since
+// then, on another device, stays (a chapter finished meanwhile still counts), and nobody is "reading now".
+export async function progress(user, { chapterId, page: at, pages, pos, at: readAt = null }) {
   const asked = Number(chapterId);
   if (!Number.isInteger(asked) || asked <= 0) throw fail(400, 'Which chapter?');
   const id = settledId(asked);
@@ -1388,15 +1390,20 @@ export async function progress(user, { chapterId, page: at, pages, pos }) {
   const p = Math.max(0, Math.min(total ? total - 1 : 5000, Number(at) || 0));
   const done = total > 0 && p >= total - 1;
   const within = Math.max(0, Math.min(1, Number(pos) || 0));
-  const before = db().prepare('SELECT done FROM manga_read WHERE user_id = ? AND chapter_id = ?').get(user.id, id);
+  const now = Date.now(), when = Number(readAt) > 0 ? Math.min(now, Math.max(now - 90 * DAY_MS, Math.round(Number(readAt)))) : now;
+  const before = db().prepare('SELECT done, at FROM manga_read WHERE user_id = ? AND chapter_id = ?').get(user.id, id);
+  if (before && before.at > when) {
+    if (done && !before.done) db().prepare('UPDATE manga_read SET done = 1 WHERE user_id = ? AND chapter_id = ?').run(user.id, id);
+    return { ok: true, done, mangaId: info.mangaId, stale: true, log: null, now: null };
+  }
   // Activity gets one line per sitting with a series (the first save after 6 quiet hours), not one per chapter. Any
   // chapter counts, even one opened before (ebi 2026-12-15: picking Punpun back up on a chapter she'd opened logged nothing).
   const sitting = !db().prepare('SELECT 1 FROM manga_read WHERE user_id = ? AND manga_id = ? AND at > ?').get(user.id, info.mangaId, Date.now() - 6 * HOUR);
   db().prepare(`INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, pos, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, chapter_id) DO UPDATE SET page = excluded.page, pages = excluded.pages, done = MAX(done, excluded.done), pos = excluded.pos, at = excluded.at`)
-    .run(user.id, info.mangaId, id, p, total, done ? 1 : 0, within, Date.now());
+    .run(user.id, info.mangaId, id, p, total, done ? 1 : 0, within, when);
   if (done && !before?.done) downloadAhead(info.mangaId, user.id).catch(() => {});
-  return { ok: true, done, mangaId: info.mangaId, log: sitting ? `${info.title} · ${info.name}` : null, now: { title: info.title, part: info.name, page: p + 1, pages: total || null } };
+  return { ok: true, done, mangaId: info.mangaId, log: sitting ? `${info.title} · ${info.name}` : null, now: now - when > 5 * MIN ? null : { title: info.title, part: info.name, page: p + 1, pages: total || null } };
 }
 
 // Marks chapters read or unread by hand (a series read elsewhere, "everything up to here").

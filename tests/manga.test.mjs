@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceName, kindOf, roundRobin, titleKey, matchKey, cleanChapters, resumeOf, unreadAfter, enabled, allowed, slugBase, importEntries, readChapters } from '../src/manga.js';
-import { shortName, chapterLabel, defaultView, when, asuraScript, pageMargins, offlineSaveError } from '../public/manga.js';
+import { when, asuraScript, offlineSaveError } from '../public/manga.js';
+import { shortName, chapterLabel, defaultView, pageMargins } from '../public/comic-reader.js';
 
 test('offline saves distinguish source failures from storage and unknown errors', () => {
   const d = { series: { source: 'MangaFire' }, alts: [{ source: 'MangaDex' }] };

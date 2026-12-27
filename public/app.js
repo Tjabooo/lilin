@@ -44,6 +44,7 @@ import { createProfiles } from './profiles.js'; // profiles: everyone's own page
 import { createLists } from './lists.js'; // lists: shelves on profiles, with their own links
 import { createMoments } from './moments.js'; // friends: Moments
 import { offline as offlineBooks } from './books-offline.js'; // books saved on this device
+import { comicsOffline } from './comics-offline.js'; // comic chapters saved on this device
 import { createFriendsFeed } from './friends-feed.js'; // the Friends tab
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
@@ -82,7 +83,7 @@ import { createWaits, targetKey as waitTargetKey } from './waits.js'; // Get it 
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owner's sheet about a title's files (its ⋯ menu)
 import { createPrivacy } from './privacy.js';
-import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
+import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs, viewingAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
 import { createKeep, keepEstimate } from './keep.js'; // keep in Lilin (beta): phone copies saved in the browser, for airplane mode
@@ -269,11 +270,19 @@ function offlineLine(off) {
   const books = offlineBooks().list().filter((b) => b.done).length;
   if (keep.on() && keep.count()) offlineNode = keep.offlineLine();
   else if (books) offlineNode = h('a', { class: 'offline-line', href: '/kept-book.html', role: 'status' }, h('span', {}, books === 1 ? T('No internet. 1 book is saved on this device.') : T('No internet. {0} books are saved on this device.', books)), h('b', {}, T('Read')));
+  else if (Object.keys(comicsOffline().all()).length) offlineNode = h('a', { class: 'offline-line', href: '/kept-comic.html', role: 'status' }, h('span', {}, T('No internet. Your saved comics open without it.')), h('b', {}, T('Read')));
   else return;
   document.body.append(offlineNode);
 }
 addEventListener('offline', () => offlineLine(true));
-addEventListener('online', () => { offlineLine(false); keep.sendPlaces(); });
+// Books and comics read without a connection: sent from here too, so Continue reading is right without opening their tabs.
+const sendReading = () => {
+  const me = state.me?.id;
+  if (me == null || viewingAs() || navigator.onLine === false) return;
+  if (!booksPart.ui) offlineBooks().sync(api, { me });
+  if (!comicsPart.ui) comicsOffline().sync(api, { me });
+};
+addEventListener('online', () => { offlineLine(false); keep.sendPlaces(); sendReading(); });
 
 // Lilin's own sign-in (auth.js): a 401 with `signin` means this browser needs to sign in.
 function toSignIn() {
@@ -9546,7 +9555,7 @@ function part(load) {
   };
   return p;
 }
-const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, safariLink, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
 const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), openSeries: (id) => comicsPart.get().then((ui) => ui.openSeries(id)).catch((e) => toast(e.message)),
@@ -16885,6 +16894,7 @@ const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), 
   await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel(), stylesIn()]);
   waiting?.remove();
   keep.sendPlaces(); // the library may have come after the list of copies
+  sendReading();
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
   // A reload stays on the page it was on (#library, #you/watching; old addresses like #settings land on their new
   // homes); a fresh visit opens the chosen start view.

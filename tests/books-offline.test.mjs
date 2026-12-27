@@ -165,6 +165,18 @@ test('search and names: quotes match plain ones, two hundred at most, nothing pa
   assert.throws(() => mentions(['x'], '!', 0), (e) => e.status === 400);
 });
 
+test('a place Lilin has is in the saved copy too, for the next time there’s no connection', async () => {
+  const p = phone(); await p.shelf.save({ id: 7 });
+  const saved = async () => (await p.disk.get('/api/books/7').clone().json()).progress;
+  assert.equal(await saved(), null);
+  p.shelf.keepPlace(7, { chapter: 2, pos: 0.5, offset: 40, percent: 80 });
+  assert.equal(await p.shelf.sync(async () => ({ ok: true, at: 900 })), 1);
+  assert.deepEqual(await saved(), { chapter: 2, pos: 0.5, offset: 40, percent: 80, done: 0, at: 900 });
+  assert.equal(p.shelf.placeOf(7), null);
+  await p.shelf.api(async () => ({ ok: false, stale: true, at: 950, progress: { chapter: 1, pos: 0, offset: 3, percent: 40, done: 0, at: 950 } }))('/api/books/7/progress', post({ chapter: 0, pos: 0, offset: 1, percent: 2, base: 900 }));
+  assert.equal((await saved()).chapter, 1, 'read on elsewhere: that place');
+});
+
 // ---------- the page and sw.js ----------
 
 test('the offline reader: sw.js stores every file it uses', () => {

@@ -1,5 +1,27 @@
 [
   {
+    "id": "2026-12-27-offline-readers",
+    "date": "2026-12-27",
+    "title": "Manga and books read the same offline",
+    "items": [
+      {
+        "kind": "new",
+        "title": "The real manga reader, also in airplane mode",
+        "text": "Saved chapters open in the same reader as always: scroll or flip, panel by panel, zoom, auto-scroll and your own settings. One chapter runs on into the next saved one."
+      },
+      {
+        "kind": "improved",
+        "title": "Your place in manga comes along",
+        "text": "Read on a plane and Lilin opens each chapter where you stopped. Once you’re online again, Continue reading and your reading time catch up by themselves."
+      },
+      {
+        "kind": "fix",
+        "title": "Smaller fixes in saved books",
+        "text": "A saved book no longer jumps back to an old place on your next trip, Back closes the open menu before the book, and tapping search doesn’t zoom the page in."
+      }
+    ]
+  },
+  {
     "id": "2026-12-27-offline-player",
     "date": "2026-12-27",
     "title": "Saved videos: next episode, covers and more",

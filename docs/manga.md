@@ -127,5 +127,10 @@ All in [configuration.md](configuration.md#read-manga-manhwa-and-manhua): `MANGA
 - **Where you left off**: after three days away, a strip of the last pages read.
 - **New chapter alerts**: every 20 minutes the server compares each followed series' chapter list (from Suwayomi's own
   database) with the last one it saw (`manga_seen`) and notifies the followers (push kind `chapter`, switchable).
-- **Keep 5 chapters offline** (series sheet) stores the chapters' pages in the browser for reading without a connection.
+- **Offline** (series sheet) keeps the chapters' pages in the browser for reading without a connection. `offline.html` lists
+  them and `kept-comic.html` opens them in the same reader as always (`public/comic-reader.js`, used by the Comics tab too).
+  - `public/comics-offline.js`: the place in a chapter is written to the device before it's sent; what couldn't be sent
+    (places, reading time) goes once Lilin answers, with when it was read. If another device read on in the same chapter
+    since, that place stays.
+  - Changing a file in `COMIC_FILES` (`sw.js`) needs a new `OFFLINE_CACHE` number, or devices keep the old offline reader.
 - Time spent reading counts towards the reading streak on the Books tab.

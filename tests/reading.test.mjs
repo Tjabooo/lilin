@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { streakOf, sensesFrom, translationsFrom, mentions, cleanMark, langCode } from '../src/reading.js';
 import { nextWpm, minutesLeft, sentencesOf, looksLikeName, lang2, warmHour, WPM_DEFAULT, contrastOf, resolveHref } from '../public/book-reader.js';
-import { panelsFromLum } from '../public/manga.js';
+import { panelsFromLum } from '../public/comic-reader.js';
 
 test('streaks: days in a row up to today (or yesterday), and the longest run', () => {
   assert.deepEqual(streakOf(['2026-12-12', '2026-12-13', '2026-12-14'], '2026-12-14'), { streak: 3, best: 3 });

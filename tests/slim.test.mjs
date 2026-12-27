@@ -44,7 +44,7 @@ test('every script in public/ comes out smaller, stable and valid', () => {
     assert.ok(out.length < src.length, name);
     assert.equal(slimJs(out), out, `${name}: twice is the same as once`);
   }
-  for (const name of ['app.js', 'manga.js', 'book-reader.js']) {
+  for (const name of ['app.js', 'manga.js', 'comic-reader.js', 'book-reader.js']) {
     const r = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: slimJs(fs.readFileSync(path.join(PUBLIC, name), 'utf8')), encoding: 'utf8' });
     assert.equal(r.status, 0, `${name}: ${r.stderr?.slice(0, 300)}`);
   }

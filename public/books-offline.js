@@ -239,6 +239,17 @@ export function createOffline(env = globalThis) {
   const placeOf = (id) => { const p = read(UNSENT + id, null); return p && Number.isInteger(p.chapter) ? p : null; };
   const forgetPlace = (id, raw = null) => { try { if (raw == null || ls.getItem(UNSENT + id) === raw) ls.removeItem(UNSENT + id); } catch { /* storage blocked */ } };
 
+  // Lilin has this place now, and the waiting copy is let go: the saved book's own details get it too, or the next opening
+  // without a connection would start from the place on the day the book was saved.
+  async function placeSent(id, p, r) {
+    if (!isSaved(id)) return;
+    const url = `/api/books/${id}`, info = await cachedJson(url), now = r?.stale ? r.progress : p;
+    if (!info || !now || (info.progress?.at || 0) > (r?.at || 0)) return;
+    const { base, finished, ...place } = now;
+    const progress = r?.stale ? place : { ...info.progress, ...place, done: r?.done || finished || info.progress?.done ? 1 : 0, at: r?.at || Date.now() };
+    try { await (await store()).put(url, new env.Response(JSON.stringify({ ...info, progress }), { headers: { 'Content-Type': 'application/json' } })); } catch { /* no room: the older copy stays */ }
+  }
+
   // request: Lilin's own api(). keptFirst: read the saved copy without asking the network (kept-book.html: on a plane's
   // Wi-Fi every request hangs before it fails).
   function api(request, { keptFirst = false } = {}) {
@@ -254,6 +265,7 @@ export function createOffline(env = globalThis) {
       try {
         if (madeHere || (keptFirst && !post && isSaved(id))) throw Object.assign(new Error('kept'), { offline: true });
         const r = await request(path, post ? { ...opts, body: JSON.stringify(body) } : opts);
+        if (post && what === 'progress') await placeSent(id, body, r);
         if (!two) return r;
         if (!post) seen.set(`${what}:${id}`, r);
         else if (what === 'bookmarks' && r.bookmarks) seen.set(`${what}:${id}`, r);
@@ -305,6 +317,7 @@ export function createOffline(env = globalThis) {
           let r = await post(`/api/books/${id}/progress`, { ...place, ...(base != null ? { base } : {}) });
           // read on another device since: whichever was read last wins
           if (r?.stale && r.progress?.at < t) r = await post(`/api/books/${id}/progress`, { ...place, base: r.progress.at });
+          await placeSent(id, place, r);
           sent++;
         } catch (e) { if (isAway(e) || e?.status === 401 || !e?.status) return sent; }
         if (ls.getItem(k) === raw) forgetPlace(id);

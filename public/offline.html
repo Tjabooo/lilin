@@ -290,7 +290,7 @@
   <script>
     // Saved on this device: videos, comic chapters and books, from sw.js's copy. What to go on with comes first, then each
     // show and series as one row that opens to its episodes or chapters, in order. Videos open in kept.html (this page
-    // reloads itself whenever Lilin answers), books in Lilin's own reader (kept-book.html), comics right here.
+    // reloads itself whenever Lilin answers), books and comics in Lilin's own readers (kept-book.html, kept-comic.html).
     (() => {
       const sv = document.documentElement.lang === 'sv';
       const L = sv ? { back: 'Tillbaka', prev: 'Föregående', next: 'Nästa', nextCh: 'Nästa kapitel', part: 'Del', book: 'Bok', books: 'Böcker', comics: 'Serier', videos: 'Filmer och avsnitt', pages: 'sidor',
@@ -380,7 +380,7 @@
       const videoSec = videos.length > 1 && section(L.videos, showList.map(videoRow));
       const comicSec = section(L.comics, groups.map((g) => el('li', {}, el('details', { open: groups.length === 1 && !videos.length }, el('summary', { className: 'item' }, cover(g.title, g.cover),
         text(g.title, dots(L.chs(g.chapters.length), g.bytes && size(g.bytes))), chev()),
-      el('ul', { className: 'parts' }, ...g.chapters.map((c) => el('li', {}, el('button', { type: 'button', className: 'part plain', onclick: () => open(c) }, text(c.sub, c.pages && `${c.pages} ${L.pages}`)))))))));
+      el('ul', { className: 'parts' }, ...g.chapters.map((c) => el('li', {}, el('button', { type: 'button', className: 'part plain', onclick: () => openComic(c) }, text(c.sub, c.pages && `${c.pages} ${L.pages}`)))))))));
       const bookSec = section(L.books, bookItems.map((it) => el('li', {}, el('button', { type: 'button', className: 'item', onclick: () => openBook(it) }, cover(it.title, it.cover), text(it.title, it.sub)))));
       const partialSec = unfinished.length > 0 && el('section', { className: 'kept-sec' }, el('h2', { textContent: L.unfinished }),
         el('ul', {}, ...unfinished.map((v) => el('li', { className: 'left' }, text(v.title, v.size && `${Math.min(99, Math.floor(100 * (v.have || 0) / v.size))}%`)))), el('p', { className: 'tip', textContent: L.hint }));
@@ -400,6 +400,7 @@
       const rdBar = (title) => el('div', { className: 'rd-bar' }, el('button', { type: 'button', textContent: L.back, onclick: () => { rd.hidden = true; rd.replaceChildren(); } }), el('b', { textContent: title }));
       // Lilin's own reader (kept-book.html), stored by sw.js. An older sw.js hasn't got it: the plain text below.
       const openBook = async (it) => { if (await caches.match('/kept-book.html').catch(() => null)) location.assign(`/kept-book.html#${it.id}`); else open(it); };
+      const openComic = async (c) => { if (await caches.match('/kept-comic.html').catch(() => null)) location.assign(`/kept-comic.html#${c.id}`); else open(c); };
       async function open(it) {
         rd.hidden = false;
         if (it.kind === 'comic') {

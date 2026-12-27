@@ -7,3 +7,18 @@
 .kb-open .kv-bar { margin-top: 7px; }
 .kb-note { margin: 24px 0 0; color: var(--dust); font-size: 14px; line-height: 1.5; }
 html.kb-reading { overflow: hidden; }
+/* Comics (kept-comic.html): a series per row, its chapters under it. The reader is manga.css. */
+.kv-list li.kc-series { display: block; }
+.kc-head { display: flex; align-items: stretch; }
+.kc-more { flex: none; width: 52px; margin-right: -14px; display: grid; place-items: center; color: var(--dust); background: none; border: 0; }
+.kc-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--d-1, .15s); }
+.kc-more[aria-expanded="true"] svg { rotate: 180deg; }
+.kc-more:focus-visible { outline: 2px solid var(--paper); outline-offset: -3px; }
+.kc-parts { list-style: none; margin: 0 0 12px 74px; padding: 0; }
+.kc-parts[hidden] { display: none; }
+.kc-parts .kv-open { min-height: 52px; padding: 8px 0; }
+.kc-parts .kv-text b { font-size: 15.5px; font-weight: 600; }
+.kc-parts .is-next .kv-text b { color: var(--bulb-ink, var(--bulb)); }
+.kc-parts li.kc-all { justify-content: flex-end; border-bottom: 0; }
+.kc-all .kv-drop { min-height: 48px; }
+.kc-parts li.seen .kv-text b { opacity: .55; }

@@ -87,4 +87,16 @@ test('a followed series on a dead source gets new chapters, an alert, and keeps 
   assert.equal(later.chapters[1].read.done, true);
   assert.equal((await manga.progress(user, { chapterId: six.id, page: 1, pages: 2 })).mangaId, 1);
   assert.equal(accounts.database().prepare('SELECT COUNT(*) AS n FROM manga_read').get().n, 1);
+
+  // read without a connection and sent afterwards: with when it was read, and never over a newer place
+  const place = () => accounts.database().prepare('SELECT page, done, at FROM manga_read WHERE user_id = ? AND chapter_id = 1002').get(user.id);
+  const flight = Date.now() - 3 * 3600000;
+  assert.equal((await manga.progress(user, { chapterId: 1002, page: 3, pages: 9, at: flight })).now, null, 'nobody is reading it now');
+  assert.deepEqual({ ...place() }, { page: 3, done: 0, at: flight });
+  await manga.progress(user, { chapterId: 1002, page: 5, pages: 9 });
+  const now = place();
+  assert.equal((await manga.progress(user, { chapterId: 1002, page: 1, pages: 9, at: flight + 60000 })).stale, true);
+  assert.deepEqual({ ...place() }, { ...now }, 'read further since: that place stays');
+  await manga.progress(user, { chapterId: 1002, page: 8, pages: 9, at: flight + 60000 });
+  assert.deepEqual({ ...place() }, { ...now, done: 1 }, 'finished on the plane still counts');
 });

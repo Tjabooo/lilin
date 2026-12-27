@@ -1,4 +1,21 @@
 {
+  "2026-12-27-offline-readers": {
+    "title": "Manga och böcker läses likadant offline",
+    "items": {
+      "The real manga reader, also in airplane mode": {
+        "title": "Den riktiga mangaläsaren, även i flygplansläge",
+        "text": "Sparade kapitel öppnas i samma läsare som alltid: scrolla eller bläddra, ruta för ruta, zoom, automatisk scrollning och dina egna inställningar. Ett kapitel fortsätter direkt i nästa sparade."
+      },
+      "Your place in manga comes along": {
+        "title": "Din plats i mangan följer med",
+        "text": "Läs på planet så öppnar Lilin varje kapitel där du slutade. När du är uppkopplad igen kommer Fortsätt läsa och din lästid ikapp av sig själva."
+      },
+      "Smaller fixes in saved books": {
+        "title": "Mindre fixar i sparade böcker",
+        "text": "En sparad bok hoppar inte längre tillbaka till en gammal plats på nästa resa, Tillbaka stänger den öppna menyn före boken, och sidan zoomar inte in när du trycker på sök."
+      }
+    }
+  },
   "2026-12-27-offline-player": {
     "title": "Sparade videor: nästa avsnitt, omslag och mer",
     "items": {
