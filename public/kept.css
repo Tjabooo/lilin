@@ -9,8 +9,15 @@
 .kv-list li:last-child { border-bottom: 1px solid var(--line); }
 .kv-list li.kv-none { border: 0; }
 .kv-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 16px 0; text-align: left; background: none; border: 0; }
-.kv-go { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--seat); }
-.kv-go svg { width: 20px; height: 20px; margin-left: 2px; fill: currentColor; stroke: none; }
+.kv-go { flex: none; position: relative; width: 52px; height: 78px; border-radius: 5px; overflow: hidden; display: grid; place-items: center; background: var(--seat); }
+.kv-go img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.kv-go.pic::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .32); }
+.kv-go svg { position: relative; z-index: 1; width: 20px; height: 20px; margin-left: 2px; fill: currentColor; stroke: none; }
+.kv-go.pic svg { color: #fff; }
+.seen :is(.kv-go, .kv-text b, .kv-ep) { opacity: .55; }
+#watched:not(:empty) { margin: -12px 0 14px; }
+.kv-watched { min-height: 44px; padding: 0; color: var(--dust); font-size: 15px; font-weight: 650; text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line); background: none; border: 0; }
+.kv-watched.sure { color: var(--bulb-ink); }
 .kv-text { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .kv-text b { font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .kv-ep { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -20,8 +27,8 @@
 .kv-drop { flex: none; min-width: 44px; padding: 0 4px 0 14px; color: var(--dust); font-size: 14px; font-weight: 650; background: none; border: 0; }
 .kv-drop.sure { color: var(--bulb-ink); }
 .kv-empty { margin: 0; color: var(--dust); font-size: 16px; line-height: 1.5; }
-:is(.kv-home, .kv-open, .kv-drop):focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+:is(.kv-home, .kv-open, .kv-drop, .kv-watched):focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 /* The player's touches are its own: quick taps on the buttons or two fingers never zoom the page, a long press selects nothing. */
 #kept { touch-action: manipulation; }
 .player { touch-action: pan-x pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.kv-open, .kv-drop { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.kv-open, .kv-drop, .kv-watched { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

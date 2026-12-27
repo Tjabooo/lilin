@@ -1,4 +1,25 @@
 {
+  "2026-12-27-offline-player": {
+    "title": "Sparade videor: nästa avsnitt, omslag och mer",
+    "items": {
+      "Next episode, whenever you want": {
+        "title": "Nästa avsnitt när du vill",
+        "text": "Sparade avsnitt har en nästa-knapp i spelaren, om nästa också är sparat. Går du vidare mitt i ett avsnitt finns din plats kvar."
+      },
+      "Pictures while you drag the bar": {
+        "title": "Bilder när du drar i tidslinjen",
+        "text": "Dra längs tidslinjen i en sparad video så ser du var du hamnar, även i flygplansläge. Videor du redan har sparat får sina bilder när du öppnar Lilin med internet."
+      },
+      "A clearer list": {
+        "title": "En tydligare lista",
+        "text": "Dina sparade videor har omslag, de du har sett klart är märkta Sedd och en knapp tar bort alla dem."
+      },
+      "Smaller fixes in saved videos": {
+        "title": "Mindre fixar i sparade videor",
+        "text": "Ett dubbeltryck på Ta bort raderar inte längre videon, och det går att svepa tillbaka direkt hur många videor du än har öppnat."
+      }
+    }
+  },
   "2026-12-27-offline-page": {
     "title": "En ny sida för flygplansläge",
     "items": {

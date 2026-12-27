@@ -466,3 +466,26 @@ test('the pictures for the offline page are saved once, and go with their video'
   again.keep.sync([]); await tick();
   assert.deepEqual([...stored.keys()], ['/api/art?path=%2Ft%2Fp%2Fw185%2Fzzzz.jpg'], 'pictures of videos that are gone are cleared');
 });
+
+test('the pictures over the seek bar are saved with a video, once, and go when the video does', async () => {
+  const store = new Map(), asked = [], B = 'b'.repeat(24), GONE = 'c'.repeat(24);
+  const cache = { match: async (u) => store.get(u), put: async (u, r) => { store.set(u, r); }, delete: async (r) => store.delete(new URL(r.url).pathname), keys: async () => [...store.keys()].map((u) => ({ url: `https://lilin.test${u}` })) };
+  store.set(`/kept/previews/${GONE}/0.jpg`, new Response('old'));
+  const film = { kind: 'lib', title: 'Film (2006)', done: true, size: 1, art: { poster: null, at: Date.now() } };
+  const api = async (url) => {
+    if (!url.endsWith('/preview')) return {};
+    asked.push(url);
+    if (url.includes('/left/')) throw Object.assign(new Error('gone'), { status: 404 });
+    return { key: 'k1', done: true, cols: 5, rows: 5, w: 240, h: 136, times: [0, 4], sheets: 2 };
+  };
+  const p = phone({ api, caches: { match: async () => true, open: async () => cache }, fetch: async (url) => ({ ok: true, url }),
+    store: { 'lilin:offline:videos': { [KEY]: { ...film, id: 'left' }, [B]: { ...film, id: 'here' } } } });
+  p.keep.sync([]); await tick();
+  const kept = p.read('lilin:offline:videos');
+  assert.equal(kept[KEY].pics, 0, 'it has left the server: nothing to ask for again');
+  assert.equal(kept[B].pics, 2);
+  assert.deepEqual([...store.keys()].filter((u) => u.startsWith('/kept/previews/')).sort(), ['0.jpg', '1.jpg', 'index.json'].map((n) => `/kept/previews/${B}/${n}`));
+  assert.equal(store.get(`/kept/previews/${B}/1.jpg`).url, '/api/media/lib/here/preview/1.jpg?k=k1');
+  assert.deepEqual((await store.get(`/kept/previews/${B}/index.json`).json()).times, [0, 4]);
+  p.keep.sync([]); await tick(); assert.equal(asked.length, 2, 'once each');
+});

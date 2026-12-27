@@ -38,6 +38,7 @@
     <a class="kv-home" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Lilin</span></a>
     <h1 id="title"></h1>
     <p class="kv-sum" id="sum"></p>
+    <div id="watched"></div>
     <ul class="kv-list" id="videos"></ul>
   </main>
   <div class="player" id="player" role="dialog" aria-modal="true" aria-labelledby="player-name" hidden>
@@ -71,6 +72,7 @@
         <button class="pc-btn pc-play" type="button"></button>
         <button class="pc-btn pc-skip" type="button" data-skip="-10"></button>
         <button class="pc-btn pc-skip" type="button" data-skip="10"></button>
+        <button class="pc-btn" id="pc-next" type="button" hidden></button>
         <div class="pc-volume">
           <button class="pc-btn" id="pc-mute" type="button"></button>
           <input type="range" id="pc-vol" min="0" max="1" step="0.05" value="1">

@@ -1,5 +1,32 @@
 [
   {
+    "id": "2026-12-27-offline-player",
+    "date": "2026-12-27",
+    "title": "Saved videos: next episode, covers and more",
+    "items": [
+      {
+        "kind": "new",
+        "title": "Next episode, whenever you want",
+        "text": "Saved episodes have a next button in the player, if the next one is saved too. Skip ahead in the middle of an episode and it keeps your place."
+      },
+      {
+        "kind": "new",
+        "title": "Pictures while you drag the bar",
+        "text": "Drag along the bar in a saved video and you see where you’ll land, also in airplane mode. Videos you’ve already saved get their pictures when you open Lilin with internet."
+      },
+      {
+        "kind": "improved",
+        "title": "A clearer list",
+        "text": "Your saved videos have covers, the ones you’ve finished say Watched, and one button removes all of those."
+      },
+      {
+        "kind": "fix",
+        "title": "Smaller fixes in saved videos",
+        "text": "A double tap on Remove no longer deletes the video, and swiping back works at once however many videos you’ve opened."
+      }
+    ]
+  },
+  {
     "id": "2026-12-27-offline-page",
     "date": "2026-12-27",
     "title": "A new page for airplane mode",

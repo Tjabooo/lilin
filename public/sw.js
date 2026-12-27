@@ -6,14 +6,14 @@
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html, kept.html, kept-book.html or a file they use changes: a changed sw.js makes
 // browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v28';
+const OFFLINE_CACHE = 'lilin-offline-v29';
 const OFFLINE_URL = '/offline.html';
 const KEPT_URL = '/kept.html', BOOK_URL = '/kept-book.html';
 const FONT_URL = '/fonts/bricolage-grotesque-latin.woff2';
 // What kept.html is made of, the app's own files among them: stored together under /kept/, so a plane plays with one
 // matching set, while the app itself keeps getting these from the server.
 const KEPT_FILES = ['kept.css', 'kept.js', 'kept-next.js', 'player-next.js', 'style.css', 'phase.css', 'player-qol.css',
-  'i18n.js', 'i18n-sv.js', 'player-comfort.js', 'player-subs.js', 'player-qol.js', 'player-zoom.js', 'watch-sync.js'];
+  'i18n.js', 'i18n-sv.js', 'player-comfort.js', 'player-subs.js', 'player-qol.js', 'player-zoom.js', 'seek-preview.js', 'watch-sync.js'];
 // The same for kept-book.html, which opens saved books in Lilin's own reader.
 const BOOK_FILES = ['kept.css', 'kept-book.css', 'kept-book.js', 'books-offline.js', 'book-reader.js', 'motion.js', 'book-contents.js', 'book-style.js', 'book-text.js', 'reading-time.js',
   'books.css', 'style.css', 'phase.css', 'i18n.js', 'i18n-sv.js'];

@@ -255,6 +255,36 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     } catch { /* no connection or no room: next time */ } finally { arting = false; }
   }
 
+  // The small pictures over the seek bar (the server's storyboard, about 3 MB for a film), so dragging the bar shows them on a
+  // plane too (kept.js). One video at a time: the server may have to make them first, so it's asked again in a while.
+  // entry.pics: how many sheets are here; 0 = there are none to get (the video has left the server).
+  const PICS = 'lilin-kept-previews-v1', picUrl = (key, name) => `/kept/previews/${key}/${name}`;
+  let picturing = false, picTimer = 0, picTries = 0;
+  async function savePictures() {
+    if (picturing || !env.caches?.open) return;
+    picturing = true; clearTimeout(picTimer);
+    try {
+      const cache = await env.caches.open(PICS), kept = all();
+      for (const req of await cache.keys()) if (!kept[new URL(req.url).pathname.split('/')[3]]) await cache.delete(req);
+      for (const [key, v] of Object.entries(kept)) {
+        if (v.pics != null || !v.id) continue;
+        const base = `/api/media/${v.kind}/${encodeURIComponent(v.id)}/preview`;
+        const index = await api(base).catch((err) => { if (err?.status === 404) return { failed: true }; throw err; });
+        if (index.failed) { patch(key, { pics: 0 }); continue; }
+        if (!index.done) { if (index.state && picTries++ < 20) picTimer = setTimeout(savePictures, 15000); return; }
+        for (let n = 0; n < index.sheets; n++) {
+          const res = await env.fetch(`${base}/${n}.jpg?k=${index.key}`, { credentials: 'same-origin' });
+          if (!res.ok || res.redirected) return;
+          await cache.put(picUrl(key, `${n}.jpg`), res);
+        }
+        const { cols, rows, w, h: high, times, sheets } = index;
+        await cache.put(picUrl(key, 'index.json'), new Response(JSON.stringify({ key, done: true, cols, rows, w, h: high, times, sheets }), { headers: { 'Content-Type': 'application/json' } }));
+        if (all()[key]) patch(key, { pics: sheets });
+        picTries = 0;
+      }
+    } catch { /* no connection or no room: next time */ } finally { picturing = false; }
+  }
+
   // What they watched without a connection goes back to Lilin: Continue watching, watched episodes, watch time. What Lilin
   // knows the video by is kept with it while the library has it, and whose it is: a shared tablet can have two accounts.
   const PLACES = 'lilin:offline:places';
@@ -342,7 +372,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     stayAwake(); redraw();
     getWorker().postMessage({ cmd: 'save', key, url: item.url, size: item.size });
     saveSubs(key, { kind: item.kind, id: item.id, subs });
-    saveCues(); saveArt();
+    saveCues(); saveArt(); savePictures();
   }
 
   async function remove(key) {
@@ -369,7 +399,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (!on() || !supported()) return;
     const saved = all(), list = pending(), offers = [];
     if (complete) mine = new Set(items.map((i) => i.key));
-    if (Object.keys(saved).length) { saveCues(); saveArt(); }
+    if (Object.keys(saved).length) { saveCues(); saveArt(); savePictures(); }
     for (const item of items) if (saved[item.key]) nameEpisode(item.key, item);
     sendPlaces();
     // The server carries the exact reservation into the real copy. A title can refer to several films.

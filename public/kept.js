@@ -1,19 +1,22 @@
 // The videos saved on this device and Lilin's player for them, without the server (kept.html). The picture, controls,
 // menus and subtitles are the app's own: its stylesheets, player-subs.js (subtitles), player-qol.js (hold for 2×) and
-// player-zoom.js (picture size). What needs the server stays out: quality, casting, Watch Together, previews on the bar.
+// player-zoom.js (picture size). What needs the server stays out: quality, casting, Watch Together.
 // A new import here also goes into KEPT_FILES in sw.js, or the page is missing it on a plane (tests/keep.test.mjs checks).
 import { T, lang, locale, translatePage } from './i18n.js';
 import { subLook } from './player-comfort.js';
 import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, moreBelow, LOOK_KEYS } from './player-subs.js';
 import { offsetCues } from './watch-sync.js';
 import { createHoldSpeed, createSeekMap, createTouchGuard } from './player-qol.js';
+import { createSeekPreview } from './seek-preview.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js';
 import { isNextEpisodeTime, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN } from './player-next.js';
 import { titleParts, episodeLines, nextKept } from './kept-next.js';
 
 const STORE = 'lilin:offline:videos', PLACES = 'lilin:offline:places', NO_HEVC = 'lilin:offline:nohevc', PREFS = 'lilin:offline:prefs', AUTOPLAY = 'lilin:autoplayNext', DIR = 'kept-videos';
+const ART = 'lilin-kept-art-v1', PICS = 'lilin-kept-previews-v1', picUrl = (key, name) => `/kept/previews/${key}/${name}`; // pictures keep.js saved: covers, and the ones over the seek bar
 const ICONS = {
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6v12l7-6zM13 6v12l7-6z"/></svg>',
+  nextEp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14l10-7z"/><path d="M19 5v14"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>',
   volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/></svg>',
@@ -65,6 +68,9 @@ async function draw() {
   document.title = `Lilin · ${T('Kept on this device')}`;
   $('title').textContent = T('Kept on this device');
   $('sum').textContent = list.length ? `${list.length === 1 ? T('1 video') : T('{0} videos', list.length)} · ${size(list.reduce((n, [, v]) => n + (v.size || 0), 0))}` : '';
+  const watched = list.filter(([key]) => isSeen(places[key]));
+  $('watched').replaceChildren(...(watched.length ? [sureButton('kv-watched', T('Remove watched ({0}) · {1}', watched.length, size(watched.reduce((n, [, v]) => n + (v.size || 0), 0))), null,
+    async () => { for (const [key, v] of watched) await discard(key, v); draw(); })] : []));
   $('videos').replaceChildren(...(list.length ? list.map(([key, v]) => row(key, v, places[key]))
     : [h('li', { class: 'kv-none' }, h('p', { class: 'kv-empty' }, T('Nothing is kept here yet. Open a film or an episode in Lilin, choose To phone, then Save in Lilin.')))]));
   try {
@@ -72,29 +78,46 @@ async function draw() {
     for (const [key] of list) if (!files.has(key)) { try { files.set(key, await (await dir.getFileHandle(`${key}.mp4`)).getFile()); } catch { /* cleared away: said when it's opened */ } }
   } catch { /* nothing kept, or a browser that can't */ }
 }
+const isSeen = (place) => Boolean(place?.seen) && !(place.t > 0); // watched to the end, and not begun again
+// Asks once more in the same spot, so the tap right after the first (a double tap) never counts as the answer.
+function sureButton(cls, text, label, run) {
+  let at = 0;
+  const b = h('button', { type: 'button', class: cls, 'aria-label': label, onclick: () => {
+    if (at) { if (Date.now() - at > 700) run(); return; }
+    at = Date.now();
+    b.style.minWidth = `${b.offsetWidth}px`; // what's beside it stays put
+    b.classList.add('sure'); b.textContent = T('Sure?'); b.removeAttribute('aria-label');
+    setTimeout(() => { at = 0; b.classList.remove('sure'); b.textContent = text; if (label) b.setAttribute('aria-label', label); }, 5000);
+  } }, text);
+  return b;
+}
+// The cover keep.js saved, under the play symbol; just the symbol without one.
+const covers = new Map(); // path -> its picture's address on this page
+function cover(path) {
+  const box = h('span', { class: 'kv-go' }, icon('play'));
+  const put = (url) => { box.prepend(h('img', { src: url, alt: '' })); box.classList.add('pic'); };
+  if (covers.has(path)) put(covers.get(path));
+  else if (path) caches.match(`/api/art?path=${encodeURIComponent(path)}`, { cacheName: ART }).then(async (hit) => { if (hit) { covers.set(path, URL.createObjectURL(await hit.blob())); put(covers.get(path)); } }).catch(() => {});
+  return box;
+}
 function row(key, v, place) {
   const at = place?.t || 0, total = v.duration || place?.d || 0, mins = (s) => Math.max(1, Math.round(s / 60));
   const bar = at > 0 && total > 0 && h('div', { class: 'kv-bar' }, h('i'));
   if (bar) bar.firstChild.style.width = `${Math.min(100, at / total * 100)}%`;
-  const drop = h('button', { type: 'button', class: 'kv-drop', 'aria-label': T('Remove {0}', v.title), onclick: () => {
-    if (drop.classList.contains('sure')) { remove(key, v); return; }
-    drop.style.minWidth = `${drop.offsetWidth}px`; // the title beside it stays put
-    drop.classList.add('sure'); drop.textContent = T('Sure?');
-    setTimeout(() => { drop.classList.remove('sure'); drop.textContent = T('Remove'); }, 4000);
-  } }, T('Remove'));
+  const drop = sureButton('kv-drop', T('Remove'), T('Remove {0}', v.title), async () => { await discard(key, v); draw(); });
   const ep = episodeLines(v.title, v.name);
-  const facts = [total && (at > 0 ? T('{0} min left', mins(total - at)) : T('{0} min', mins(total))), size(v.size || 0), v.codec].filter(Boolean).join(' · ');
-  return h('li', {}, h('button', { type: 'button', class: 'kv-open', onclick: () => { history.pushState(null, '', `#${key}`); open(key); } },
-    h('span', { class: 'kv-go' }, icon('play')), h('span', { class: 'kv-text' }, h('b', {}, ep ? ep.show : v.title || ''), ep && h('span', { class: 'kv-ep' }, [ep.number, ep.name].filter(Boolean).join(' · ')), h('small', {}, facts), bar)), drop);
+  const facts = [isSeen(place) && T('Watched'), total && (at > 0 ? T('{0} min left', mins(total - at)) : T('{0} min', mins(total))), size(v.size || 0), v.codec].filter(Boolean).join(' · ');
+  return h('li', { class: isSeen(place) && 'seen' }, h('button', { type: 'button', class: 'kv-open', onclick: () => { history.pushState({ kept: true }, '', `#${key}`); open(key); } },
+    cover(v.art?.poster), h('span', { class: 'kv-text' }, h('b', {}, ep ? ep.show : v.title || ''), ep && h('span', { class: 'kv-ep' }, [ep.number, ep.name].filter(Boolean).join(' · ')), h('small', {}, facts), bar)), drop);
 }
-async function remove(key, v) {
+async function discard(key, v) {
   const all = read(STORE), places = read(PLACES);
   delete all[key];
   const p = places[key]; // watched and removed on the plane: Lilin still hears about it (keep.js)
   if (p?.at > (p?.sent || 0)) p.of = { kind: v.kind, id: v.id, ref: v.ref, about: v.about, who: v.who }; else delete places[key];
   write(STORE, all); write(PLACES, places); files.delete(key);
   try { const dir = await folder(); for (const n of [`${key}.mp4`, ...(v.subs || []).map((s) => `${key}.${s.lang}.vtt`)]) await dir.removeEntry(n).catch(() => {}); } catch { /* gone already */ }
-  draw();
+  try { const cache = await caches.open(PICS); for (const n of ['index.json', ...Array(v.pics || 0).keys()]) await cache.delete(picUrl(key, n === 'index.json' ? n : `${n}.jpg`)); } catch { /* none */ }
 }
 
 // ---------- opening and closing ----------
@@ -119,8 +142,19 @@ function open(key) {
   zoom.forTitle(ep ? `kept:${name}` : `kept:${key}`); // a show's size carries over to its next episodes
   const f = files.get(key);
   if (f) start(c, f); else lookUp(c);
-  addSubs(c);
+  addSubs(c); addPictures(c);
+  nextBtn.hidden = !c.next; if (c.next) nextBtn.title = c.next.ep;
   if ('mediaSession' in navigator) try { navigator.mediaSession.metadata = new MediaMetadata({ title: ep || name || 'Lilin', artist: ep ? name : 'Lilin' }); } catch { /* fine */ }
+}
+async function addPictures(c) {
+  if (!c.entry.pics) return;
+  try {
+    const cache = await caches.open(PICS), index = await (await cache.match(picUrl(c.key, 'index.json'))).json();
+    const sheets = await Promise.all(Array.from({ length: index.sheets }, async (_, n) => (await cache.match(picUrl(c.key, `${n}.jpg`))).blob()));
+    if (!live(c)) return;
+    const urls = sheets.map((b) => URL.createObjectURL(b));
+    c.urls.push(...urls); seekPreview.load({ index, sheetUrl: (n) => urls[n] });
+  } catch { /* cleared away: only the time shows */ }
 }
 async function lookUp(c) {
   try { const f = await (await (await folder()).getFileHandle(`${c.key}.mp4`)).getFile(); files.set(c.key, f); if (live(c)) start(c, f); }
@@ -155,14 +189,15 @@ function close(quiet = false) {
   if (!cur) return;
   const c = cur;
   savePlace(); stopCountdown(c); cur = null; clearTimeout(c.timer); updateUpNext(); updateSkip(); setSpinner(false); closeMenu(); hold.cancel();
-  subTrack = null;
+  subTrack = null; seekPreview.load(null);
   video.pause(); video.removeAttribute('src'); video.replaceChildren(); video.load();
   c.urls.forEach((u) => URL.revokeObjectURL(u));
   if (quiet) return;
   if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   player.hidden = true; $('kept').hidden = false; document.body.classList.remove('in-player'); draw();
 }
-const leave = () => { if (location.hash) history.replaceState(null, '', location.pathname); close(); };
+// Opened from the list: back to that same step, so swiping back afterwards leaves the page instead of going through every video.
+const leave = () => { close(); if (history.state?.kept) history.back(); else if (location.hash) history.replaceState(null, '', location.pathname); };
 
 // Your place, on this device. Within the last bit of it counts as seen: next time it starts over.
 let savedAt = 0, played = 0, lastTime = null; // played: seconds since the last save, skips not counted
@@ -302,11 +337,13 @@ for (const ev of ['timeupdate', 'durationchange', 'emptied', 'seeking']) video.a
 $('pc-duration').addEventListener('click', () => { remaining = !remaining; set('player:remaining', remaining ? '1' : ''); updateTime(); });
 
 const timeAt = (x) => { const r = seekEl.getBoundingClientRect(); return Math.min(Math.max((x - r.left) / r.width, 0), 1) * (video.duration || 0); };
+let tipX = 0;
+const seekPreview = createSeekPreview(seekTip, () => { if (!seekTip.hidden) showTip(tipX); });
 function showTip(x) {
-  const r = seekEl.getBoundingClientRect();
-  seekTip.textContent = seekMap.label(timeAt(x), clock(timeAt(x))); seekTip.hidden = false;
-  const half = seekTip.offsetWidth / 2, at = Math.min(Math.max(x - r.left, 0), r.width), left = Math.min(Math.max(at, half), r.width - half);
-  seekTip.style.left = `${left}px`; seekTip.style.setProperty('--caret', `${Math.max(-half + 12, Math.min(half - 12, at - left))}px`);
+  const r = seekEl.getBoundingClientRect(), t = timeAt(x);
+  tipX = x; seekTip.hidden = false;
+  seekPreview.show(t, seekMap.label(t, clock(t)));
+  seekPreview.place(Math.min(Math.max(x - r.left, 0), r.width), r.width);
 }
 seekEl.addEventListener('pointerdown', (e) => {
   if (!(video.duration > 0) || !e.isPrimary) return; // a second finger doesn't move it
@@ -406,10 +443,11 @@ skipBtn.addEventListener('click', doSkip);
 let chain = 0; // episodes the countdown started since the last tap or key
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { chain = 0; }, true);
 const autoplay = () => get(AUTOPLAY) !== '0';
+const atCredits = () => isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: cues().creditsAt });
 const mayCount = () => { const most = Number(prefs().stillWatching ?? AUTOPLAY_CHAIN); return autoplay() && cur.next.sure && !(most && chain >= most); };
 function updateUpNext() {
   const c = cur, show = Boolean(c?.ready && c.next && !c.dismissed && !nativeSubs && seeking == null && !video.seeking && errorEl.hidden
-    && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: cues().creditsAt }));
+    && atCredits());
   if (c && show && c.left == null && mayCount()) startCountdown(c);
   else if (c && c.left != null && !(show && autoplay())) stopCountdown(c);
   if (show) {
@@ -439,15 +477,18 @@ function startCountdown(c) {
   }, 250);
 }
 function stopCountdown(c) { clearInterval(c.tick); c.left = null; }
-function playNext() {
+function playNext(finished = true) {
   const c = cur, next = c?.next;
   if (!next) return;
-  c.finished = true; // watched now: it starts over next time instead of at the credits
+  c.finished = finished; // watched now: it starts over next time instead of at the credits
   if (next.entry.sub !== c.sub && (!c.sub || (next.entry.subs || []).some((s) => s.lang === c.sub))) patch(next.key, { sub: c.sub }); // subtitles stay as they are
-  history.replaceState(null, '', `#${next.key}`);
+  history.replaceState(history.state, '', `#${next.key}`);
   open(next.key);
 }
-upPlay.addEventListener('click', playNext);
+upPlay.addEventListener('click', () => playNext());
+// In the middle of an episode the button only moves on: this one keeps its place.
+const nextBtn = $('pc-next'), goNext = () => { if (cur?.next) playNext(Boolean(cur.ready) && atCredits()); };
+nextBtn.append(icon('nextEp')); nextBtn.setAttribute('aria-label', T('Next episode')); nextBtn.addEventListener('click', goNext);
 $('up-next-dismiss').addEventListener('click', () => { if (cur) { cur.dismissed = true; updateUpNext(); } });
 for (const ev of ['timeupdate', 'seeking', 'seeked', 'play', 'pause', 'ended', 'emptied']) video.addEventListener(ev, () => { updateSkip(); updateUpNext(); });
 function autoplayRow() {
@@ -522,7 +563,7 @@ $('player-close').addEventListener('click', leave);
 seekEl.setAttribute('aria-label', T('Seek')); vol.setAttribute('aria-label', T('Volume'));
 
 const KEYS = { k: () => toggle(true), j: () => skip(-10), l: () => skip(10), ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), ArrowUp: () => setVolume(video.volume + .05), ArrowDown: () => setVolume(video.volume - .05),
-  m: toggleMute, f: toggleFullscreen, c: toggleSubs, s: doSkip, z: () => { zoom.cycle(); osd(T('Picture size: {0}', zoomLabel(zoom.mode))); }, Escape: () => { if (menu.hidden) leave(); else { closeMenu(); cog.focus(); } } };
+  m: toggleMute, n: goNext, f: toggleFullscreen, c: toggleSubs, s: doSkip, z: () => { zoom.cycle(); osd(T('Picture size: {0}', zoomLabel(zoom.mode))); }, Escape: () => { if (menu.hidden) leave(); else { closeMenu(); cog.focus(); } } };
 addEventListener('keydown', (e) => {
   if (!cur || e.ctrlKey || e.metaKey || e.altKey) return;
   const onControl = e.target.closest?.('button, input');

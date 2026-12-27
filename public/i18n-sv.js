@@ -2805,6 +2805,7 @@ export default {
   "Sections": "Sektioner",
   "Close player": "Stäng spelaren",
   // the player for videos saved on the device (kept.js)
+  "Remove watched ({0}) · {1}": "Ta bort det du har sett ({0}) · {1}",
   "Kept on this device": "Sparat på den här enheten",
   "1 video": "1 video",
   "{0} videos": "{0} videor",

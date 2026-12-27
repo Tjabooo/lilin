@@ -57,7 +57,7 @@ export function createSeekPreview(tip, onResize) {
   tip.replaceChildren(frame, time);
 
   let gen = 0;
-  let source = null; // { indexUrl, sheetUrl }
+  let source = null; // { indexUrl, sheetUrl }, or { index, sheetUrl } when the whole storyboard is on this device (kept.js)
   let index = null;
   let abort = null;
   let poll = null;
@@ -195,7 +195,7 @@ export function createSeekPreview(tip, onResize) {
       frame.classList.remove('is-loading');
       frame.style.backgroundImage = '';
       tip.classList.remove('has-frame');
-      if (next) fetchIndex(gen);
+      if (next?.index) { index = next.index; warm(gen, WARM_DELAY_MS); } else if (next) fetchIndex(gen);
     },
     // Set the tip's time label and frame for time t (seconds).
     show(t, label) {
