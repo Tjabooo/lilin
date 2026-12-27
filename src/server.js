@@ -5337,10 +5337,10 @@ async function sendClipDownload(req, res, id) {
 }
 // Activity: a video going to someone's device. A file gets a line when it starts and one when its last byte has gone out;
 // a copy kept in Lilin only the second. 'finish' never comes for a download that was cut off.
-function logSaving(req, res, title, file, { mode, size, user }) {
+function logSaving(req, res, title, file, { mode, size, user, saved }) {
   const line = (done) => activity.record(req, 'offline', title, { ...(user ? { user } : {}), quietMs: 10 * 60000, meta: { mode, size, done } });
   if (mode === 'file' && req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || ''))) line(false);
-  if (sendsTheEnd(req, fs.statSync(file).size)) res.once('finish', () => { if (res.statusCode < 300) line(true); });
+  if (sendsTheEnd(req, fs.statSync(file).size)) res.once('finish', () => { if (res.statusCode < 300) { line(true); saved?.(); } });
 }
 async function handleSave(req, res, url) {
   const link = verifiedSaveLink(url.pathname);
@@ -5354,7 +5354,7 @@ async function handleSave(req, res, url) {
     const key = link.target.slice(2), row = travel.rowByKey(user.id, key);
     if (!row || !travel.ready(key)) throw new HttpError(404, 'That phone copy isn’t ready, or has been cleared away. Ask for it again.');
     if (first) travel.markDownloaded(user.id, key);
-    logSaving(req, res, row.title, travel.filePath(key), { mode: 'file', size: TRAVEL_QUALITIES[row.quality]?.label || row.quality, user: user.email });
+    logSaving(req, res, row.title, travel.filePath(key), { mode: 'file', size: TRAVEL_QUALITIES[row.quality]?.label || row.quality, user: user.email, saved: () => travel.markSaved(user.id, key) });
     const name = travelName(row.title, row.quality);
     return sendVideo(req, res, travel.filePath(key), { headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': attachment(name) }, label: `Phone copy · ${row.title}` });
   }
@@ -8226,6 +8226,7 @@ async function handleApi(req, res, url) {
       me: { ...meOut(user, req), hasPassword: auth.hasPassword(req.auth.email), needsPassword: needsPassword(req) },
       rules: accounts.serverSettings(),
       tvReports: TV_REPORTS, // the TV apps tell how videos play there (Pulse, and the log: tv/rust/src/health.rs)
+      phoneOnly: DELETE_AFTER_PHONE, // a title fetched for a phone copy leaves the server once it's on the phone
       liveTv: LIVE_TV, // off: no Live tab (Watch with someone is in You)
       liveName: liveTvName(),
       desktopApp: DESKTOP_APP_URL, // the header's download button (null: none)
@@ -8756,6 +8757,9 @@ async function handleApi(req, res, url) {
     // Not the owner's screen or line: 4K when asked for (prefer), else what a background download takes.
     const { asServer, forUser, hevc, mbps, screen, ...rest } = body;
     const sharper = body.sharper === true && body.type === 'tv';
+    // A Download of its own, not the one a phone copy starts: what was only for the phone stays after all.
+    if (body.forPhone !== true) travel.keepOnServer((target || user).id, { tmdbId: Number(body.tmdbId), season: body.type === 'tv' ? Number(body.season) : -1,
+      episodes: body.type === 'tv' && Array.isArray(body.episodes) ? body.episodes.map(Number) : null });
     const { id, title, type, season: seasonNo, episodes, upgrade, forServer } = target
       ? await startSmartFor(target, { ...rest, ...(rest.prefer ? { screen: 'uhd' } : {}) }, { background: true, onAdded: addFollowUp })
       : sharper ? await sharperEpisode(user, body, await viewerOf(req, user, body))
@@ -9401,7 +9405,11 @@ async function handleApi(req, res, url) {
     const show = film ? (Number.isSafeInteger(tmdbId) && tmdbId > 0 ? `film:${tmdbId}` : '') : shows.showKey(String(body.show || ''));
     if (film && !show) throw new HttpError(400, 'Which film or show?');
     if (!show || !Number.isInteger(seasonNo) || seasonNo < (film ? -1 : 0) || !Number.isInteger(episode) || episode < (film ? -1 : 0)) throw new HttpError(400, 'Invalid episode.');
-    try { travel.wait(user.id, { tmdbId, show, season: seasonNo, episode, title: String(body.title || '').slice(0, 160) }, quality); }
+    const title = String(body.title || '').slice(0, 160);
+    // Asked for something that isn't here, for the phone and nothing else (body.phoneOnly): it won't stay on the server.
+    const phoneOnly = DELETE_AFTER_PHONE && body.phoneOnly === true && Boolean(tmdbId)
+      && (travel.phoneOnlyWait({ tmdbId, season: seasonNo, episode }) || !await hereOrComing({ film, tmdb_id: tmdbId, show, season: seasonNo, episode, title }));
+    try { travel.wait(user.id, { tmdbId, show, season: seasonNo, episode, title, phoneOnly }, quality); }
     catch (e) { throw new HttpError(e.status || 500, e.message); }
     activity.record(req, 'travel', `${body.title || (film ? 'a film' : 'an episode')} for a phone when it’s downloaded (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     kickTravelWaits(2000); // already there: no need to wait for the next check
@@ -9435,7 +9443,7 @@ async function handleApi(req, res, url) {
       travel.markDownloaded(user.id, m[1]);
     }
     const inLilin = req.headers['x-lilin-keep'] !== undefined || TRAVEL_QUALITIES[row.quality]?.keepOnly; // Activity: saved in Lilin, or as a file
-    logSaving(req, res, row.title, travel.filePath(m[1]), { mode: inLilin ? 'lilin' : 'file', size: TRAVEL_QUALITIES[row.quality]?.label || row.quality });
+    logSaving(req, res, row.title, travel.filePath(m[1]), { mode: inLilin ? 'lilin' : 'file', size: TRAVEL_QUALITIES[row.quality]?.label || row.quality, saved: () => travel.markSaved(user.id, row.copy_key) });
     const name = travelName(row.title, row.quality);
     return sendVideo(req, res, travel.filePath(m[1]), { headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': attachment(name) }, label: `Phone copy · ${row.title}` });
   }
@@ -9757,6 +9765,55 @@ function finishDeletes(user, id) {
     .some((p) => !accounts.sameLibrary(p.user_id, user.id) && p.duration > 0 && p.position >= 60 && p.position / p.duration < 0.9);
   return !partway;
 }
+// ---------- fetched for a phone only ----------
+// DELETE_AFTER_PHONE (Oliver 2026-12-27): Download to phone on something Lilin doesn't have fetches it first. Once every
+// phone copy of it is on its phone, the video leaves the server; the small copy stays TRAVEL_KEEP_DAYS, to save again.
+var DELETE_AFTER_PHONE = /^(1|true|yes|on)$/i.test(String(process.env.DELETE_AFTER_PHONE || ''));
+// Is this film or episode on the server, in anyone's library, or on its way? Can't tell = yes: then nothing is deleted.
+async function hereOrComing(want) {
+  try {
+    const items = (await scanLibrary()) || [];
+    if (want.film) {
+      const films = items.filter((i) => i.season == null);
+      const ids = films.length ? await shows.filmInfo(films.map((i) => ({ ...i, mediaKey: accounts.mediaKey(i.full) })), null) : new Map();
+      if (films.some((i) => Number(ids.get(i.id)?.tmdbId) === want.tmdb_id)) return true;
+    } else if (items.some((i) => i.season === want.season && i.episode === want.episode && ofShowItem(i, want.show, want.tmdb_id))) return true;
+    return (await waitDownloads(want, await qbit('/api/v2/torrents/info'))).length > 0;
+  } catch { return true; }
+}
+// Why a video fetched for a phone stays after all, or null: it was here before, someone else has it, or someone started it here.
+function phoneOnlyKept(key, { users, askedAt }) {
+  const db = accounts.database();
+  if (db.prepare("SELECT 1 FROM library WHERE media_key = ? AND source = 'existing'").get(key) || accounts.inLibraryBefore(key, askedAt)) return 'it was here before';
+  if (accounts.holders(key).some((id) => !users.some((u) => accounts.sameLibrary(id, u)))) return 'someone else has it';
+  const started = db.prepare('SELECT position, duration FROM progress WHERE ref = ?').all(`m:${key}`).some((p) => p.position >= 60 && !(p.position / p.duration >= 0.9));
+  return started || accounts.playedWithin(key, 30 * 60_000) ? 'someone is watching it' : null;
+}
+let phoneOnlyBusy = false;
+async function dropPhoneOnly() {
+  if (!DELETE_AFTER_PHONE || !MEDIA_DIR || phoneOnlyBusy) return;
+  phoneOnlyBusy = true;
+  try {
+    for (const done of travel.phoneOnlyDone()) {
+      try {
+        if (done.kind !== 'lib') { travel.settlePhoneOnly(done.kind, done.id); continue; }
+        const key = accounts.mediaKey(librarySource(done.id)), plan = await deletePlan(done.id);
+        const why = !fs.existsSync(plan.original) ? 'it’s gone already' : phoneOnlyKept(key, done);
+        if (!why) {
+          // Someone else is still waiting for this download: when it's theirs too, the next look keeps it.
+          if (plan.torrent && accounts.torrentClaimants(plan.torrent.hash).some((id) => !done.users.some((u) => accounts.sameLibrary(id, u)))) continue;
+          for (const file of await deleteMedia(done.id, 'file', { everyone: true, checkedPlan: plan })) {
+            const k = accounts.mediaKey(file);
+            if (k) { accounts.removeAll(k); accounts.markGone(k); }
+          }
+        }
+        travel.settlePhoneOnly(done.kind, done.id);
+        console.log(`[travel] ${done.title}: ${why ? `kept on the server, ${why}` : 'on the phone, deleted from the server'}`);
+      } catch (e) { console.warn(`[travel] ${done.title}: not deleted yet (${e.message})`); }
+    }
+  } finally { phoneOnlyBusy = false; }
+}
+setInterval(() => dropPhoneOnly().catch((e) => console.warn(`[travel] ${e.message}`)), 60_000).unref();
 // The library ids (every version) of what a finish or a "Mark as watched" points at, for private-mode.js.
 async function finishedIds(user, { id = null, ref = null, show = null, season = null, episodes = [] } = {}) {
   const { items } = await libraryView(user);

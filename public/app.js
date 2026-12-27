@@ -1267,16 +1267,18 @@ function openTravelWait({ film = false, show, tmdbId, season, episode, title, fe
   async function make(quality, offline = false) {
     error = null;
     const before = waiting(quality);
+    const get = fetch || (before?.state === 'failed' && before.fetch); // its download is gone: look again
+    // They pressed Download on it just now, and that's still looking: then it's for watching here too.
+    const phoneOnly = Boolean(get) && !downloadCommands.get(commandKey(get))?.busy;
     try {
-      const result = await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality }));
+      const result = await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality, phoneOnly }));
       travelView.items = result.items;
       travelView.loaded = true;
       if (offline) keep.request(result.items.find((i) => i.kind === 'wait' && i.quality === quality && i.id === result.waitId));
     } catch (err) { toast(err.message); return redraw(); }
-    const get = fetch || (before?.state === 'failed' && before.fetch); // its download is gone: look again
     if (!get) return redraw();
     // The wait is saved first, so closing Lilin while the server searches loses nothing. Nothing found: no wait left behind.
-    const run = runDownloadCommand(get);
+    const run = runDownloadCommand(get, { forPhone: phoneOnly });
     redraw();
     const result = commandResult(await run);
     // The phone was locked or lost its connection while the server was still looking: the server carries on, so the wait stays.
@@ -1299,6 +1301,7 @@ function openTravelWait({ film = false, show, tmdbId, season, episode, title, fe
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
       keep.lead(),
+      fetch && state.status?.phoneOnly ? h('p', { class: 'travel-hint' }, keep.words().notKept) : '',
       h('div', { class: 'travel-sizes', role: 'radiogroup', 'aria-label': T('Size') }, TRAVEL_SIZES.map((s) => travelSizeCard({
         ...s, selected: s.quality === picked, onPick: () => { picked = s.quality; draw(); }, meta: [T(s.per), T(TRAVEL_NOTES[s.quality])],
         badge: waiting(s.quality) ? travelBadge('waiting') : '' }))),
@@ -1323,11 +1326,11 @@ function openTravelWait({ film = false, show, tmdbId, season, episode, title, fe
 async function retryWait(item) {
   const f = item.fetch, film = f.type === 'movie', offline = keep.wanted(item);
   try {
-    const result = await api('/api/travel/wait', jsonPost({ film, show: film ? null : item.title.replace(/ S\d+ E\d+$/, ''), tmdbId: f.tmdbId, season: f.season, episode: f.episodes?.[0], title: item.title, quality: item.quality }));
+    const result = await api('/api/travel/wait', jsonPost({ film, show: film ? null : item.title.replace(/ S\d+ E\d+$/, ''), tmdbId: f.tmdbId, season: f.season, episode: f.episodes?.[0], title: item.title, quality: item.quality, phoneOnly: true }));
     travelView.items = result.items;
     if (offline) keep.request(result.items.find((i) => i.kind === 'wait' && i.quality === item.quality && i.id === result.waitId));
   } catch (err) { return { error: err.message }; }
-  return runDownloadCommand(f);
+  return runDownloadCommand(f, { forPhone: true });
 }
 
 // A phone copy's episode name: the library's, else what the server sent along (the file may be gone, or still on its way).
@@ -5077,9 +5080,10 @@ function refreshCommandViews() {
 }
 const commandStep = (cmd) => (/^(Starting|Startar)/.test(cmd?.job?.step || '') ? T('Adding…') : T('Finding the best copy…'));
 
-async function runDownloadCommand(body) {
+async function runDownloadCommand(body, { forPhone = false } = {}) { // forPhone: only for a phone copy, so it doesn't stay on the server
   const key = commandKey(body);
   if (downloadCommands.get(key)?.busy) return downloadCommands.get(key);
+  if (forPhone) body = { ...body, forPhone };
   const cmd = { body, busy: true, job: null, error: null };
   downloadCommands.set(key, cmd);
   refreshCommandViews();

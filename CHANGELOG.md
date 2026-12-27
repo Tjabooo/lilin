@@ -6,6 +6,7 @@ All notable changes to Lilin. Versions follow [Semantic Versioning](https://semv
 
 ### Added
 - Books: kept books open offline in the real reader, with search, highlights, bookmarks and reading time that sync later.
+- Download to phone: with `DELETE_AFTER_PHONE=1`, a title fetched only for a phone copy is deleted from the server once the copy is on the phone.
 
 ### Changed
 - Books is no longer marked Beta.

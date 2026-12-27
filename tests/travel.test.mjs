@@ -347,3 +347,42 @@ test('a save is whole once an answer carries the last byte', () => {
   assert.equal(sendsTheEnd(get('bytes=40000000-'), size), false, 'nothing left to send');
   assert.equal(sendsTheEnd({ method: 'HEAD', headers: {} }, size), false);
 });
+
+test('a video fetched for phones only is done with once every copy of it is saved', async (t) => {
+  const dir = tmp(), src = path.join(dir, 'ep.mkv'), MIN = 60_000;
+  fs.writeFileSync(src, 'x');
+  let now = 1_700_000_000_000;
+  const store = new TravelStore({ dataDir: dir, dir: path.join(dir, 'travel'), now: () => now, resolve: async () => ({ source: src, subs: [] }) });
+  store.drain = async () => {};
+  t.after(() => { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const ep = { tmdbId: 7, show: 'show', season: 1, episode: 2, title: 'Show S01 E02' };
+  const land = async (user, quality) => {
+    const wait = store.waitsFor(user).find((w) => w.quality === quality);
+    const [row] = await store.request(user, [{ kind: 'lib', id: 'ep', wait }], quality);
+    store.dropWait(wait);
+    return row;
+  };
+  store.wait(1, { ...ep, phoneOnly: true }, 'small');
+  assert.equal(store.phoneOnlyWait({ tmdbId: 7, season: 1, episode: 2 }), true);
+  assert.equal(store.phoneOnlyWait({ tmdbId: 7, season: 1, episode: 3 }), false);
+  store.wait(2, { ...ep, phoneOnly: true }, 'standard');
+  const asked = now, one = await land(1, 'small');
+  assert.equal(one.phone_only, 1);
+  now += MIN; store.markDownloaded(1, one.copy_key);
+  assert.deepEqual(store.phoneOnlyDone(0), [], 'started, not finished');
+  store.markSaved(1, one.copy_key);
+  assert.deepEqual(store.phoneOnlyDone(0), [], 'someone still waits for a copy of it');
+  const two = await land(2, 'standard');
+  assert.deepEqual(store.phoneOnlyDone(0), [], 'and theirs isn’t saved');
+  now += MIN; store.markSaved(2, two.copy_key);
+  assert.deepEqual(store.phoneOnlyDone(), [], 'the phone still fetches subtitles');
+  now += 11 * MIN;
+  assert.deepEqual(store.phoneOnlyDone(), [{ kind: 'lib', id: 'ep', title: one.title, users: [1, 2], askedAt: asked }]);
+  // One of them pressed Download as well: only the other one's is for the phone, and the server sees who holds it.
+  store.keepOnServer(1, { tmdbId: 7, season: 1, episodes: [3] });
+  assert.deepEqual(store.phoneOnlyDone()[0].users, [1, 2], 'another episode');
+  store.keepOnServer(1, { tmdbId: 7, season: 1 });
+  assert.deepEqual(store.phoneOnlyDone()[0].users, [2]);
+  store.settlePhoneOnly('lib', 'ep');
+  assert.deepEqual(store.phoneOnlyDone(), []);
+});

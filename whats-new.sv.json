@@ -1,4 +1,13 @@
 {
+  "2026-12-27-phone-only": {
+    "title": "Nedladdningar bara till telefonen",
+    "items": {
+      "Phone downloads don’t fill up the server": {
+        "title": "Det du laddar ner till telefonen fyller inte servern",
+        "text": "Välj Ladda ner till telefonen på något som inte finns i Lilin, så hämtas det nu bara till din telefon: när det är sparat där försvinner videon från servern. Den blir kvar om någon annan har den, om någon har börjat titta på den eller om du också trycker på Ladda ner."
+      }
+    }
+  },
   "2026-12-26-offline-names": {
     "title": "Sparade avsnitt visar vilket det är",
     "items": {

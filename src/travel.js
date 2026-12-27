@@ -238,6 +238,11 @@ export class TravelStore {
     try { this.db.exec('ALTER TABLE travel_wait ADD COLUMN told INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
     // Carry a reservation through to the real file, including across a reload or a server handover.
     if (!this.db.prepare('PRAGMA table_info(travel)').all().some((c) => c.name === 'wait_ref')) this.db.exec('ALTER TABLE travel ADD COLUMN wait_ref TEXT');
+    // phone_only: the video was fetched for this phone copy and nothing else, so it leaves the server once the copy is on
+    // the phone (saved_at: when its last byte had gone out). See phoneOnlyDone.
+    for (const add of ['travel_wait ADD COLUMN phone_only INTEGER NOT NULL DEFAULT 0', 'travel ADD COLUMN phone_only INTEGER NOT NULL DEFAULT 0', 'travel ADD COLUMN saved_at INTEGER']) {
+      try { this.db.exec(`ALTER TABLE ${add}`); } catch { /* already there */ }
+    }
     fs.mkdirSync(dir, { recursive: true });
     this.cleanTemps();
   }
@@ -314,9 +319,9 @@ export class TravelStore {
       if (it.dub) { try { dub = hasEnglishAudio((await probe(source)).streams); } catch { /* unreadable: plain copy */ } }
       const key = TravelStore.keyFor(source, quality, dub);
       const title = String(it.title || path.basename(source, path.extname(source))).replace(/\s+/g, ' ').trim().slice(0, 160);
-      this.db.prepare(`INSERT INTO travel (user_id, kind, media_id, quality, title, copy_key, requested_at, dub, wait_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, kind, media_id, quality) DO UPDATE SET title = excluded.title, copy_key = excluded.copy_key, requested_at = excluded.requested_at, dub = excluded.dub, wait_ref = COALESCE(excluded.wait_ref, travel.wait_ref)`)
-        .run(userId, it.kind, it.id, quality, title, key, this.now(), dub ? 1 : 0, it.wait ? JSON.stringify(TravelStore.waitRef(it.wait)) : null);
+      this.db.prepare(`INSERT INTO travel (user_id, kind, media_id, quality, title, copy_key, requested_at, dub, wait_ref, phone_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, kind, media_id, quality) DO UPDATE SET title = excluded.title, copy_key = excluded.copy_key, requested_at = excluded.requested_at, dub = excluded.dub, wait_ref = COALESCE(excluded.wait_ref, travel.wait_ref), phone_only = MAX(excluded.phone_only, travel.phone_only)`)
+        .run(userId, it.kind, it.id, quality, title, key, this.now(), dub ? 1 : 0, it.wait ? JSON.stringify(TravelStore.waitRef(it.wait)) : null, it.wait?.phone_only ? 1 : 0);
       this.failed.delete(key); // asking again retries
       if (!this.ready(key)) this.enqueue({ key, kind: it.kind, id: it.id, quality, title, dub });
       out.push(this.row(userId, it.kind, it.id, quality));
@@ -336,16 +341,16 @@ export class TravelStore {
     return this.db.prepare('SELECT * FROM travel_wait WHERE user_id = ? ORDER BY requested_at DESC').all(userId);
   }
   allWaits() { return this.db.prepare('SELECT * FROM travel_wait ORDER BY requested_at').all(); }
-  wait(userId, { tmdbId = null, show, season, episode, title }, quality) {
+  wait(userId, { tmdbId = null, show, season, episode, title, phoneOnly = false }, quality) {
     if (!validQuality(quality)) throw Object.assign(new Error('Choose a size.'), { status: 400 });
     const have = this.db.prepare('SELECT (SELECT COUNT(*) FROM travel WHERE user_id = ?) + (SELECT COUNT(*) FROM travel_wait WHERE user_id = ?) AS n').get(userId, userId).n;
     if (have >= MAX_PER_PERSON) {
       throw Object.assign(new Error(`You can keep ${MAX_PER_PERSON} phone copies at a time. Remove some you’ve finished with first.`), { status: 409 });
     }
     const name = String(title || show).replace(/\s+/g, ' ').trim().slice(0, 160);
-    this.db.prepare(`INSERT INTO travel_wait (user_id, tmdb_id, show, season, episode, quality, title, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (user_id, show, season, episode, quality) DO UPDATE SET title = excluded.title, tmdb_id = excluded.tmdb_id, requested_at = excluded.requested_at, told = 0`)
-      .run(userId, tmdbId, show, season, episode, quality, name, this.now());
+    this.db.prepare(`INSERT INTO travel_wait (user_id, tmdb_id, show, season, episode, quality, title, requested_at, phone_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, show, season, episode, quality) DO UPDATE SET title = excluded.title, tmdb_id = excluded.tmdb_id, requested_at = excluded.requested_at, told = 0, phone_only = MAX(excluded.phone_only, travel_wait.phone_only)`)
+      .run(userId, tmdbId, show, season, episode, quality, name, this.now(), phoneOnly ? 1 : 0);
   }
   toldWait(row) {
     this.db.prepare('UPDATE travel_wait SET told = 1 WHERE user_id = ? AND show = ? AND season = ? AND episode = ?').run(row.user_id, row.show, row.season, row.episode);
@@ -366,6 +371,48 @@ export class TravelStore {
 
   markDownloaded(userId, key) {
     this.db.prepare('UPDATE travel SET downloaded_at = ? WHERE user_id = ? AND copy_key = ?').run(this.now(), userId, key);
+  }
+
+  // All of it has gone out to their device (server.js logSaving).
+  markSaved(userId, key) {
+    this.db.prepare('UPDATE travel SET saved_at = ? WHERE user_id = ? AND copy_key = ?').run(this.now(), userId, key);
+  }
+
+  // ---- Fetched for a phone and nothing else (DELETE_AFTER_PHONE, Oliver 2026-12-27) ----
+  // Is someone already waiting for this one for their phone only? Then its download doesn't make it a library title.
+  phoneOnlyWait({ tmdbId, season, episode }) {
+    return Boolean(tmdbId && this.db.prepare('SELECT 1 FROM travel_wait WHERE phone_only = 1 AND tmdb_id = ? AND season = ? AND episode = ? LIMIT 1').get(tmdbId, season, episode));
+  }
+  // They pressed Download on it as well: it stays, like anything else they download. episodes null = the whole season.
+  keepOnServer(userId, { tmdbId, season = -1, episodes = null }) {
+    const hit = (s, e) => s === season && (!episodes?.length || episodes.includes(e));
+    for (const w of this.db.prepare('SELECT * FROM travel_wait WHERE user_id = ? AND phone_only = 1 AND tmdb_id = ?').all(userId, tmdbId)) {
+      if (hit(w.season, w.episode)) this.db.prepare('UPDATE travel_wait SET phone_only = 0 WHERE user_id = ? AND show = ? AND season = ? AND episode = ?').run(userId, w.show, w.season, w.episode);
+    }
+    for (const r of this.db.prepare('SELECT * FROM travel WHERE user_id = ? AND phone_only = 1').all(userId)) {
+      const ref = JSON.parse(r.wait_ref || '{}');
+      if (ref.tmdbId === tmdbId && hit(ref.season, ref.episode)) this.settlePhoneOnly(r.kind, r.media_id, userId);
+    }
+  }
+  // Decided, one way or the other: not looked at again.
+  settlePhoneOnly(kind, id, userId = null) {
+    this.db.prepare('UPDATE travel SET phone_only = 0 WHERE kind = ? AND media_id = ? AND (? IS NULL OR user_id = ?)').run(kind, id, userId, userId);
+  }
+  // Videos whose every phone copy has been on its phone for graceMs (it still fetches subtitles and the intro's place
+  // just after): [{ kind, id, title, users: who had it fetched, askedAt }]. Not while any copy of it is unsaved or still
+  // waited for. A delete that keeps failing is given up after a day: the ordinary clean-up takes it.
+  phoneOnlyDone(graceMs = 10 * 60_000) {
+    const now = this.now(), out = [];
+    for (const { kind, media_id: id } of this.db.prepare('SELECT DISTINCT kind, media_id FROM travel WHERE phone_only = 1').all()) {
+      const rows = this.db.prepare('SELECT * FROM travel WHERE kind = ? AND media_id = ?').all(kind, id);
+      if (!rows.every((r) => r.saved_at >= r.requested_at)) continue;
+      const last = Math.max(...rows.map((r) => r.saved_at));
+      if (now - last < graceMs || now - last > DAY) continue;
+      const mine = rows.filter((r) => r.phone_only), refs = mine.map((r) => JSON.parse(r.wait_ref || '{}'));
+      if (refs.some((ref) => this.db.prepare('SELECT 1 FROM travel_wait WHERE tmdb_id = ? AND season = ? AND episode = ? LIMIT 1').get(ref.tmdbId ?? null, ref.season ?? null, ref.episode ?? null))) continue;
+      out.push({ kind, id, title: mine[0].title, users: [...new Set(mine.map((r) => r.user_id))], askedAt: Math.min(...refs.map((ref) => ref.at || 0)) });
+    }
+    return out;
   }
 
   // The person's row for a copy key (downloads are only for copies you asked for).

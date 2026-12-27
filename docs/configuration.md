@@ -204,6 +204,7 @@ the CPU. See [hardware-acceleration.md](hardware-acceleration.md).
 | `CLEANUP_UNOPENED_EPISODES` | `0` | `1`: a show someone watches only holds on to the episodes that have been opened and the next few after each viewer's place (as many as `KEEP_AHEAD_EPISODES`, at least 3). Unopened ones past that go once they're older than `CLEANUP_MIN_AGE_DAYS`; keep-ahead fetches them again as people get there. |
 | `MOVIE_PARK_HOURS` | `0` | A film someone started that nobody has played for this many hours leaves the disk; each person's place is kept, their Continue watching card stays, and Play now fetches it again from that place. `0` = off. |
 | `DELETE_FINISHED` | `0` | `1`: a film or episode leaves the disk 10 minutes after the person who downloaded it finishes it (or marks it watched), unless someone else is partway through it or it was copied in by hand. |
+| `DELETE_AFTER_PHONE` | `0` | `1`: a film or episode that wasn't on the server when someone pressed **Download to phone** is fetched for the phone only. It is deleted from the server 10 minutes after every phone copy of it has been saved, unless someone else has it, someone started watching it, or it was downloaded the usual way as well. The phone copy itself stays for `TRAVEL_KEEP_DAYS`. |
 
 ### Making room for downloads
 

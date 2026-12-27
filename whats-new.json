@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-27-phone-only",
+    "date": "2026-12-27",
+    "title": "Downloads just for your phone",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Phone downloads don’t fill up the server",
+        "text": "Pick Download to phone on something Lilin doesn’t have, and it’s now fetched for your phone only: once it’s saved there, the video leaves the server. It stays if someone else has it, if someone has started watching it, or if you press Download on it too."
+      }
+    ]
+  },
+  {
     "id": "2026-12-26-offline-names",
     "date": "2026-12-26",
     "title": "Saved episodes say which one they are",
