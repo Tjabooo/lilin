@@ -2075,6 +2075,8 @@ export default {
   "since {0}": "sedan {0}",
   "Paused for {0}": "Pausad i {0}",
   "No signal for {0}": "Ingen signal på {0}",
+  "On a TV · {0}": "På en TV · {0}",
+  "Phone quiet for {0}": "Mobilen tyst i {0}",
   "watching for {0}": "har tittat i {0}",
   // Activity → Reading now (owners): the comic or book someone has open
   "No page turned in {0}": "Ingen sida vänd på {0}",

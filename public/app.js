@@ -7316,7 +7316,8 @@ let lastPush = 0;
 // For Activity's "Watching now" (owners): paused or not, and the speed, so the page can count the time on by itself.
 // closing: the last save as the player closes (after the exit), which mustn't put them back on "Watching now".
 const nowFacts = () => (current?.exitReported ? { closing: true }
-  : { paused: video.paused || undefined, rate: video.playbackRate !== 1 ? video.playbackRate : undefined });
+  : { paused: video.paused || undefined, rate: video.playbackRate !== 1 ? video.playbackRate : undefined,
+    tv: audioCasting() ? (hasAirPlay ? 'airplay' : 'cast') : undefined }); // on a TV: AirPlay or Chromecast
 // Why a video counts as finished, or null: Next episode was pressed, the credits card / Up next shows (closing the
 // player or the app at the credits counts as watched, even with long credits left), under 90 s are left, or 90 % is played.
 function finishedWhy(s) {
@@ -14353,6 +14354,7 @@ function endTags(l, m, tag) {
     return [span && tag(span), ms != null && tag(lagSpan(ms), T('How long this sitting ran, first page to last')), where && tag(where)].filter(Boolean);
   }
   if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]), null, w === 'auto' ? '' : ' is-minor')), skippedTag(m, tag)].filter(Boolean);
+  if (l.action === 'cast') return TV_WAY[m.via] ? [tag(TV_WAY[m.via])] : [];
   if (l.action === 'offline') return m.size ? [tag(T(m.size))] : []; // Small / Standard / Full quality
   if (l.action === 'rewind') return [tag(fmtTime(m.time || 0)), m.episodes > 0 && tag(m.episodes === 1 ? T('1 episode un-watched') : T('{0} episodes un-watched', m.episodes))].filter(Boolean); // doze
   if (l.action === 'search' && Number.isFinite(m.results)) {
@@ -14459,6 +14461,7 @@ const minsText = (ms) => {
   const m = Math.floor(ms / 60000);
   return m < 1 ? T('under a minute') : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
+const TV_WAY = { airplay: 'AirPlay', cast: 'Chromecast' }; // playing on a TV from their own device
 function watchingNow(peopleList) {
   const list = peopleList.filter((p) => p.now);
   if (!list.length) return null;
@@ -14477,6 +14480,7 @@ function watchingNow(peopleList) {
           h('span', { class: 'act-now-who' }, personName(p)),
           h('span', { class: 'act-now-state' }),
           n.live && h('span', { class: 'act-tag' }, T('Live')),
+          TV_WAY[n.tv] && h('span', { class: 'act-tag' }, T('On a TV · {0}', TV_WAY[n.tv])),
           n.rate && n.rate !== 1 && h('span', { class: 'act-tag' }, `×${n.rate}`)),
         h('span', { class: 'act-now-title' }, activityTitle(n.title)),
         !n.live && n.duration > 0 && h('span', { class: 'act-now-bar', 'aria-hidden': 'true' }, h('i', {})),
@@ -14543,7 +14547,9 @@ function tickWatchingNow() {
     const st = nowState(n, at);
     el.dataset.state = st.kind;
     el.querySelector('.act-now-state').textContent = st.kind === 'playing' ? T('Playing')
-      : st.kind === 'paused' ? T('Paused for {0}', minsText(at - (n.pausedAt || n.at))) : T('No signal for {0}', minsText(at - n.at));
+      : st.kind === 'paused' ? T('Paused for {0}', minsText(at - (n.pausedAt || n.at)))
+      : n.tv ? T('Phone quiet for {0}', minsText(at - n.at)) // a locked phone stops reporting while the TV plays on
+      : T('No signal for {0}', minsText(at - n.at));
     const time = el.querySelector('.act-now-time');
     if (n.live) time.textContent = T('watching for {0}', minsText(at - n.since));
     else if (n.duration > 0) {
@@ -14566,7 +14572,7 @@ function activitySignature() {
 let activityShape = '';
 function activityShapeOf() {
   const { serverNow, people, ...a } = state.activity || {};
-  const who = (people || []).map((p) => [p.user, p.id, p.name, p.avatar, p.now?.title, p.now?.live, p.now?.rate, p.now?.duration > 0, p.now?.since,
+  const who = (people || []).map((p) => [p.user, p.id, p.name, p.avatar, p.now?.title, p.now?.live, p.now?.tv, p.now?.rate, p.now?.duration > 0, p.now?.since,
     p.reading?.title, p.reading?.kind, p.reading?.since, p.reading && (p.reading.pages > 0 || p.reading.percent != null)]);
   return JSON.stringify([a, who, state.activityView, state.activityError, state.activityFilter, state.activityPerson, pageFilters.activity]);
 }

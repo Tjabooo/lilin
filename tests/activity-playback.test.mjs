@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initActivity, record, report, cleanMeta } from '../src/activity.js';
+import { initActivity, seen, playing, record, report, cleanMeta } from '../src/activity.js';
 
 const req = (email) => ({ headers: { 'cf-access-authenticated-user-email': email, 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/605.1' } });
 
@@ -40,4 +40,24 @@ test('meta from a client stays small: known-short keys, finite numbers, short st
   assert.equal(big.why.length, 40);
   assert.equal(big.time, 12.3);
   assert.equal(cleanMeta({ why: 'a\u0000b\nc' }).why, 'abc');
+});
+
+test('AirPlay and Chromecast: marked on Watching now, one line in the feed however often Safari reports it', () => {
+  initActivity({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-activity-tv-')) });
+  const eva = req('eva@example.test');
+  seen(eva);
+  const save = (time, tv) => playing(eva, { ref: 'lib:heat', title: 'Heat (1995)', time, duration: 10200, tv });
+  const now = () => report({ user: 'eva@example.test' }).people.find((p) => p.user === 'eva@example.test')?.now;
+  const casts = () => report({ user: 'eva@example.test' }).events.filter((e) => e.action === 'cast');
+  save(10);
+  assert.equal(now().tv, undefined);
+  save(25, 'airplay');
+  assert.equal(now().tv, 'airplay');
+  save(26); save(27, 'airplay'); // off and on again for a new source
+  assert.deepEqual(casts().map((e) => [e.detail, e.meta.via]), [['Heat (1995)', 'airplay']]);
+  save(40);
+  assert.equal(now().tv, undefined, 'back on the phone');
+  save(50, 'fridge');
+  assert.equal(now().tv, undefined, 'only what the player can say');
+  assert.equal(casts().length, 1);
 });

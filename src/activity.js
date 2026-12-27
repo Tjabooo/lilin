@@ -151,10 +151,11 @@ export function seen(req) {
 const PLAYING_FOR = 20 * 60000;      // playing, but no save for this long: gone (closed the app, phone locked)
 const PAUSED_FOR = 2 * 3600 * 1000;  // paused this long: gone
 const CLOSED_FOR = 60000;            // the player said it was closing; its own exit line normally lands within a second
+const TV_WAYS = new Set(['airplay', 'cast']);
 let sweeper = null;
 let nowDirty = false;
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v) * 10) / 10 : null);
-export function playing(req, { ref = '', title, titleKey = null, time, duration, paused = false, live = false, rate = 1 }) {
+export function playing(req, { ref = '', title, titleKey = null, time, duration, paused = false, live = false, rate = 1, tv = null }) {
   if (!title || untraced(req)) return;
   const user = userOf(req);
   const at = Date.now();
@@ -166,11 +167,15 @@ export function playing(req, { ref = '', title, titleKey = null, time, duration,
   const back = leftPlaying.get(`${user}\n${ref}`);
   if (was && !same && videoKey(was.title) !== videoKey(title)) leftPlaying.set(`${user}\n${was.ref}`, was);
   leftPlaying.delete(`${user}\n${ref}`);
+  // On a TV from their phone or browser (the player's own AirPlay / Chromecast button): marked on the card, and one line in
+  // the feed as it starts. Safari says off and on again for every new source, hence the quiet time.
+  const onTv = TV_WAYS.has(tv) ? tv : null;
+  if (onTv && !(same && was.tv)) record(req, 'cast', title, { quietMs: 3 * 3600 * 1000, meta: { via: onTv } });
   nowPlaying.set(user, {
     ref: String(ref).slice(0, 300), title: String(title).slice(0, 300), titleKey: titleKey || (same ? was.titleKey : null), time: num(time) ?? 0, duration: num(duration),
     paused: isPaused, live: Boolean(live), rate: num(rate) > 0 && num(rate) <= 16 ? num(rate) : 1, at,
     since: same ? was.since : back ? back.since : at, pausedAt: isPaused ? (same && was.paused ? was.pausedAt : at) : null,
-    device: deviceOf(req), location: locationOf(req),
+    device: deviceOf(req), location: locationOf(req), ...(onTv ? { tv: onTv } : {}),
   });
   nowDirty = true;
 }

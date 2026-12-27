@@ -6876,7 +6876,7 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped, shuffle, touch, rest, screen, mbps } = await readJson(req);
+      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, tv, closing, skipped, shuffle, touch, rest, screen, mbps } = await readJson(req);
       const shuffled = shuffle === true; // queue: played by Shuffle (watched as usual, but the show's place never moves back)
       // 90 % in (FINISHED_SHARE) is a finished save, whichever app sent it. Autoplay nobody touched still isn't.
       const nearEnd = !onAir && !auto && sentTime != null && Number(duration) > 0 && Number(sentTime) / Number(duration) >= FINISHED_SHARE;
@@ -6905,7 +6905,7 @@ async function handleApi(req, res, url) {
         const known = activity.playingTitle(req, String(ref || ''));
         (known ? Promise.resolve(known) : playedTitle({ kind, id, about })).then((title) => activity.playing(req, {
           ref: String(ref || ''), title, titleKey: social.validTitleKey(about?.titleKey) ? about.titleKey : null,
-          time: secondsOrNull(time), duration: secondsOrNull(duration), paused, live: Boolean(onAir), rate,
+          time: secondsOrNull(time), duration: secondsOrNull(duration), paused, live: Boolean(onAir), rate, tv, // tv: airplay | cast, playing on a TV from this device
         })).catch(() => {});
       } else if (finishWhy || Number(watched) > 0) activity.stoppedPlaying(req, String(ref || ''));
       if (!onAir && time == null && (finishWhy || (why == null && Number(watched) > 0))) {
