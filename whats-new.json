@@ -12,6 +12,18 @@
     ]
   },
   {
+    "id": "2026-12-27-offline-touch",
+    "date": "2026-12-27",
+    "title": "Saved videos behave under your fingers",
+    "items": [
+      {
+        "kind": "fix",
+        "title": "No more zooming by accident",
+        "text": "In saved videos on iPhone and iPad, double tapping to skip no longer zooms the page in, and holding for 2× no longer brings up the magnifying glass. Open Lilin once with internet to get it."
+      }
+    ]
+  },
+  {
     "id": "2026-12-27-phone-only",
     "date": "2026-12-27",
     "title": "Downloads just for your phone",

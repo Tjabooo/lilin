@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as accounts from '../src/accounts.js';
 import sv from '../public/i18n-sv.js';
 import {
-  HOLD_RATE, HOLD_MS, holdStep, createHoldSpeed,
+  HOLD_RATE, HOLD_MS, holdStep, createHoldSpeed, createTouchGuard, QUICK_MS,
   episodeMap, mapLabel, segmentAt, legendOf, mapSummary, createSeekMap, MAP_MIN, AFTER_MIN,
   pictureBox, AMBIENT, averageColor, edgeColors, colorsDiffer, ambientBars, ambientBackground, createAmbient,
 } from '../public/player-qol.js';
@@ -146,6 +146,41 @@ test('hold for 2× on iOS: the touch is refused (no magnifier), a tap still clic
   assert.equal(touch(80, { pressable: true }).refused, false, 'buttons keep their own taps');
   assert.equal(touch(80, { x: 5 }).refused, false, 'the edge stays the phone’s swipe back');
   assert.equal(clicks.length, 2);
+});
+
+test('the player’s touches on iOS: quick taps on a button all count and never zoom the page, two fingers neither', () => {
+  const host = el('div'), win = el('window'), doc = el('document');
+  win.innerWidth = 400; win.visualViewport = Object.assign(el('vv'), { scale: 1 });
+  let clock = 1000, clicks = 0, unzoomed = 0;
+  const button = { click: () => { clicks++; }, contains: (x) => x === button };
+  doc.elementFromPoint = (x) => (x < 200 ? button : null);
+  createTouchGuard({ host, now: () => clock, doc, win, ios: true, unzoom: () => { unzoomed++; } });
+  const touch = (what, { x = 100, to = x, wait = 1000, fingers = 1, defaultPrevented = false } = {}) => {
+    clock += wait;
+    let refused = false;
+    const at = (clientX) => ({ identifier: 3, clientX, clientY: 50 });
+    host.emit('touchstart', { target: { closest: (s) => (s === what ? button : null) }, cancelable: true, defaultPrevented, touches: Array(fingers).fill(at(x)), preventDefault: () => { refused = true; } });
+    host.emit('touchend', { changedTouches: [at(to)] });
+    return refused;
+  };
+  assert.equal(touch('button'), false, 'a first tap is the browser’s own');
+  assert.equal(touch('button', { wait: QUICK_MS - 100 }), true);
+  assert.equal(touch('button', { wait: 150 }), true);
+  assert.equal(clicks, 2, 'the refused ones are clicked by hand');
+  touch('button', { wait: 150, to: 300 });
+  assert.equal(clicks, 2, 'let go beside the button: no click');
+  assert.equal(touch('button'), false, 'later again: an ordinary tap');
+  assert.equal(touch(null, { defaultPrevented: true }), false, 'the picture looks after itself');
+  assert.equal(touch('button', { wait: 150 }), true, 'but its tap counts as the first of two');
+  assert.equal(touch('.cc-menu', { wait: 100 }), false, 'the menu still scrolls');
+  assert.equal(touch('.seek', { x: 5 }), true);
+  assert.equal(touch(null), true, 'the title and the times: no magnifier');
+  assert.equal(touch(null, { x: 5 }), false, 'the edge stays the phone’s swipe back');
+  assert.equal(touch('button', { fingers: 2 }), true, 'no pinching the page');
+  win.visualViewport.emit('resize');
+  assert.equal(unzoomed, 0);
+  win.visualViewport.scale = 1.8; win.visualViewport.emit('resize');
+  assert.equal(unzoomed, 1, 'zoomed all the same: straight back');
 });
 
 test('hold for 2×: a tap, a drift, a button or a paused video never start it', (t) => {

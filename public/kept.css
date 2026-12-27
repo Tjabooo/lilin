@@ -21,3 +21,7 @@
 .kv-drop.sure { color: var(--bulb-ink); }
 .kv-empty { margin: 0; color: var(--dust); font-size: 16px; line-height: 1.5; }
 :is(.kv-home, .kv-open, .kv-drop):focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+/* The player's touches are its own: quick taps on the buttons or two fingers never zoom the page, a long press selects nothing. */
+#kept { touch-action: manipulation; }
+.player { touch-action: pan-x pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.kv-open, .kv-drop { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

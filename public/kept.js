@@ -6,7 +6,7 @@ import { T, lang, locale, translatePage } from './i18n.js';
 import { subLook } from './player-comfort.js';
 import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, moreBelow, LOOK_KEYS } from './player-subs.js';
 import { offsetCues } from './watch-sync.js';
-import { createHoldSpeed, createSeekMap } from './player-qol.js';
+import { createHoldSpeed, createSeekMap, createTouchGuard } from './player-qol.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js';
 import { isNextEpisodeTime, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN } from './player-next.js';
 import { titleParts, episodeLines, nextKept } from './kept-next.js';
@@ -114,7 +114,7 @@ function open(key) {
   const { name, ep: number } = titleParts(entry.title), ep = [number, episodeLines(entry.title, entry.name)?.name].filter(Boolean).join(' · ');
   $('player-name').textContent = name; $('player-ep').textContent = ep; $('player-ep').hidden = !ep;
   document.title = entry.title || 'Lilin';
-  errorEl.hidden = true; player.hidden = false; $('kept').hidden = true; document.body.classList.add('in-player');
+  errorEl.hidden = true; player.hidden = false; $('kept').hidden = true; document.body.classList.add('in-player'); unzoom();
   updateTime(); updatePlay(); drawCues(h, subsEl, []); showUi(); setSpinner(true);
   zoom.forTitle(ep ? `kept:${name}` : `kept:${key}`); // a show's size carries over to its next episodes
   const f = files.get(key);
@@ -309,10 +309,11 @@ function showTip(x) {
   seekTip.style.left = `${left}px`; seekTip.style.setProperty('--caret', `${Math.max(-half + 12, Math.min(half - 12, at - left))}px`);
 }
 seekEl.addEventListener('pointerdown', (e) => {
-  if (!(video.duration > 0)) return;
+  if (!(video.duration > 0) || !e.isPrimary) return; // a second finger doesn't move it
   seekEl.setPointerCapture(e.pointerId); seeking = timeAt(e.clientX); seekEl.classList.add('is-dragging'); showTip(e.clientX); updateTime();
 });
 seekEl.addEventListener('pointermove', (e) => {
+  if (!e.isPrimary) return;
   if (seeking != null) { seeking = timeAt(e.clientX); updateTime(); }
   if (seeking != null || e.pointerType === 'mouse') showTip(e.clientX);
 });
@@ -321,8 +322,8 @@ function endSeek(apply) {
   if (apply) video.currentTime = seeking;
   seeking = null; seekEl.classList.remove('is-dragging'); seekTip.hidden = true; updateTime(); showUi();
 }
-seekEl.addEventListener('pointerup', () => { endSeek(true); savePlace(); });
-seekEl.addEventListener('pointercancel', () => endSeek(false));
+seekEl.addEventListener('pointerup', (e) => { if (e.isPrimary) { endSeek(true); savePlace(); } });
+seekEl.addEventListener('pointercancel', (e) => { if (e.isPrimary) endSeek(false); });
 seekEl.addEventListener('pointerleave', () => { if (seeking == null) seekTip.hidden = true; });
 
 // iOS ignores volume set by a page (the side buttons are the volume), so it only gets mute.
@@ -368,6 +369,14 @@ updateFullscreen(); fsBtn.addEventListener('click', toggleFullscreen);
 
 const hold = createHoldSpeed({ h, video, stage, host: player, onTap: () => { toggle(true); showUi(); },
   can: () => Boolean(cur) && !video.paused && !video.ended && video.playbackRate > 0 && seeking == null && menu.hidden });
+// A page that got zoomed in leaves no way out in the player (its touches are Lilin's): naming the size again resets it.
+const viewport = document.querySelector('meta[name=viewport]'), ownSize = viewport.content;
+function unzoom() {
+  if (!(visualViewport?.scale > 1.01)) return;
+  viewport.content = `${ownSize}, minimum-scale=1, user-scalable=no`;
+  setTimeout(() => { viewport.content = ownSize; }, 300);
+}
+createTouchGuard({ host: player, unzoom });
 const zoom = createPictureZoom({ h, video, stage, host: player, onChange: layoutSubs });
 
 // ---------- Skip intro, Skip recap and the next episode ----------

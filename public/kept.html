@@ -16,6 +16,10 @@
   <link rel="stylesheet" href="/kept/phase.css">
   <link rel="stylesheet" href="/kept/kept.css">
   <script>
+    // As index.html: an iPhone or iPad doesn't zoom the page in by itself.
+    if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover';
+    }
     if (/\bFirefox\//.test(navigator.userAgent)) document.documentElement.classList.add('no-glass');
     document.documentElement.dataset.skin = 'phase';
     // The theme picked in Settings (the same copy index.html applies), so this page matches the app.

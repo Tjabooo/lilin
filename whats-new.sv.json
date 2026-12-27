@@ -8,6 +8,15 @@
       }
     }
   },
+  "2026-12-27-offline-touch": {
+    "title": "Sparade videor lyder fingrarna",
+    "items": {
+      "No more zooming by accident": {
+        "title": "Ingen oavsiktlig zoom längre",
+        "text": "I sparade videor på iPhone och iPad zoomar sidan inte längre in när du dubbeltrycker för att hoppa, och förstoringsglaset dyker inte upp när du håller för 2×. Öppna Lilin en gång med internet för att få det."
+      }
+    }
+  },
   "2026-12-27-phone-only": {
     "title": "Nedladdningar bara till telefonen",
     "items": {

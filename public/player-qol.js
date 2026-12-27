@@ -173,6 +173,37 @@ export function createHoldSpeed({ h, video, stage, host, can = () => true, onTap
   };
 }
 
+// iPhone and iPad: the page's own zoom and the text magnifier, everywhere in the player that isn't the picture (createHoldSpeed
+// has that one). Quick taps on a button (skip, skip, skip) count as the phone's double tap, and a tap followed by a
+// hold as "select this text"; refusing the second touch stops both, and the button gets its click by hand.
+// deps: host (the player), seek and menu (selectors: the bar is dragged, the menu scrolls), unzoom() → put the page back to its own size.
+export const QUICK_MS = 500; // a touch this soon after the last one may be the phone's double tap
+export function createTouchGuard({ host, seek = '.seek', menu = '.cc-menu', unzoom = () => {}, now = () => Date.now(),
+  doc = globalThis.document, win = globalThis.window, ios = Boolean(globalThis.CSS?.supports?.('-webkit-touch-callout', 'none')) }) {
+  if (!ios) return;
+  let last = -Infinity, press = null; // press: { id, button }, a button whose touch was refused
+  for (const ev of ['gesturestart', 'gesturechange']) host.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  host.addEventListener('touchstart', (e) => {
+    const quick = now() - last < QUICK_MS, t = e.touches[0], on = (s) => e.target.closest?.(s);
+    last = now(); press = null;
+    if (!e.cancelable || e.defaultPrevented) return; // the picture's own touches are refused already
+    if (e.touches.length > 1) { e.preventDefault(); return; } // a second finger would pinch the page
+    if (on(menu) || on('input, a')) return;
+    const button = on('button');
+    if (button) { if (quick) { e.preventDefault(); press = { id: t.identifier, button }; } return; }
+    if (on(seek) || (t.clientX >= EDGE && t.clientX <= win.innerWidth - EDGE)) e.preventDefault();
+  }, { passive: false });
+  host.addEventListener('touchend', (e) => {
+    const p = press, t = [...e.changedTouches].find((c) => c.identifier === p?.id);
+    if (!p || !t) return;
+    press = null;
+    if (p.button.contains(doc.elementFromPoint(t.clientX, t.clientY))) p.button.click();
+  });
+  host.addEventListener('touchcancel', () => { press = null; });
+  // Zoomed in all the same (in the list, before the video opened): straight back.
+  win.visualViewport?.addEventListener('resize', () => { if (!host.hidden && win.visualViewport.scale > 1.01) unzoom(); });
+}
+
 // ---------- 3. The episode's map on the seek bar ----------
 export const MAP_MIN = 5; // seconds: shorter stretches aren't drawn
 const LATE_LOOKS = [1500, 4000, 10000, 25000]; // ms after a video opens that the map looks again by itself
