@@ -15,6 +15,10 @@
   "2026-12-28-fewer-freezes": {
     "title": "Färre stopp i videon",
     "items": {
+      "Subtitles that stopped early": {
+        "title": "Undertexter som tog slut för tidigt",
+        "text": "Om du ändrade undertexternas timing medan ett avsnitt fortfarande laddades ner kunde resten av raderna utebli för gott. Nu fortsätter de komma, och din timing behålls."
+      },
       "Smoother when the server is busy": {
         "title": "Jämnare när servern har mycket att göra",
         "text": "Konvertering och hämtning i bakgrunden kliver nu åt sidan så fort serverns disk blir överbelastad, i stället för först när din video redan har stannat."

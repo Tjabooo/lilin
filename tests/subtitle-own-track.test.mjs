@@ -87,6 +87,31 @@ test('a track read from a downloading file is read again once the download is co
   assert.ok(subsync.parseCues(fs.readFileSync(side, 'utf8')).length > 20);
 });
 
+test('the timing buttons during a download don’t stop the rest of the lines from coming (JJK E57)', { skip: !hasFfmpeg }, async () => {
+  for (const steps of [[-0.5, 0.5], [-0.5]]) {
+    const dir = setup();
+    const partial = makeVideo(dir, 'partial.mkv', srt(300).split('\n\n').slice(0, 20).join('\n\n'));
+    const side = path.join(dir, 'Film.en.srt');
+    await subsync.useOwnTrack(partial, side, 'en', { growing: true });
+    for (const s of steps) subsync.nudge(side, s);
+    const moved = steps.length === 1;
+    assert.equal(subsync.stateOf(side).growing, true, 'still read again after the buttons');
+    assert.equal(subsync.stateOf(side).state, moved ? 'synced' : 'trusted');
+    const final = makeVideo(dir, 'Film.mkv', srt(300));
+    assert.equal(await subsync.refreshOwnTrack(side, final, false), true);
+    const cues = subsync.parseCues(fs.readFileSync(side, 'utf8'));
+    assert.ok(cues.length > 20);
+    assert.equal(cues[0].start, moved ? 1.5 : 2, 'the viewer’s move is kept');
+    assert.equal(subsync.stateOf(side).growing, false);
+    if (moved) {
+      assert.equal(subsync.undoSync(side).state, 'trusted');
+      const back = subsync.parseCues(fs.readFileSync(side, 'utf8'));
+      assert.equal(back[0].start, 2);
+      assert.equal(back.length, cues.length, 'undo keeps the new lines');
+    }
+  }
+});
+
 test('a download made for another cut is swapped for an upload that fits', { skip: !hasFfmpeg }, async () => {
   const dir = setup();
   // The release has a Swedish track only, so the English download is checked against that.

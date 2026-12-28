@@ -144,9 +144,17 @@ export function undoSync(srt) {
   const backup = backupPath(srt);
   if (e?.state !== 'synced' || !fs.existsSync(backup)) throw Object.assign(new Error('There’s no timing fix to undo.'), { status: 409 });
   fs.copyFileSync(backup, srt);
-  registry[keyOf(srt)] = { path: srt, state: 'undone', stamp: stamp(srt), at: Date.now() };
+  if (!backToOwn(srt, e)) registry[keyOf(srt)] = { path: srt, state: 'undone', stamp: stamp(srt), at: Date.now() };
   save();
   return stateOf(srt);
+}
+// The timing buttons on the video's own track, back at the original: it's that track again, and one read from a
+// video still downloading goes on being read (felixthornqvist, JJK E57 2026-12-28: a step and back during Play now
+// dropped the record, and the episode kept the first 29 seconds of its subtitles for good).
+function backToOwn(srt, e) {
+  if (!e?.own) return false;
+  registry[keyOf(srt)] = { path: srt, trusted: true, stamp: stamp(srt), ...(e.growing && { growing: e.growing }) };
+  return true;
 }
 
 // Moves every line by `seconds` (the manual timing buttons). The file as it was before any change is
@@ -163,7 +171,7 @@ export function nudge(srt, seconds) {
   const manual = round((changed ? e.manual || 0 : 0) + seconds);
   if (!auto && Math.abs(manual) < 0.001) { // back to the original
     fs.copyFileSync(backup, srt);
-    forget(srt);
+    if (backToOwn(srt, e)) { fs.rmSync(backup, { force: true }); save(); } else forget(srt);
     return stateOf(srt);
   }
   const tmp = `${srt}.subsync-tmp`;
@@ -173,6 +181,7 @@ export function nudge(srt, seconds) {
   registry[keyOf(srt)] = {
     ...(auto || { offset: null, ratio: null, reference: null }),
     path: srt, state: 'synced', manual, stamp: stamp(srt), at: Date.now(),
+    ...((e?.trusted || e?.own) && { own: true }), ...(e?.growing && { growing: e.growing }), // see backToOwn
   };
   save();
   return stateOf(srt);
@@ -640,11 +649,37 @@ export function refreshOwnTrack(srt, source, partial, { seek = false } = {}) {
     // The first read may have come too early to tell a mislabelled release (Leon's Initial D 4th Stage E07 kept
     // the 44-line signs track all the way through): every later read checks again.
     if (src && e.growing.lang === 'en' && !src.disguised) src = await englishInDisguise(src, { growing: partial });
-    const count = src ? await extractTo(src, srt, { min: partial ? 1 : FORCED_LIKE, copyts: partial }).catch(() => 0) : 0;
-    registry[k] = partial ? { ...e, stamp: stamp(srt), growing: { ...e.growing, at: Date.now() } }
+    // Moved with the timing buttons meanwhile: the new lines go into the original, and the same move is made again.
+    const fresh = `${backupPath(srt)}.fresh`;
+    const count = src ? await extractTo(src, fresh, { min: partial ? 1 : FORCED_LIKE, copyts: partial }).catch((err) => {
+      console.warn(`[subsync] reading ${path.basename(srt)} again: ${err.message}`);
+      return 0;
+    }) : 0;
+    const now = registry[k]; // the buttons may have been used during the read
+    if (!now?.growing) { fs.rmSync(fresh, { force: true }); return false; }
+    const moved = now.state === 'synced' && now.manual && fs.existsSync(backupPath(srt)) ? now.manual : 0;
+    const original = moved ? backupPath(srt) : srt;
+    // A read of a file that's still arriving can come out shorter than the last one (pieces fetched out of order).
+    const had = count ? parseCues(decode(fs.readFileSync(original), srt)).length : 0;
+    const better = count > 0 && (!partial || count >= had);
+    if (better) {
+      const text = fs.readFileSync(fresh, 'utf8');
+      if (moved) fs.writeFileSync(original, text, 'utf8');
+      const tmp = `${srt}.subsync-tmp`;
+      fs.writeFileSync(tmp, moved ? retime(text, 1, moved) : text, 'utf8');
+      replaceFileSync(tmp, srt);
+    }
+    fs.rmSync(fresh, { force: true });
+    if (moved) {
+      const { growing, ...rest } = now;
+      registry[k] = { ...rest, stamp: stamp(srt), ...(partial && { growing: { ...growing, at: Date.now() } }) };
+      save();
+      return better;
+    }
+    registry[k] = partial ? { ...now, stamp: stamp(srt), growing: { ...now.growing, at: Date.now() } }
       : { path: srt, trusted: true, stamp: stamp(srt) }; // complete now (or the track wasn't found: the copy stays)
     save();
-    return count > 0;
+    return better;
   })().finally(() => growJobs.delete(k));
   growJobs.set(k, job);
   return job;

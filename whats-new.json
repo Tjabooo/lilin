@@ -23,6 +23,11 @@
     "items": [
       {
         "kind": "fix",
+        "title": "Subtitles that stopped early",
+        "text": "If you used the subtitle timing buttons while an episode was still downloading, the rest of the lines could stay away for good. Now they keep coming, and your timing is kept."
+      },
+      {
+        "kind": "fix",
         "title": "Manga chapters open much faster",
         "text": "Chapters from Weeb Central could take half a minute to open, because Lilin was checking your other series for news first. Now the chapter you tap goes first and is usually there in a few seconds."
       },
