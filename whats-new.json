@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-28-out-today",
+    "date": "2026-12-28",
+    "title": "Watch it the day it’s out",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "New episodes play from the morning",
+        "text": "An episode that comes out today can be played right away, instead of only after noon. If it isn’t out anywhere yet, Lilin says so."
+      },
+      {
+        "kind": "improved",
+        "title": "Fire TV and Android TV: calmer with big videos",
+        "text": "Lilin 2.3.4 holds only as much video as your TV has memory for, so big films are less likely to stop. Open Lilin on the TV and say yes to the update."
+      }
+    ]
+  },
+  {
     "id": "2026-12-28-fewer-freezes",
     "date": "2026-12-28",
     "title": "Fewer freezes",
@@ -8,6 +25,11 @@
         "kind": "fix",
         "title": "Smoother when the server is busy",
         "text": "Converting and fetching in the background now steps aside as soon as the server’s drive gets crowded, instead of after your video has already stopped."
+      },
+      {
+        "kind": "improved",
+        "title": "Play now starts sooner",
+        "text": "Rare titles that few people share could sit for a minute before starting, even though plenty had arrived. Lilin now fetches the opening first."
       },
       {
         "kind": "fix",

@@ -478,6 +478,7 @@ export class PartialStreams {
       e.merged = mergeStates(e.states, a.own);
       e.assistFailures = 0;
       if (e.assistQuiet) { this.log.info?.(`[play now] ${e.name}: playhead answers again`); e.assistQuiet = null; }
+      this.pullOpening(e);
     } catch (error) {
       if (error?.status === 404) return this.dropAssist(e, error); // its stream is gone (playhead started again)
       if (++e.assistFailures < 3) return;
@@ -488,8 +489,28 @@ export class PartialStreams {
     }
   }
 
+  // playhead hurries what someone is reading; anything else of the start it fetches from the far end of START_LEAD_BYTES
+  // backwards. The probe is done after a few seconds and the player only opens the video once the opening is in, so in
+  // between nobody was reading it: on a thin swarm the first piece came last, after all 64 MB (Minami-ke 2026-12-24: 67 s,
+  // Chainsaw Man 64 s, 15 of 78 starts in two weeks). So the opening is read here, and thrown away, until playback starts.
+  pullOpening(e) {
+    if (e.started || e.gone || e.pull || !this.helping(e) || !this.assist.fetchRange || Date.now() < (e.pullAfter || 0)) return;
+    const from = this.readable(e, 0);
+    const need = startBytes(e.size, e.info?.bitrate, ASSIST_LEAD.goal);
+    if (from >= need) return;
+    const stop = e.pull = new AbortController();
+    (async () => {
+      const r = await this.assist.fetchRange(e.assist.url, from, need - 1, stop.signal);
+      if (r.status !== 206 && r.status !== 200) throw new Error(`playhead answered ${r.status}`);
+      const reader = r.body.getReader();
+      while (!(await reader.read()).done) { /* only so that playhead fetches it first */ }
+    })().catch(() => { e.pullAfter = Date.now() + 5000; }).finally(() => { if (e.pull === stop) e.pull = null; });
+  }
+  stopPull(e) { e.pull?.abort(); e.pull = null; }
+
   dropAssist(e, error) {
     if (!e.assist) return;
+    this.stopPull(e);
     this.log.warn?.(`[play now] ${e.name}: playhead stopped helping (${error?.message || error}); carrying on with qBittorrent`);
     const id = e.assist.id;
     e.assist = null;
@@ -816,7 +837,7 @@ export class PartialStreams {
     if (readable >= startBytes(e.size, e.info.bitrate, lead?.min)) e.enoughSince ??= Date.now();
     const speed = (Number(e.torrent?.dlspeed) || 0) + (this.helping(e) ? e.assist.rate || 0 : 0);
     e.started = readyToStart(readable, e.size, e.info.bitrate, e.enoughSince, Date.now(), lead, speed);
-    if (e.started) { this.note(e); this.releaseHead(e).catch((error) => this.log.warn?.(`[play now] ${error.message}`)); }
+    if (e.started) { this.stopPull(e); this.note(e); this.releaseHead(e).catch((error) => this.log.warn?.(`[play now] ${error.message}`)); }
     return e.started;
   }
 
@@ -906,6 +927,7 @@ export class PartialStreams {
 
   async restore(e) {
     if (e.head && !e.head.done) { e.head.done = Date.now(); await this.start(e.hash).then(() => this.saveHead(e.hash, null)).catch((error) => this.log.warn?.(`[play now] ${e.name}: ${error.message}`)); }
+    this.stopPull(e);
     if (e.assist) { const id = e.assist.id; e.assist = null; await this.assist?.close(id).catch(() => {}); }
     if (e.started && e.opened) {
       const mbit = ((e.info?.bitrate || 0) / 1e6).toFixed(1);

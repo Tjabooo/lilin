@@ -1,10 +1,27 @@
 {
+  "2026-12-28-out-today": {
+    "title": "Se det samma dag det släpps",
+    "items": {
+      "New episodes play from the morning": {
+        "title": "Nya avsnitt går att spela från morgonen",
+        "text": "Ett avsnitt som släpps i dag går att spela direkt, inte först efter klockan tolv. Finns det inte ute än så säger Lilin det."
+      },
+      "Fire TV and Android TV: calmer with big videos": {
+        "title": "Fire TV och Android TV: lugnare med stora videor",
+        "text": "Lilin 2.3.4 håller bara så mycket video som tv:n har minne till, så stora filmer stannar mer sällan. Öppna Lilin på tv:n och säg ja till uppdateringen."
+      }
+    }
+  },
   "2026-12-28-fewer-freezes": {
     "title": "Färre stopp i videon",
     "items": {
       "Smoother when the server is busy": {
         "title": "Jämnare när servern har mycket att göra",
         "text": "Konvertering och hämtning i bakgrunden kliver nu åt sidan så fort serverns disk blir överbelastad, i stället för först när din video redan har stannat."
+      },
+      "Play now starts sooner": {
+        "title": "Spela nu startar snabbare",
+        "text": "Ovanliga titlar som få delar kunde stå och vänta en minut innan de startade, fast mycket redan hade kommit. Nu hämtar Lilin början först."
       },
       "“Can’t play here” on some Android phones": {
         "title": "”Kan inte spelas här” på vissa Android-telefoner",

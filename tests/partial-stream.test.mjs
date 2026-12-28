@@ -803,3 +803,37 @@ test('a Lilin that goes away while qBittorrent waits: the next one starts the do
   assert.equal(r.torrent.state, 'downloading');
   assert.deepEqual(next.readHeads(), {});
 });
+
+// ---- the opening is read until playback starts, so playhead hurries it (2026-12-28) ----
+test('nobody reading the start: Lilin reads the opening through playhead until the video can start', async (t) => {
+  const MB = 1024 * 1024, size = 64 * MB;
+  const files = [{ index: 0, name: 'Film.mkv', size, priority: 1, piece_range: [0, 63] }];
+  const torrent = { hash: 'a'.repeat(40), state: 'downloading', seq_dl: true, f_l_piece_prio: true, dlspeed: 0 };
+  const asked = [];
+  let own = '0'.repeat(64), aborted = 0;
+  const assist = { ready: async () => true, open: async () => ({ id: 's', url: '/s', state: 'ready' }), update: async () => {}, close: async () => {},
+    status: async () => ({ own, download_rate: 0, peers_connected: 5 }),
+    fetchRange: async (url, start, end, signal) => {
+      asked.push([start, end]);
+      return new Response(new ReadableStream({ start: (c) => signal.addEventListener('abort', () => { aborted++; c.error(new Error('stopped')); }) }), { status: 206 });
+    } };
+  const streams = new PartialStreams({ filePath: () => '/nowhere.mkv', isVideo: () => true, post: async () => {}, start: async () => {}, log: {}, assist,
+    probe: async () => ({ duration: 100, bitrate: 1000, height: 1080 }),
+    qbit: async (e) => (e.includes('/info') ? [torrent] : e.includes('/files') ? files : e.includes('/properties') ? { piece_size: MB } : new Array(64).fill(0)) });
+  t.after(() => streams.close());
+  const e = await streams.prewarm(HEAD_ID, {});
+  await e.assisting;
+  await streams.refresh(e, { force: true });
+  assert.deepEqual(asked, [[0, 8 * MB - 1]], 'only as much as the start needs');
+  await streams.refresh(e, { force: true });
+  assert.equal(asked.length, 1, 'one read at a time');
+  own = '2'.repeat(9) + '0'.repeat(55);
+  await streams.refresh(e, { force: true });
+  await streams.startProbe(e);
+  await e.probing;
+  e.enoughSince = Date.now() - 60_000;
+  assert.equal(streams.checkStart(e), true);
+  assert.equal(aborted, 1, 'playback started: the reading stops');
+  await streams.refresh(e, { force: true });
+  assert.equal(asked.length, 1, 'and stays stopped');
+});
