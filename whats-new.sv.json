@@ -30,6 +30,14 @@
       "“Can’t play here” on some Android phones": {
         "title": "”Kan inte spelas här” på vissa Android-telefoner",
         "text": "Om din telefon inte kan visa videons bildformat byter Lilin nu själv till ett som fungerar och kommer ihåg det till nästa gång."
+      },
+      "Manga chapters open much faster": {
+        "title": "Mangakapitel öppnas mycket snabbare",
+        "text": "Kapitel från Weeb Central kunde ta en halv minut att öppna, eftersom Lilin först letade nytt i dina andra serier. Nu går kapitlet du trycker på först och är oftast där på några sekunder."
+      },
+      "No more whole discs as a better copy": {
+        "title": "Inga hela skivor som bättre kopia",
+        "text": "När Lilin letade en skarpare kopia av en film kunde den hämta en hel Blu-ray, med menyer och allt, som ingen kunde spela. Nu känner den igen sådana och väljer en vanlig kopia."
       }
     }
   },

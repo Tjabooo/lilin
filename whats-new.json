@@ -23,6 +23,11 @@
     "items": [
       {
         "kind": "fix",
+        "title": "Manga chapters open much faster",
+        "text": "Chapters from Weeb Central could take half a minute to open, because Lilin was checking your other series for news first. Now the chapter you tap goes first and is usually there in a few seconds."
+      },
+      {
+        "kind": "fix",
         "title": "Smoother when the server is busy",
         "text": "Converting and fetching in the background now steps aside as soon as the server’s drive gets crowded, instead of after your video has already stopped."
       },
@@ -30,6 +35,11 @@
         "kind": "improved",
         "title": "Play now starts sooner",
         "text": "Rare titles that few people share could sit for a minute before starting, even though plenty had arrived. Lilin now fetches the opening first."
+      },
+      {
+        "kind": "fix",
+        "title": "No more whole discs as a better copy",
+        "text": "Looking for a sharper copy of a film could fetch an entire Blu-ray, menus and all, that nobody could play. Lilin now recognises those and picks a normal copy."
       },
       {
         "kind": "improved",
@@ -41,7 +51,8 @@
         "title": "“Can’t play here” on some Android phones",
         "text": "If your phone can’t show a video’s picture format, Lilin now switches to one it can by itself and remembers it for next time."
       }
-    ]
+    ],
+    "push": false
   },
   {
     "id": "2026-12-27-offline-readers",
