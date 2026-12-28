@@ -67,6 +67,18 @@ export const PHONE_QUALITIES = ['1080', '720', '480'];
 export const HEAVY_HEIGHT = 1100;
 export const HEAVY_BITS = 25_000_000;
 export const isHeavy = (info) => Boolean(info && ((info.height || 0) > HEAVY_HEIGHT || (info.bitrate || 0) > HEAVY_BITS));
+// iPhones and iPads away from home (ebi 2026-12-28): Safari keeps few seconds ready of a file this heavy, and a busy scene
+// takes three times the average. A 24 Mbps episode froze on a 280 Mbps line exactly in its 68 Mbps scene; light copies of
+// the same show never did. An iPad ("auto-pad") goes by weight alone: a light 4K file still plays as it is there.
+export const APPLE_HEAVY_BITS = 15_000_000;
+export const heavyFor = (info, quality) => (quality === 'auto-pad' ? (info?.bitrate || 0) > APPLE_HEAVY_BITS
+  : isHeavy(info) || (quality === 'auto-phone' && (info?.bitrate || 0) > APPLE_HEAVY_BITS));
+// What an Apple device's "auto" means here. At home nothing is lightened that wasn't before.
+export function appleAuto(quality, userAgent, atHome) {
+  if (quality === 'auto-pad') return atHome === true ? 'original' : quality;
+  if (quality === 'auto' && atHome !== true && /\b(iPhone|iPod)\b/.test(String(userAgent || ''))) return 'auto-phone';
+  return quality;
+}
 
 // The playlist for a video of `duration` seconds: every piece listed, so the player can seek anywhere.
 // A tail under 0.4 s joins the last piece (ffmpeg may not make a piece that short).

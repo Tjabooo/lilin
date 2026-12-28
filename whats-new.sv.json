@@ -23,6 +23,10 @@
         "title": "Spela nu startar snabbare",
         "text": "Ovanliga titlar som få delar kunde stå och vänta en minut innan de startade, fast mycket redan hade kommit. Nu hämtar Lilin början först."
       },
+      "Very heavy videos on iPhone and iPad": {
+        "title": "Väldigt tunga videor på iPhone och iPad",
+        "text": "När du inte är hemma spelas videor som är för tunga för Safari nu som en lättare 1080p-ström, så att livliga scener inte hackar. Vill du ha själva filen? Välj Original under Kvalitet. AirPlay skickar fortfarande full bild."
+      },
       "“Can’t play here” on some Android phones": {
         "title": "”Kan inte spelas här” på vissa Android-telefoner",
         "text": "Om din telefon inte kan visa videons bildformat byter Lilin nu själv till ett som fungerar och kommer ihåg det till nästa gång."

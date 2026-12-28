@@ -1640,6 +1640,7 @@ export default {
   "Original picture, sound made live for this browser": "Originalbild, ljudet skapat live för den här webbläsaren",
   "Auto": "Auto",
   "Lighter stream when a file is too big for a phone": "Lättare ström när en fil är för stor för en telefon",
+  "The original file, or a lighter stream when it’s very heavy": "Originalfilen, eller en lättare ström när den är väldigt tung",
   "The original file on this screen": "Originalfilen på den här skärmen",
   "Original": "Original",
   "Full quality, the file as it is": "Full kvalitet, filen som den är",

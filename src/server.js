@@ -177,7 +177,7 @@ import { storedMarkers } from './credits.js'; // title doctor: intro / recap / c
 import { checkConfig } from './config-check.js';
 import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
-import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone, copyKeyframes, PHONE_QUALITIES } from './phone-stream.js';
+import { PhoneStreams, segmentIndex, heavyFor, appleAuto, pickAudio, probe as probePhone, copyKeyframes, PHONE_QUALITIES } from './phone-stream.js';
 import { preferredAudio, audioCode, trackDetails } from './audio-pref.js';
 import { tvPlays, tvQuality } from './tv-safe.js';
 import { creditsSong } from '../public/credits-song.js';
@@ -5096,18 +5096,21 @@ async function streamFile(kind, id, variant) {
 }
 
 // quality (phones): "auto" = the phone stream when the video is too heavy for a phone (above 1080p or a very
-// high bitrate) or its picture won't play in this browser; "1080" / "720" / "480" = always; else the file as is.
+// high bitrate) or its picture won't play in this browser ("auto-phone", "auto-pad": appleAuto); "1080" / "720" / "480" = always; else the file as is.
 async function phoneChoice(kind, id, variant, quality, plays) {
-  if (!BROWSER_VARIANTS.includes(variant) || !['auto', '1080', '720', '480'].includes(quality)) return variant;
-  if (quality !== 'auto') return `phone${quality}`;
+  if (!BROWSER_VARIANTS.includes(variant) || !['auto', 'auto-phone', 'auto-pad', '1080', '720', '480'].includes(quality)) return variant;
+  if (!quality.startsWith('auto')) return `phone${quality}`;
   try {
     const info = await probePhone(await streamFile(kind, id, 'browser-hevc'));
-    if (isHeavy(info)) return 'phone1080';
+    if (heavyFor(info, quality)) return 'phone1080';
+    if (quality === 'auto-pad') return variant; // (as before: what it can't decode gets its own live stream)
     const vid = await converter.probeVideo(await streamFile(kind, id, variant));
     if (vid && !converter.videoBrowserSafe(vid, { hevc: variant === 'browser-hevc', plays })) return 'phone1080';
   } catch { /* unreadable: the normal link says why */ }
   return variant;
 }
+
+const autoQuality = async (req, quality) => (/^auto/.test(quality || '') ? appleAuto(quality, req.headers['user-agent'], await isHomeRequest(req).catch(() => null)) : quality);
 
 async function phoneLink(kind, id, variant, audio, audioSource) {
   const file = await streamFile(kind, id, variant);
@@ -6608,7 +6611,7 @@ async function handleApi(req, res, url) {
       const variant = asked === 'browser-hevc' || /^phone(1080|720|480)$/.test(asked) ? asked : 'browser';
       // Each member's own browser: one that can't play the room's file as it is gets the live stream of it (liveChoice).
       // Its timeline is the file's, so the room keeps everyone at the same second as before.
-      return sendJson(res, 200, await playLink(room.media.kind, room.media.id, variant, null, null, false, url.searchParams.get('quality'), false, playsParam(url.searchParams)));
+      return sendJson(res, 200, await playLink(room.media.kind, room.media.id, variant, null, null, false, await autoQuality(req, url.searchParams.get('quality')), false, playsParam(url.searchParams)));
     }
     if (action === 'events' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform',
@@ -8928,7 +8931,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/play-link') {
     const q = url.searchParams;
     const tizen = /tizen/i.test(req.headers['user-agent'] || '') && q.get('variant') === 'browser-hevc' && q.get('audio') === null && !q.get('quality');
-    let quality = q.get('quality');
+    let quality = await autoQuality(req, q.get('quality'));
     // Safari (and every iPhone/iPad browser) can't open MKV at all. A fresh MKV whose MP4 copy isn't made yet plays
     // through the live 1080p stream instead, and its MP4 copy moves to the front of the queue so the next play is the file.
     if (!tizen && q.get('nomkv') === '1' && q.get('audio') === null && ['lib', 'dl'].includes(q.get('kind')) && !['abr', '1080', '720', '480'].includes(quality)) {

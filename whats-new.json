@@ -32,6 +32,11 @@
         "text": "Rare titles that few people share could sit for a minute before starting, even though plenty had arrived. Lilin now fetches the opening first."
       },
       {
+        "kind": "improved",
+        "title": "Very heavy videos on iPhone and iPad",
+        "text": "Away from home, videos too heavy for Safari now play as a lighter 1080p stream, so busy scenes don’t freeze. Want the file itself? Pick Original under Quality. AirPlay still sends the full picture."
+      },
+      {
         "kind": "fix",
         "title": "“Can’t play here” on some Android phones",
         "text": "If your phone can’t show a video’s picture format, Lilin now switches to one it can by itself and remembers it for next time."

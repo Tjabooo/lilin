@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
-import { playlist, pieceCount, segmentName, segmentIndex, streamArgs, isHeavy, pickAudio, videoFilter, PhoneStreams, SEGMENT, TS_BASE, probe } from '../src/phone-stream.js';
+import { playlist, pieceCount, segmentName, segmentIndex, streamArgs, isHeavy, heavyFor, appleAuto, pickAudio, videoFilter, PhoneStreams, SEGMENT, TS_BASE, probe } from '../src/phone-stream.js';
 
 test('playlist lists every piece of the video with the right lengths', () => {
   const text = playlist(10.5);
@@ -346,4 +346,22 @@ test('a live update: the new server process takes the old one\'s finished pieces
     streams.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('very heavy files get lighter on an iPhone or iPad away from home, and nowhere else', () => {
+  const anime = { height: 1080, bitrate: 21e6 }, light = { height: 1080, bitrate: 6e6 }, uhdLight = { height: 2160, bitrate: 9e6 };
+  assert.equal(heavyFor(anime, 'auto'), false, 'other phones and TVs as before');
+  assert.equal(heavyFor(anime, 'auto-phone'), true);
+  assert.equal(heavyFor(anime, 'auto-pad'), true);
+  assert.equal(heavyFor(light, 'auto-pad') || heavyFor(light, 'auto-phone'), false);
+  assert.equal(heavyFor(uhdLight, 'auto-pad'), false, 'a light 4K file stays 4K on an iPad');
+  assert.equal(heavyFor(uhdLight, 'auto-phone'), true, 'phones never got 4K');
+  assert.equal(heavyFor(null, 'auto-pad'), false);
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X)';
+  assert.equal(appleAuto('auto', iphone, false), 'auto-phone');
+  assert.equal(appleAuto('auto', iphone, true), 'auto');
+  assert.equal(appleAuto('auto', 'Mozilla/5.0 (Linux; Android 16)', false), 'auto');
+  assert.equal(appleAuto('auto-pad', 'Macintosh', false), 'auto-pad');
+  assert.equal(appleAuto('auto-pad', 'Macintosh', true), 'original');
+  assert.equal(appleAuto('original', iphone, false), 'original', 'a picked quality stands');
 });

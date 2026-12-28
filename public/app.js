@@ -9351,7 +9351,8 @@ function wantedQuality(f = current) {
   // itself or through hls.js. Only a quality picked in this sitting wins over it (a saved "Original" doesn't).
   if (f?.speedStream && !f.manual && streamCapable()) return f.speedStream;
   if (!streamCapable()) return 'original';
-  if (qualityPref === 'auto') return phoneScreen() ? 'auto' : 'original';
+  // An iPad away from home: only very heavy files get lighter (the server's appleAuto). Not while a TV shows it.
+  if (qualityPref === 'auto') return phoneScreen() ? 'auto' : isIPad && !castingNow() ? 'auto-pad' : 'original';
   return qualityPref;
 }
 // Every screen gets the lighter streams (ebi 12-16: a room that froze on a computer or an iPad with a trackpad had no
@@ -9382,7 +9383,7 @@ function renderQualityMenu() {
   const playing = phone ? T('{0}p, made live from the {1} file', phone, source || T('original'))
     : live ? liveLabel(live) : T('Original{0}', source ? ` (${source})` : '');
   const choices = [
-    ['auto', T('Auto'), phoneScreen() ? T('Lighter stream when a file is too big for a phone') : T('The original file on this screen')],
+    ['auto', T('Auto'), phoneScreen() ? T('Lighter stream when a file is too big for a phone') : isIPad ? T('The original file, or a lighter stream when it’s very heavy') : T('The original file on this screen')],
     ['original', T('Original'), T('Full quality, the file as it is')],
     ['1080', '1080p', T('Smooth on phones and mobile data')],
     ['720', '720p', T('Data saver')],
@@ -11288,9 +11289,10 @@ const castingNow = () => Boolean(video.webkitCurrentPlaybackTargetIsWireless) ||
 async function stepDownAfterStalls(session) {
   if (party && !party.state.live) { roomStepDown(session); return; }
   if (session.kind !== 'lib' || party || session.live || session.manual || castingNow()) return;
-  if (phoneQuality(session) === '480' || (phoneQuality(session) && !session.speedStream)) return; // lightest, or a phone pick
+  // Lightest, or picked in the Quality menu. (The lighter stream Auto chose may still step down.)
+  if (phoneQuality(session) === '480' || (phoneQuality(session) && !session.speedStream && qualityPref !== 'auto')) return;
   // A video bridge (bridgeVideo) plays a live stream too: it weighs what that stream carries, not the 4K file.
-  const onStream = session.speedStream || session.videoBridge?.quality || null;
+  const onStream = session.speedStream || session.videoBridge?.quality || phoneQuality(session) || null;
   if (onStream === '480') return;
   session.stepping = true; // once per load; the reload below starts a new one, which may step again
   const stale = () => current !== session;
