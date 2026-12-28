@@ -46,6 +46,10 @@
       "Some 4K episodes ready in a minute, not twenty": {
         "title": "Vissa 4K-avsnitt klara på en minut, inte tjugo",
         "text": "Ett litet fel i vissa videofiler fick Lilin att konvertera hela bilden på nytt. Nu lagas bara felet, och bilden är precis som förut."
+      },
+      "Episodes stuck on their way": {
+        "title": "Avsnitt som fastnade på vägen",
+        "text": "Om ingen delade ett avsnitts nedladdning hände inget när du tryckte på Spela. Nu hittar Lilin en annan kopia och byter ut den som fastnat."
       }
     }
   },

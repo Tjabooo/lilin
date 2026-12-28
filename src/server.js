@@ -122,7 +122,7 @@ import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
 import { createLiveSeeders } from './live-seeders.js';
 import { createTwinFinder } from './twin-copy.js';
-import { SwarmClock, tunnelState, deadFor, trackersSayDead } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
+import { SwarmClock, tunnelState, deadFor, trackersSayDead, neverCame } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
 import { finishedAction, StuckAtEnd, LostPriorities } from './finished-downloads.js';
 import { ErroredDownloads } from './errored-downloads.js'; // stopped on a file error: checked and started again
 import * as versions from './versions.js';
@@ -2601,6 +2601,34 @@ function notOutMessage(title, rel) {
   const when = rel.expect ? ` It should be out around ${humanDay(rel.expect)}.` : '';
   return `${title} isn’t out to stream or buy yet, so the only copies around are cinema recordings.${when} Add it to My list and it downloads by itself once a good copy is out.`;
 }
+// Someone pressed Play or Download on episodes whose only download never got a byte (swarm-health.js neverCame): those
+// don't count as on their way, so another release is looked for. The dead one goes once its replacement is added, and
+// whoever waited for it gets that one. Single-episode downloads only; nothing while qBittorrent is cut off.
+async function stuckEpisodes({ title, original, tmdbId, seasonNo, episodes }) {
+  if (swarmClock.since == null) return [];
+  const list = await qbit('/api/v2/torrents/info').catch(() => []);
+  return list.filter((t) => neverCame(t) && !partialStreams.activeHashes().has(t.hash.toLowerCase())).flatMap((t) => {
+    const id = torrentIdentity(t.name);
+    const mine = id.season === seasonNo && (season.sameShow(id.title, title) || (original && season.sameShow(id.title, original))
+      || Number(shows.showDownload(t.hash)?.id) === tmdbId);
+    const eps = mine ? season.episodesIn(t.name, seasonNo) : [];
+    return eps.length && eps.every((e) => episodes.includes(e)) ? [{ t, hash: t.hash.toLowerCase(), eps }] : [];
+  });
+}
+async function replaceStuck(stuck, added, name, seasonNo) {
+  const eps = season.episodesIn(name, seasonNo); // none: a pack, which has them all
+  for (const s of [...stuck]) {
+    if (s.hash === added.hash.toLowerCase() || (eps.length && !s.eps.every((e) => eps.includes(e)))) continue;
+    stuck.splice(stuck.indexOf(s), 1);
+    try {
+      for (const id of accounts.torrentWanters(s.hash)) accounts.requestTorrent(added.hash, id, name);
+      await removeDownloadWithFiles(s.t);
+      if (savedPicks.delete(s.hash)) savePicks();
+      for (const w of waitStore.wentDead(s.hash)) live.publish('waits', { audience: 'user', userId: w.userId });
+      console.log(`[swarm] removed ${s.t.name}: it never got a byte; ${name} takes its place`);
+    } catch (e) { console.warn(`[swarm] couldn’t replace ${s.t.name}: ${e.message}`); }
+  }
+}
 // The Download command (smart-download.js) for one person: a film, a season or some episodes.
 // Used by the Download button and by Save for later / Follow (watchlist.js) in the background.
 // background: nobody is about to watch it (Save for later / Follow, the episodes after one being watched); else a
@@ -2667,6 +2695,10 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
   // Downloads says "Started by the server" and Activity "Lilin started downloading".
   // Private mode refuses the server's own downloads, so there it's the owner's own (ebi 2026-12-18: Download refused).
   const forServer = Boolean(body.asServer && user.isOwner && !upgrade && !lift && !privateMode?.allowed(user.id));
+  const stuck = type === 'tv' && episodes?.length && !background && !upgrade && !forServer && !animeCtx
+    ? await stuckEpisodes({ title, original, tmdbId, seasonNo, episodes }) : [];
+  for (const s of stuck) smart.passOver(s.hash);
+  const passed = new Set([...(besides ? [String(besides).toLowerCase()] : []), ...stuck.map((s) => s.hash)]);
   const id = smart.startSmartJob({
     type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
     liftBytes: thin ? here.bytes : null,
@@ -2690,6 +2722,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
       const early = forServer && accounts.magnetHash(opts.link);
       if (early) accounts.systemTorrent(early, opts.name);
       const added = await addDownload({ ...opts, extraUhd, ...(forServer ? { user: null, tags: SERVER_TAG } : { user }), film, show });
+      if (added?.hash && stuck.length) await replaceStuck(stuck, added, opts.name, seasonNo);
       if (added?.hash) { if (forServer) accounts.systemTorrent(added.hash, opts.name); onAdded?.(added.hash); if (!body.retry && !extraUhd) rememberPick(added.hash, user.id, body); }
       return added;
     },
@@ -2699,7 +2732,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     freeBytes: (type) => freeBytesFor(type, extraUhd),
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
     haveEpisodes: async (key, n, ctx) => {
-      const have = await haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId, except: besides ? new Set([String(besides).toLowerCase()]) : null });
+      const have = await haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId, except: passed.size ? passed : null });
       if (overSd) return Object.assign(new Set(have.queued), { queued: have.queued }); // the soft copy here doesn't count
       return extraUhd ? have.uhd : have;
     },
@@ -4109,10 +4142,10 @@ async function deadSwarm(t, hash, lineUpSince = 0) {
   if (!dead) return false;
   const { since, idle } = dead;
   const saved = savedPicks.get(hash);
-  const live = smart.deadCandidate(hash);
-  const fromDisk = !live && saved && !saved.body?.retry && Date.now() - saved.at < PICK_TTL ? saved : null;
+  const candidate = smart.deadCandidate(hash);
+  const fromDisk = !candidate && saved && !saved.body?.retry && Date.now() - saved.at < PICK_TTL ? saved : null;
   let fromName = null;
-  if (!live && !fromDisk) {
+  if (!candidate && !fromDisk) {
     // Only Lilin's own downloads (tagged for someone), only when no tracker knows a seeder, and only after a longer wait.
     const ownerId = accounts.userFromTags(t.tags) ?? accounts.torrentRow(hash)?.user_id;
     if (saved || ownerId == null || t.num_complete > 0 || idle < DEAD_REBUILD_AFTER) return false;

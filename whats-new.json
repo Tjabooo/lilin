@@ -60,6 +60,11 @@
         "kind": "fix",
         "title": "Some 4K episodes ready in a minute, not twenty",
         "text": "A small fault in some video files made Lilin convert the whole picture again. Now it repairs just the fault, and the picture stays exactly as it was."
+      },
+      {
+        "kind": "fix",
+        "title": "Episodes stuck on their way",
+        "text": "If an episode’s download had nobody sharing it, pressing Play did nothing. Now Lilin finds another copy and swaps the stuck one out."
       }
     ],
     "push": false

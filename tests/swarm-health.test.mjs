@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sessionOnline, SwarmClock, deadFor, tunnelState } from '../src/swarm-health.js';
+import { sessionOnline, SwarmClock, deadFor, tunnelState, neverCame } from '../src/swarm-health.js';
 
 const MIN = 60e3;
 const T0 = Date.parse('2026-12-09T12:00:00Z');
@@ -100,4 +100,15 @@ test('trackersSayDead: every answering tracker knows no seeder and the peers lac
   assert.equal(trackersSayDead(t, [trk(0)], { now, onlineSince: now - 30e3 }), false, 'online too briefly');
   assert.equal(trackersSayDead(t, [trk(0)], { now, onlineSince: null }), false, 'offline');
   assert.equal(trackersSayDead({ ...t, added_on: (now - 40 * 60e3) / 1000 }, [trk(0)], { now }), false, 'not a fresh pick');
+});
+
+test('a download that was tried and never got a byte is not on its way, stopped or not', () => {
+  // 2026-12-28, 11.22.63 E08 as qBittorrent listed it: tried for 25 minutes, then stopped by the episode order.
+  const t = { state: 'stoppedDL', progress: 0, downloaded: 0, dlspeed: 0, num_seeds: 0, num_complete: 0, num_leechs: 0, availability: 0, time_active: 1520 };
+  assert.equal(neverCame(t), true);
+  assert.equal(neverCame({ ...t, state: 'metaDL' }), true);
+  assert.equal(neverCame({ ...t, time_active: 40 }), false, 'held back before it was ever tried');
+  assert.equal(neverCame({ ...t, num_complete: 2 }), false, 'a tracker knows a seeder');
+  assert.equal(neverCame({ ...t, progress: 0.1, downloaded: 5e6 }), false, 'it has some data');
+  assert.equal(neverCame({ ...t, state: 'queuedDL' }), false);
 });

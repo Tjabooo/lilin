@@ -61,6 +61,16 @@ export function deadFor(t, { now = Date.now(), onlineSince = 0 } = {}) {
   return { partial, since, idle };
 }
 
+// A download that has been tried for TRIED_S in all and never got a byte, with no seeder anywhere: "on its way" in name
+// only, stopped or not (the episode order may have stopped it since). (2026-12-28: 11.22.63 E08's second try sat at 0 %
+// for two hours, and pressing Play did nothing because the episode counted as coming.)
+// A download that was held back from the start hasn't been tried (time_active), so it's left alone.
+export const TRIED_S = 10 * 60;
+export function neverCame(t) {
+  return ['metaDL', 'forcedMetaDL', 'stalledDL', 'stoppedDL', 'pausedDL'].includes(t?.state) && !(t.progress > 0) && !(t.downloaded > 0)
+    && !(t.dlspeed > 0) && !(t.num_seeds > 0) && !(t.num_complete > 0) && !(t.availability >= 1) && Number(t.time_active) >= TRIED_S;
+}
+
 // The torrent sites' seeder counts are often stale: 2026-12-10 The Twilight Zone (1959) singles were listed with 14-16
 // seeders, yet every tracker reported none and the few peers each lacked the same 8 % (E22 crawled to 92 % and stayed).
 // A minute after a pick starts, the trackers' own numbers decide: when every tracker that answers knows no seeder,

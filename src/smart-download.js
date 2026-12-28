@@ -243,6 +243,13 @@ export function deadCandidate(hash) {
   const o = origins.get(String(hash || '').toLowerCase());
   return o && !o.spec.retry && Date.now() - o.at < ORIGIN_TTL ? { title: o.spec.title } : null;
 }
+// A dead download someone pressed Play past (server.js stuckEpisodes): not picked again for a day. Nothing runs again.
+export function passOver(hash) {
+  hash = String(hash || '').toLowerCase();
+  slow.set(hash, Date.now());
+  const ref = origins.get(hash)?.ref;
+  if (ref) slow.set(`ref:${ref}`, Date.now());
+}
 // The server removed this download as too slow: never pick it again for a day, and run its Download
 // again (marked as the retry, so a second slow pick stays). Returns the new job's id, or null.
 export function slowFound(hash) {
@@ -862,6 +869,9 @@ async function findEpisode(job, season, episode, want, deps, ctx = null, hurry =
 // Jujutsu Kaisen E8's single had 10 seeders and played with four stalls next to a 360-seeder batch.)
 const SINGLE_HEALTHY = 25;       // seeders: a single-episode release this lively is used as is
 const PACK_LEAD = 4;             // ...else a pack with this many times its seeders (and at least SINGLE_HEALTHY) goes first
+// A single this thin is usually nobody at all: any pack over the seeder floor goes first. (2026-12-28: 11.22.63 E08 went
+// through three singles listed with 1-4 seeders, all dead, next to a season pack with 11.)
+const SINGLE_FAINT = 5;
 // A single subtitled only in another language ("VOSTFR") loses to any pack with a working swarm.
 // A 480p (or DVD) single loses to a lively 720p+ pack too (Evangelion E02, 2026-12-16: a 480p single next to a Blu-ray set).
 const HD_NAME = /\b(2160p|4k|uhd|1440p|1080p|720p)\b/i;
@@ -870,6 +880,7 @@ export const sdSingle = (r) => Boolean(r) && SD_NAME.test(String(r.name || '').r
 const hdPack = (r) => Boolean(r) && HD_NAME.test(String(r.name || '').replace(/[._]+/g, ' '));
 export const packFirst = (one, pack, lang = '') => Boolean(pack) && (!one || (foreignSubs(one.name, lang) && pack.seeders >= MIN_SEEDERS)
   || (sdSingle(one) && hdPack(pack) && pack.seeders >= MIN_SEEDERS)
+  || (one.seeders < SINGLE_FAINT && pack.seeders >= MIN_SEEDERS)
   || (one.seeders < SINGLE_HEALTHY && pack.seeders >= Math.max(SINGLE_HEALTHY, one.seeders * PACK_LEAD)));
 
 // A healthy HD single shouldn't hide a healthy 4K season pack from a viewer whose screen shows more than 1080p: not for

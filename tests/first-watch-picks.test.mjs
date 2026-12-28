@@ -87,6 +87,8 @@ test('a thin release of the episode gives way to a far livelier pack; a lively o
   assert.equal(lively.starts[0].pack, undefined);
   assert.deepEqual((await lively.starts[0].more()).map((r) => [r.name, r.pack]), [['Show.S01.1080p.WEB.H264-PACK', true]]);
   assert.equal(packFirst({ seeders: 10 }, { seeders: 35 }), false, 'a pack only a little livelier: the episode alone');
+  assert.equal(packFirst({ seeders: 4 }, { seeders: 11 }), true, 'a single with next to nobody: a pack over the seeder floor');
+  assert.equal(packFirst({ seeders: 4 }, { seeders: 8 }), false, 'a pack under the floor is no better');
   assert.equal(packFirst(null, { seeders: 3 }), true, 'no release of the episode at all: any pack');
 });
 
