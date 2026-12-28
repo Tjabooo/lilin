@@ -96,7 +96,9 @@ body.has-nowbar .xw { bottom: calc(var(--tabs-h) + var(--safe-bottom) + 84px); }
 @media (min-width: 900px) { :root[data-skin="phase"] .xw { --c: 14px; clip-path: polygon(var(--c) 0, 100% 0, 100% 100%, 0 100%, 0 var(--c)); } }
 
 /* ---- House → Feedback: four tabs on a phone sit two by two, so no name is cut short ---- */
-@media (max-width: 520px) { .fb-tabs:has(> .fb-tab:nth-child(4)) { grid-template-columns: 1fr 1fr; } }
+/* Four tabs on a phone: two by two. grid-auto-flow back to row, or style.css's one-row phone layout (flow: column)
+   adds the third and fourth as extra columns and every label gets cut. */
+@media (max-width: 520px) { .fb-tabs:has(> .fb-tab:nth-child(4)) { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr 1fr; } }
 
 /* ---- Early exits (owners) ---- */
 .xo-lede { margin: 6px 16px 12px; font-size: 13.5px; line-height: 1.45; color: var(--text-3); }
