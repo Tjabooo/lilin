@@ -640,7 +640,7 @@ function enhanceEpisodes(sheet) {
     ep.classList.remove('ph-next');
     const watched = ep.classList.contains('is-watched');
     const upcoming = Boolean(ep.dataset.airs);
-    ep._phSoon = upcoming;
+    ep._phSoon = upcoming && !$('button.ep-art', ep); // out today: "Airs today", but it can be played
     if (!next && !watched && !upcoming && (ep.classList.contains('is-mine') || ep.classList.contains('is-here') || $('.poster-progress', ep))) next = ep;
     if (!soon && upcoming) soon = ep;
   });

@@ -112,7 +112,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, FINISHED_SHARE: 0.9, autoplayNextOn: () => true, noteFinished() {}, rightNow: { played() {} },
     createCreditsCard: () => ({ sync() {}, leave() {} }), stage: new Element(), seekRow: new Element(), syncSettingsBtn() {}, invalidateLibraryProgress() {}, state: { library: [episode('one', 1), episode('two', 2, { still: 'https://image.test/two.jpg' })], libraryShows: [{ id: 'tv-123', title: 'Example Show', backdrop: 'https://image.test/show.jpg' }], progress: {}, view: 'library' },
     current: { ...playing, ready: true, sourceUrl: 'https://example.test/one.mp4', abort: new AbortController(), creditsAt: 800, upNextDismissed: false },
-    party: null, nativeSubs: false, onTvVersion: false, seeking: null, hasRemotePlayback: false,
+    party: null, nativeSubs: false, onTvVersion: false, seeking: null, hasRemotePlayback: false, hasAirPlay: false, audioCasting: () => false, // not on a TV
     screenClass: () => 'hd', knownMbps: () => null,
     playerEl: $('#player'), ccBtn: $('#cc-btn'), audioBtn: $('#sync-btn'), helpEl: $('#help'), osdEl: $('#osd'),
     audioWatch: {}, ccLangs: ['en'], lastSave: 123, lastTap: {}, skipTotal: 10, skipAt: 100, osdTimer: null,

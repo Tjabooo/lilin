@@ -3990,7 +3990,7 @@ function episodeList(c) {
     const tools = Boolean(state.status.admin); // the season's download tools are the owner's
     // Mark the whole season (the episodes that have aired) watched, or not watched once they all are.
     const showKey = tvT.id != null ? `tv:${tvT.id}` : null;
-    const aired = [...numbers].filter((k) => !airsLabel(info.get(k)?.airDate)).sort((a, b) => a - b);
+    const aired = [...numbers].filter((k) => !notOutYet(info.get(k)?.airDate)).sort((a, b) => a - b);
     const allSeen = aired.length > 0 && aired.every((k) => seenEpisode(showKey, n, k));
     const seasonItems = [
       showKey && aired.length > 0 && [icon(allSeen ? 'eyeOff' : 'check'), allSeen ? T('Mark season as not watched') : T('Mark season as watched'),
@@ -4058,6 +4058,7 @@ function episodeRowOf(c, row, hide) {
   if (hide) spoilers.veil(art);
   const date = ep.airDate && new Date(`${ep.airDate}T12:00:00`);
   const airs = airsLabel(ep.airDate);
+  const notOut = notOutYet(ep.airDate); // on the day itself it plays from the morning on, "Airs today" or not
   const day = date && !airs && date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const tools = Boolean(state.status.admin);
   // ratings: TMDB's score after the date (episode-ratings.js); the list redraws when a show's scores first arrive
@@ -4071,11 +4072,11 @@ function episodeRowOf(c, row, hide) {
   const bolt = () => h('span', { class: 'instant-mark' }, icon('bolt'), h('span', { class: 'sr-only' }, T('Plays instantly')));
   // Watched / not watched by hand, for any episode that has aired (copy or not).
   const showKey = tvT.id != null ? `tv:${tvT.id}` : null;
-  const mark = (file) => showKey && k != null && season != null && !airs && [icon(seen ? 'eyeOff' : 'check'),
+  const mark = (file) => showKey && k != null && season != null && !notOut && [icon(seen ? 'eyeOff' : 'check'),
     seen ? T('Mark as not watched') : T('Mark as watched'), (o) => markEpisodeSeen(showKey, season, [k], !seen, c.t.title, file ? [file] : [],
       () => (spoilers.on() ? redrawEpisodeList() : o.closest('li.ep')?.replaceWith(episodeRow(c, row))))]; // spoilers: the line moves with the tick
   // queue: Play next / Add to queue for an episode that can be played
-  const queueItems = () => (k == null || airs ? [] : playQueue.menuItems(tvT.id != null
+  const queueItems = () => (k == null || notOut ? [] : playQueue.menuItems(tvT.id != null
     ? { type: 'tv', id: tvT.id, title: c.t.title, season, episode: k, episodeName: ep.name || f?.episodeName, still: ep.still || f?.still, backdrop: c.t.backdrop, poster: c.t.poster }
     : f?.mediaKey ? { type: 'file', mediaKey: f.mediaKey, title: c.t.title, season, episode: k, episodeName: ep.name || f.episodeName } : null));
   if (f) {
@@ -4100,7 +4101,7 @@ function episodeRowOf(c, row, hide) {
   }
   const x = { t: tvT.id != null ? { ...c.t, id: tvT.id } : c.t, season, episode: k };
   const here = k != null && Boolean(targetServerCopy(x));
-  const startable = k != null && !airs && (here || Boolean(p) || (canGet() && tvT.id != null));
+  const startable = k != null && !notOut && (here || Boolean(p) || (canGet() && tvT.id != null));
   if (seen) art.append(watchedBadge());
   if (startable) art.append(h('span', { class: 'play-glyph', 'aria-hidden': 'true' }, icon('play')));
   const press = startable && h('button', { type: 'button', class: 'ep-art title-card', 'aria-label': T('Play {0}', name), onclick: (e) => playTitle(x, e.currentTarget) }, art);
@@ -4187,6 +4188,9 @@ async function markSeasonSeen(key, season, episodes, seen, title, files, redraw)
 }
 // "Airs 3 Dec 2026" for an episode whose air date (TMDB's YYYY-MM-DD) is still ahead, else null.
 const localToday = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD where you are
+// Services put an episode out at any hour, some at midnight, so from its air date on it can be played (the server and
+// the TV app go by the same day). airsLabel below only words the line, and says "Airs today" until noon.
+const notOutYet = (airDate) => Boolean(airDate) && airDate > localToday();
 function airsLabel(airDate) {
   const date = airDate && new Date(`${airDate}T12:00:00`);
   if (!date || !(date > new Date())) return null;
