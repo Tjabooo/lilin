@@ -303,7 +303,7 @@ const keepLists = () => kept.save(() => {
 }, 20000);
 function loadKept() {
   const d = kept.load();
-  for (const [key, e] of d?.lists || []) if (!lists.has(key) && e?.data?.items) lists.set(key, e);
+  for (const [key, e] of d?.lists || []) if (!lists.has(key) && e?.data?.items) { lists.set(key, e); nameSources(key.split('|')[0], e.data.items); }
   for (const [id, r] of d?.recent || []) if (!recent.has(id)) recent.set(id, r);
   for (const [id, p] of d?.pages || []) if (!pagesOf.has(id) && p?.urls?.length) pagesOf.set(id, p);
 }
@@ -321,6 +321,7 @@ export async function listing(sourceId, type, page = 1, query = '') {
     downUntil.delete(String(sourceId));
     const data = { items: d.fetchSourceManga.mangas, hasNext: d.fetchSourceManga.hasNextPage };
     lists.set(key, { at: Date.now(), data });
+    nameSources(sourceId, data.items);
     if (type !== 'SEARCH' && page === 1) keepLists();
     if (lists.size > 400) lists.delete(lists.keys().next().value);
     return data;
@@ -373,8 +374,29 @@ const kindKnown = (id) => kindMap().has(id);
 
 // The cards on screen, fetched a few at a time in the background: Latest updates' newest chapters (the sources'
 // lists only say which series updated) and every card's type.
+// A source answers its own way: Weeb Central lets one request through every two seconds, and a series takes two or
+// three. Three of these at once, for every card on the Comics page, had whatever someone tapped wait behind them for
+// 7 to 15 s (its own answer takes 1-2 s; measured 2026-12-28). So: one at a time per source, and none while someone is
+// opening a series or chapter, or while the chapters they'll likely open next are being looked up.
 const warmQueue = new Map(); // id → wants chapters
-let warming = 0;
+const warmingOn = new Map(); // series being fetched → its source
+const seriesSource = new Map(); // series → its source, as the lists named it
+function nameSources(source, items) {
+  for (const m of items) { seriesSource.delete(m.id); seriesSource.set(m.id, String(source)); }
+  while (seriesSource.size > 5000) seriesSource.delete(seriesSource.keys().next().value);
+}
+const READER_FIRST = 20000;  // ms after someone opened a series or chapter
+let warming = 0, warmTimer = null;
+function warmLater(ms) {
+  if (warmTimer) return;
+  warmTimer = setTimeout(() => { warmTimer = null; warm([]); }, ms);
+  warmTimer.unref?.();
+}
+// The next series whose source has nothing else of these going, or null.
+export function nextWarm(queue, busySources, sourceOf) {
+  for (const id of queue) if (!busySources.has(sourceOf(id))) return id;
+  return null;
+}
 function warm(ids, { chapters = true } = {}) {
   for (const id of ids) {
     const r = recent.get(id);
@@ -384,17 +406,23 @@ function warm(ids, { chapters = true } = {}) {
     warmQueue.set(id, Boolean(warmQueue.get(id)) || wantChapters);
   }
   while (warming < WARM_AT_ONCE && warmQueue.size) {
-    const [id, wantChapters] = warmQueue.entries().next().value;
+    const wait = opening || soonBusy ? 1000 : readAt + READER_FIRST - Date.now();
+    if (wait > 0) { warmLater(Math.max(500, wait)); return; }
+    const source = (x) => seriesSource.get(x) || '';
+    const id = nextWarm(warmQueue.keys(), new Set(warmingOn.values()), source);
+    if (id == null) return; // the one under way looks again when it's done
+    const wantChapters = warmQueue.get(id);
     warmQueue.delete(id);
     const details = !kindKnown(id);
     if (!details && !wantChapters) continue;
     warming++;
+    warmingOn.set(id, source(id));
     refreshSeries(id, { details, chapters: wantChapters })
       .catch(() => {
         if (wantChapters) recent.set(id, { at: Date.now(), chapters: recent.get(id)?.chapters || [] });
         if (details) rememberKind(id, ''); // a source that won't answer: don't ask again on every visit
       })
-      .finally(() => { warming--; warm([]); });
+      .finally(() => { warming--; warmingOn.delete(id); warm([]); });
   }
 }
 
@@ -1047,6 +1075,7 @@ async function seriesFacts(m) {
 // A series page: details, every chapter (newest first for the list), the person's place and Follow.
 export async function series(user, id) {
   readAt = Date.now();
+  let refresh = null;
   let m = await seriesRow(id);
   const now = Date.now() / 1000;
   const detailsStale = !m.initialized || now - Number(m.lastFetchedAt || 0) > DETAILS_TTL / 1000;
@@ -1056,7 +1085,7 @@ export async function series(user, id) {
     chapters = await refreshSeries(id, { details: true, chapters: true });
     m = await seriesRow(id);
   } else if (detailsStale || chaptersStale) {
-    refreshSeries(id, { details: detailsStale, chapters: true }).catch((e) => { noteDown(m.sourceId, e); if (isDown(m.sourceId)) borrow(id); });
+    refresh = () => refreshSeries(id, { details: detailsStale, chapters: true }).catch((e) => { noteDown(m.sourceId, e); if (isDown(m.sourceId)) borrow(id); });
   }
   // The source is down: new chapters come from another copy. A short wait; `checking` has the page ask again.
   if (isDown(m.sourceId)) {
@@ -1067,7 +1096,10 @@ export async function series(user, id) {
   const perVolume = restartsPerVolume(chapters);
   const src = m.source ? sourceName(m.source.displayName) : '';
   const resume = resumeOf(chapters, reads);
-  openSoon([resume?.chapterId || chapters[0]?.id]);
+  // The chapter behind the Read button first, then what may be new in the series: the other way round its page list
+  // came after two or three slower requests to the same source.
+  const next = openNext(resume?.chapterId || chapters[0]?.id);
+  if (refresh) Promise.race([next, new Promise((ok) => setTimeout(ok, 5000).unref?.())]).then(refresh);
   counts.set(id, { at: Date.now(), ...reach(chapters) });
   const [alts, facts] = await Promise.all([otherCopies(m).catch(() => []), seriesFacts(m).catch(() => ({}))]);
   return {
@@ -1095,7 +1127,12 @@ export async function series(user, id) {
 // Someone opened a chapter or a series in the last two minutes: background lookups wait (src/manga-discover.js).
 let readAt = 0;
 export const readerBusy = () => Date.now() - readAt < 2 * MIN;
+let opening = 0; // chapters being opened right now: nothing in the background starts meanwhile
 export async function chapter(user, id) {
+  opening++;
+  try { return await openChapter(user, id); } finally { opening--; }
+}
+async function openChapter(user, id) {
   readAt = Date.now();
   id = settledId(id);
   const c = await chapterRow(id);
@@ -1127,19 +1164,31 @@ export async function chapter(user, id) {
 // ahead: a source can take seconds to hand one over, and that was the whole wait after a tap. One at a time.
 const soon = new Set();
 let soonBusy = false;
+const wantsLookup = (id) => Boolean(id) && !(Date.now() - pagesOf.get(id)?.at < PAGES_TTL) && !(Date.now() - soonTried.get(id) < HOUR);
+function noteTried(id) {
+  soonTried.set(id, Date.now());
+  if (soonTried.size > 1000) soonTried.delete(soonTried.keys().next().value);
+}
 function openSoon(ids) {
   if ([...downUntil.keys()].some(isDown)) return; // a source is out: finding stand-ins is for chapters really opened
-  for (const id of ids) if (id && !(Date.now() - pagesOf.get(id)?.at < PAGES_TTL) && !(Date.now() - soonTried.get(id) < HOUR)) soon.add(id);
+  for (const id of ids) if (wantsLookup(id)) soon.add(id);
   if (soonBusy || !soon.size) return;
   soonBusy = true;
   (async () => {
     for (const id of soon) {
       soon.delete(id);
-      soonTried.set(id, Date.now());
-      if (soonTried.size > 1000) soonTried.delete(soonTried.keys().next().value);
+      while (opening) await new Promise((ok) => setTimeout(ok, 150)); // someone is opening a chapter: theirs goes first
+      if (!wantsLookup(id)) continue;
+      noteTried(id);
       await pageUrls(id).catch(() => {});
     }
   })().finally(() => { soonBusy = false; });
+}
+// The chapter behind an open series' Read button: at once, not after the ones above.
+async function openNext(id) {
+  if ([...downUntil.keys()].some(isDown) || !wantsLookup(id)) return;
+  noteTried(id);
+  await pageUrls(id).catch(() => {});
 }
 const soonTried = new Map(); // chapter → when (a source that says no isn't asked again on every visit)
 const pageLoads = new Map();

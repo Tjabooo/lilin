@@ -304,3 +304,11 @@ test('chapterLabel says a repeated number once and keeps real titles', () => {
   assert.equal(chapterLabel('Vol.2 Ch.12 - The Festival'), 'Vol.2 Ch.12 - The Festival');
   assert.equal(chapterLabel('Oneshot'), 'Oneshot');
 });
+
+test('background series lookups go one at a time per source, and wait for someone opening a chapter', async () => {
+  const { nextWarm } = await import('../src/manga.js');
+  const from = (id) => (id < 10 ? 'weeb' : 'mangadex');
+  assert.equal(nextWarm([1, 2, 11], new Set(), from), 1);
+  assert.equal(nextWarm([2, 3, 11], new Set(['weeb']), from), 11, 'the other source needn’t wait');
+  assert.equal(nextWarm([2, 3], new Set(['weeb']), from), null);
+});

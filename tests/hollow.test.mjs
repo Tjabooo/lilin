@@ -39,3 +39,25 @@ test('a hollow episode is not converted, and its file is left alone', { timeout:
   assert.ok(fs.existsSync(mkv));
   assert.equal(fs.existsSync(mkv.replace('.mkv', '.mp4')), false, 'no MP4 copy was made');
 });
+
+// Rick and Morty S07E03, Malcolm in the Middle S02E01: the pack downloaded again put an empty original back beside the MP4.
+test('an empty original beside its whole MP4 copy goes; beside a broken one it stays', { timeout: 60000 }, async (t) => {
+  const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-hollow-twin-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const good = path.join(dir, 'Show.S01E01.mkv'), bad = path.join(dir, 'Show.S01E02.mkv');
+  try {
+    execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=128x128:r=4:d=4', '-f', 'lavfi', '-i', 'anullsrc=d=4', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-y', good.replace('.mkv', '.mp4')]);
+  } catch { t.skip('FFmpeg without libx264'); return; }
+  fs.writeFileSync(bad.replace('.mkv', '.mp4'), 'not a video');
+  for (const f of [good, bad]) { fs.writeFileSync(f, 'x'); fs.truncateSync(f, 64 * MB); }
+  if (!isHollow(fs.statSync(good))) { t.skip('this disk has no sparse files'); return; }
+  process.env.MIN_FREE_GB = '0';
+  const convert = await import('../src/convert.js?hollow-twin');
+  await convert.startConverter({ dataDir: dir, listCandidates: async () => [good, bad].map((file) => ({ file, deleteOriginal: true })) });
+  for (let i = 0; i < 100 && fs.existsSync(good); i++) await new Promise((r) => setTimeout(r, 200));
+  assert.equal(fs.existsSync(good), false, 'the empty one is gone');
+  assert.ok(fs.existsSync(good.replace('.mkv', '.mp4')), 'its MP4 copy stays');
+  await new Promise((r) => setTimeout(r, 500));
+  assert.ok(fs.existsSync(bad), 'nothing whole to fall back on: left alone');
+});

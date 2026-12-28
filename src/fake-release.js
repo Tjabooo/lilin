@@ -14,9 +14,22 @@ const isSample = (name) => /(^|[^a-z])sample([^a-z]|$)/i.test(base(name));
 // names skip them too, so such a download "finishes" with nothing in it while the Download said it was on its way.
 const ARCHIVE = /\.(rar|r\d\d|zip|7z|iso|img)$/i;
 
+// A Blu-ray or DVD copied as it is: the film sits in numbered clips among menus, logos and trailers, so there is no one
+// file to play. "Predestination.2014.1080p.BluRay.AVC.DTS-HD.MA.5.1-RARBG", 2026-12-26: 36 GB fetched as the better copy
+// while the film was being watched (the drive jammed), and the promo clip next to it became the film in the library.
+const DISC_FILE = /(^|[\\/])(BDMV[\\/](STREAM|PLAYLIST|CLIPINF)|VIDEO_TS)[\\/]/i;
+export function discCopy(files) {
+  const onDisc = (files || []).filter((f) => DISC_FILE.test(String(f.name)));
+  if (!onDisc.length) return false;
+  const size = (list) => list.reduce((n, f) => n + Number(f.size || 0), 0);
+  const video = files.filter((f) => !onDisc.includes(f) && VIDEO.test(base(f.name)) && !isSample(f.name));
+  return size(video) < size(onDisc) * 0.05; // a normal copy lying next to a disc folder is fine
+}
+
 // files: qBittorrent's file list ({ name, size }). Returns why the torrent is fake, or null.
 export function fakeRelease(files) {
   if (!Array.isArray(files) || !files.length) return null;
+  if (discCopy(files)) return 'is a copy of a whole disc (menus and hundreds of clips), not one video';
   const programs = files.filter((f) => PROGRAM.test(base(f.name)));
   // (Archives only when they are the whole payload: an album or a release with a zipped extra is something else.)
   const payload = files.filter((f) => Number(f.size || 0) >= 1024 ** 2);

@@ -1138,6 +1138,7 @@ async function convert(job, slot) {
           const unreadable = await probe(tmp).then(() => null, (err) => (/invalid data/i.test(err.message) ? err : null));
           if (unreadable) {
             console.warn(`[convert] ${name}: the repackaged copy couldn't be read (${unreadable.message}); encoding the video instead.`);
+            keepUnreadableSample(file);
             fallbacks.encodeVideo = true;
             fs.rmSync(tmp, { force: true });
             dropSidecarTemps();
@@ -1367,6 +1368,20 @@ async function retireOriginal(file, slot = {}) {
     return false;
   };
   let info, copy;
+  // The MP4 is made, the original was deleted, then its season pack was downloaded again for another episode: that puts
+  // an empty file of the full size back in its place (hollow.js). Nothing in it to keep, and it was read again on every
+  // scan (Rick and Morty S07E03, Malcolm in the Middle S02E01).
+  const st = fs.statSync(file, { throwIfNoEntry: false });
+  if (st && isHollow(st)) {
+    const good = await probe(twinPath(file)).catch(() => null);
+    const twin = fs.statSync(twinPath(file), { throwIfNoEntry: false });
+    if (good && mediaLength(good) > 0 && (good.streams || []).some((x) => x.codec_type === 'video' && !x.disposition?.attached_pic) && twin && !isHollow(twin)) {
+      console.log(`[convert] removing ${name}: an empty leftover, its MP4 copy is whole`);
+      removeOriginal(file);
+      return true;
+    }
+    return keep('most of it is missing, and so is a whole MP4 copy');
+  }
   try { [info, copy] = await Promise.all([probe(file), probe(twinPath(file))]); }
   catch (e) { return keep(`it or its MP4 copy couldn't be read (${e.message})`); }
   const hasVideo = (i) => (i.streams || []).some((st) => st.codec_type === 'video' && !st.disposition?.attached_pic);
@@ -1469,6 +1484,24 @@ function retryDeletes() {
     if (!fs.existsSync(file) || !fs.existsSync(twinPath(file))) pendingDeletes = pendingDeletes.filter((f) => f !== file);
     else if (!isActive(file)) removeOriginal(file);
   }
+}
+
+// Encoding costs 15 minutes and some sharpness where a copy takes one, and nobody has seen yet what is wrong with those
+// headers: the originals are gone by the time anyone looks. The first megabytes of the last three are kept beside the
+// converter's scratch folder ("unreadable") to find out.
+const SAMPLE_BYTES = 16 * 1024 ** 2;
+function keepUnreadableSample(file) {
+  if (!scratchDir) return;
+  try {
+    const dir = path.join(path.dirname(scratchDir), 'unreadable');
+    fs.mkdirSync(dir, { recursive: true });
+    const buf = Buffer.alloc(Math.min(SAMPLE_BYTES, fs.statSync(file).size));
+    const fd = fs.openSync(file, 'r');
+    try { fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
+    fs.writeFileSync(path.join(dir, path.basename(file)), buf);
+    const kept = fs.readdirSync(dir).map((n) => ({ n, at: fs.statSync(path.join(dir, n)).mtimeMs })).sort((a, b) => b.at - a.at);
+    for (const { n } of kept.slice(3)) fs.rmSync(path.join(dir, n), { force: true });
+  } catch (e) { console.warn(`[convert] no sample kept of ${path.basename(file)}: ${e.message}`); }
 }
 
 const failureKey = (file) => {

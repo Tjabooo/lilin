@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickBest, foreignSubs, choose, dropSuperseded } from '../src/recommend.js';
+import { pickBest, foreignSubs, choose, dropSuperseded, looksLikeDisc } from '../src/recommend.js';
 import { packFirst } from '../src/smart-download.js';
 import { parseTpb } from '../src/torrents.js';
 import { startSmartJob, smartJob } from '../src/smart-download.js';
@@ -275,4 +275,12 @@ test('episodes: 4K for someone pressing Play on a 4K screen, 1080p for backgroun
   assert.equal(overShowCap(uhd, { profile: 'best', cold: true, screen: 'uhd' }, 'episode'), false);
   assert.equal(overShowCap(uhd, { profile: 'best', cold: false, screen: 'uhd' }, 'episode'), true, 'keep-ahead: the season decides');
   assert.equal(overShowCap(uhd, { profile: 'best', cold: true, screen: 'hd' }, 'episode'), true);
+});
+
+test('a disc copied as it is is told from a remux or an encode by its name', () => {
+  for (const n of ['Predestination.2014.1080p.BluRay.AVC.DTS-HD.MA.5.1-RARBG', 'Linda Linda Linda 2005 1080p JPN Blu-ray AVC LPCM 2.0', 'Oldboy.2003.2160p.UHD.Blu-ray.HEVC.TrueHD.7.1-GRP', 'Swing.Girls.2004.1080p.BluRay.VC-1.TrueHD.5.1']) {
+    assert.equal(looksLikeDisc(n), true, n);
+  }
+  for (const n of ['Hannibal.S02.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP', 'Predestination (2014) (1080p BluRay x265 10bit AAC 5.1 afm72)', 'Film.2020.1080p.BluRay.DTS-HD.MA.5.1.x264-GRP',
+    'Film.2020.2160p.UHD.BluRay.H.265.TrueHD.7.1.Atmos-GRP', 'Film.2020.1080p.BluRay.DTS.x264-ETRG', 'Film.2020.1080p.NF.WEB-DL.DDP5.1.H.264']) assert.equal(looksLikeDisc(n), false, n);
 });

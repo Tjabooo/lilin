@@ -2,7 +2,7 @@
 // it no longer holds up the season, is never picked again, and the Download runs again for it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeRelease } from '../src/fake-release.js';
+import { fakeRelease, discCopy } from '../src/fake-release.js';
 import { planEpisodeOrder } from '../src/episode-order.js';
 import { parseTpb } from '../src/torrents.js';
 import { parseName } from '../src/release-name.js';
@@ -25,6 +25,17 @@ test('an archive or disc image instead of the video is no copy either', () => {
   assert.match(fakeRelease([{ name: 'Film.2026.iso', size: 30 * GB }]), /archive/);
   assert.equal(fakeRelease([{ name: 'Film/Film.mkv', size: 8 * GB }, { name: 'Film/Subs.zip', size: MB }]), null, 'a real film with zipped subtitles');
   assert.equal(fakeRelease([{ name: 'Album/01.flac', size: 30 * MB }, { name: 'Album/Artwork.zip', size: 20 * MB }]), null, 'not only archives');
+});
+
+test('a copy of a whole Blu-ray or DVD is not a film to play', () => {
+  const disc = 'Predestination.2014.1080p.BluRay.AVC.DTS-HD.MA.5.1-RARBG';
+  const files = [{ name: `${disc}/BDMV/index.bdmv`, size: 200 }, { name: `${disc}/BDMV/STREAM/00001.m2ts`, size: 24.8 * GB }, { name: `${disc}/BDMV/STREAM/00006.m2ts`, size: 2.6 * GB },
+    { name: `${disc}/RARBG.com.mp4`, size: MB }];
+  assert.equal(discCopy(files), true);
+  assert.match(fakeRelease(files), /whole disc/);
+  assert.match(fakeRelease([{ name: 'Film\\VIDEO_TS\\VTS_01_1.VOB', size: GB }]), /whole disc/, 'a DVD, Windows separators');
+  assert.equal(fakeRelease([...files, { name: `${disc}/Predestination.2014.mkv`, size: 9 * GB }]), null, 'a normal copy lies next to it');
+  assert.equal(fakeRelease([{ name: 'Film/Film.mkv', size: 8 * GB }, { name: 'Film/00001.m2ts', size: GB }]), null, 'a loose clip is no disc');
 });
 
 test('a torrent with nothing playable never holds up the season', () => {

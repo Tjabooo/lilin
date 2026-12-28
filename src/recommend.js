@@ -436,6 +436,11 @@ const COUNTRIES = new Set(['us', 'uk', 'au', 'nz', 'ca']);
 const qualityName = (q) => (q === '2160p' ? '4K' : q);
 // 3D (side by side or over/under), AI upscales, and disc images (qBittorrent is told to skip .iso files).
 const NOT_A_NORMAL_COPY = /\b(3d|sbs|hsbs|fsbs|h-?ou|half-?ou|anaglyph|upscaled?|ai ?upscale|bdmv|bd-?(?:25|50|66|100)|dvd[59]|dvdr|iso|complete[ -](?:uhd[ -])?blu-?ray)\b/i;
+// A whole disc often says so only by what is missing: "1080p.BluRay.AVC.DTS-HD.MA.5.1" names the disc's own picture and
+// sound and neither "remux" nor an encoder. (fake-release.js discCopy has the last word, from the file list.)
+const DISC_PICTURE = /\bblu-?ray\b.*\b(?:avc|vc-?1|mpeg-?2|hevc)\b.*\b(?:dts-?(?:hd|x)|truehd|lpcm)\b/i;
+const MADE_BY = /\b(?:remux|x26[45]|h ?26[45]|(?:bd|br|web)-?rip|web-?dl|\d+bit|av1)\b/i;
+export const looksLikeDisc = (name) => { const t = tagsOf(name); return DISC_PICTURE.test(t) && !MADE_BY.test(t); };
 const fmtGB = (bytes) => `${Math.round(bytes / GB * 10) / 10} GB`;
 
 function limits(fits, want, kind) {
@@ -451,7 +456,7 @@ function limits(fits, want, kind) {
     fits = fitsDisk;
   }
   // Not a normal copy of the film or show: only when nothing else exists.
-  const normal = fits.filter((r) => !NOT_A_NORMAL_COPY.test(tagsOf(r.name)));
+  const normal = fits.filter((r) => !NOT_A_NORMAL_COPY.test(tagsOf(r.name)) && !looksLikeDisc(r.name));
   if (normal.length) fits = normal;
   // A dubbed-only release in another language only when nothing else exists.
   const spoken = fits.filter((r) => languageFit(r.name, want.audioLang) > 0);
