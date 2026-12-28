@@ -751,7 +751,10 @@ export function systemdRunArgs(dir, { platform = process.platform, env = process
   if (!/\.service\s*$/m.test(cg)) return null;
   const userManager = /\/user@\d+\.service\//.test(cg);
   if (!userManager && uid !== 0) return null;
+  // MemoryHigh keeps the written-but-not-yet-saved data small: the kernel lets a unit pile up a share of its memory, and
+  // without a limit that was gigabytes, then written out in one go over everyone's reads (freezes up to 41 s, 2026-12-25).
   return [...(userManager ? ['--user'] : []), '--quiet', '--collect', `--unit=${runnerUnit(dir)}`, '--description=Lilin conversion',
+    '--property=MemoryHigh=1536M',
     `--working-directory=${path.dirname(RUNNER)}`, process.execPath, RUNNER, dir];
 }
 const runnerUnit = (dir) => `lilin-convert-${path.basename(dir).replace(/[^A-Za-z0-9_.-]/g, '_')}`;

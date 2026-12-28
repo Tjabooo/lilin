@@ -1,4 +1,17 @@
 {
+  "2026-12-28-fewer-freezes": {
+    "title": "Färre stopp i videon",
+    "items": {
+      "Smoother when the server is busy": {
+        "title": "Jämnare när servern har mycket att göra",
+        "text": "Konvertering och hämtning i bakgrunden kliver nu åt sidan så fort serverns disk blir överbelastad, i stället för först när din video redan har stannat."
+      },
+      "“Can’t play here” on some Android phones": {
+        "title": "”Kan inte spelas här” på vissa Android-telefoner",
+        "text": "Om din telefon inte kan visa videons bildformat byter Lilin nu själv till ett som fungerar och kommer ihåg det till nästa gång."
+      }
+    }
+  },
   "2026-12-27-offline-readers": {
     "title": "Manga och böcker läses likadant offline",
     "items": {

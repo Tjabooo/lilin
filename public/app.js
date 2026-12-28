@@ -7450,8 +7450,14 @@ async function exitWhyAct(id, f) {
 // "Loaded" for Activity: the picture actually started moving once (metadata alone can still hang on buffering).
 video.addEventListener('playing', () => {
   if (current && !current.loadedAt) current.loadedAt = Date.now();
+  sawPicture();
   if (current && current.startPos == null) current.startPos = video.currentTime; // where this sitting began (resume point)
 });
+
+// "Playing" can come with no picture at all (an Android phone's own stream player and 10-bit HEVC): remembered apart,
+// so an error after it can still be the picture's fault (the error handler below).
+function sawPicture() { if (current?.loadedAt && video.videoWidth > 0) current.sawPicture = true; }
+video.addEventListener('resize', sawPicture);
 
 // Watch time for Wrapped and Popular on Lilin: seconds the video really played (not seeking,
 // not paused, not a tab asleep in the background), sent with each progress save.
@@ -8983,9 +8989,14 @@ function playingOriginal(s) {
     && (s.quality || 'original') === 'original' && !s.hlsPlayer && !s.videoBridge && !s.audio?.swap
     && !/\.m3u8$/.test(String(s.sourceUrl || '').split('?')[0]) && sourceIsCurrent(s);
 }
+// The live stream that carries the file's own picture along ("copy") can be refused just like the file itself (a phone
+// without 10-bit HEVC, Harry Potter S01E01 on 2026-12-25: seven tries, "Can't play here" each time). Only a refusal
+// counts there: a stream may take a while to say how big its picture is.
+const playingCopyStream = (s) => Boolean(s) && current === s && !party && !s.live && !castingNow() && !onTvVersion
+  && ['lib', 'dl'].includes(s.kind) && s.quality === 'copy' && !s.sawPicture && !s.videoBridge && !s.audio?.swap;
 const looksHevc = (s) => (s.videoCodec ? isHevcLabel(s.videoCodec) : HEVC_NAME.test(`${s.browserName || ''} ${s.name || ''} ${s.file || ''}`));
 function pictureFallback(s, why) {
-  if (!playingOriginal(s) || s.pictureFellBack) return false;
+  if (!(playingOriginal(s) || playingCopyStream(s)) || s.pictureFellBack) return false;
   const key = mediaId(s);
   const taken = pictureSteps.get(key) || new Set();
   let step = null;
@@ -11520,7 +11531,7 @@ video.addEventListener('error', (event) => {
   if (!hls && tvPlanB(current)) return;
   // codec-trust: a picture this browser can't decode after all: H.264 instead (and for every HEVC video after it)
   // Only before its first picture: an error mid-film (a server update dropping a range request) says nothing about HEVC.
-  if (!current.loadedAt && decodeRefused(video.error?.code, current.ready) && pictureFallback(current, `error ${video.error.code}`)) return;
+  if (!(current.loadedAt && current.sawPicture) && decodeRefused(video.error?.code, current.ready) && pictureFallback(current, `error ${video.error.code}`)) return;
   if (!party && !plainMedia(current) && current.ready && (hls || video.error?.code === 2 || video.currentTime > 0) && startReconnect(current)) {
     if (hls) current.renewing = true;
     return;

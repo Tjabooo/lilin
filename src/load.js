@@ -563,7 +563,7 @@ function tick() {
     streams: [...streams.values()].filter((s) => s.open > 0 || now - s.last < STREAM_IDLE_MS).length, jobs: jobs.size,
   };
   fine.push({ t: now, cpu: sample.cpu, disk: sample.disk, io: ioPressure(), enc: sample.enc, inet: sample.inet, down: tor?.down ?? null,
-    behind: streamLate(), jobs: [...new Set([...jobs.values()].map((j) => j.kind))], sent: Object.fromEntries(rates(now)) });
+    behind: streamLate(), streams: sample.streams, jobs: [...new Set([...jobs.values()].map((j) => j.kind))], sent: Object.fromEntries(rates(now)) });
   if (fine.length > FINE_TICKS) fine.shift();
   const t = Math.floor(now / 60000) * 60000;
   if (minute && minute.t !== t) flushMinute();
@@ -591,6 +591,14 @@ function ioPressure() {
   if (process.platform !== 'linux') return null;
   try { return Number(/^full avg10=([\d.]+)/m.exec(fs.readFileSync('/proc/pressure/io', 'utf8'))?.[1] ?? NaN) || 0; } catch { return null; }
 }
+
+// The drive can't keep up while someone is watching: everything waited on it for JAM_IO percent of the time, two looks in
+// a row, within the last minute. Background work steps aside then, before the player runs dry (2026-12-25: a season was
+// being converted while its first episodes were watched, and it only paused after the first freeze had been reported).
+const JAM_IO = 20, JAM_HOLD_MS = 60_000;
+export const jammedIn = (samples, now = Date.now()) => samples.some((s, i) => i > 0 && now - s.t <= JAM_HOLD_MS
+  && [samples[i - 1], s].every((x) => x.streams > 0 && x.io >= JAM_IO));
+export const driveJammed = (now = Date.now()) => jammedIn(fine.slice(-15), now);
 
 // What the server was doing between two moments of the last 20 minutes, and what it sent this person then. null: nothing
 // kept from that time (too long ago, or this process wasn't running yet). Rates in Mbit/s, the rest in percent.

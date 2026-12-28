@@ -193,6 +193,7 @@ test('under systemd the runner is started as its own transient unit', async () =
   assert.equal(user[0], '--user');
   assert.ok(user.includes('--unit=lilin-convert-mwgorn4w-2a2607') && user.includes('--collect'));
   assert.deepEqual(user.slice(-3), [process.execPath, RUNNER, dir]);
+  assert.ok(user.includes('--property=MemoryHigh=1536M'), 'its unsaved writes stay small');
 
   const root = systemdRunArgs(dir, { platform: 'linux', env, cgroup: systemService, uid: 0 });
   assert.ok(!root.includes('--user') && root.includes('--unit=lilin-convert-mwgorn4w-2a2607'));

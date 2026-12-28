@@ -166,3 +166,15 @@ test('Linux: a folder belongs to the disk under its mount, bind mounts included'
   assert.deepEqual(load.mountFor(info, '/srv/dogmatic'), { dev: '8:2', mountPoint: '/' }, 'a longer name is not inside the mount');
   assert.equal(load.mountFor(info, '/srv/my stuff/x').mountPoint, '/srv/my stuff');
 });
+
+test('a jammed drive: two looks in a row while someone watches, held for a minute', async () => {
+  const { jammedIn } = await import('../src/load.js');
+  const now = 1_000_000;
+  const look = (ago, io, streams = 1) => ({ t: now - ago, io, streams });
+  assert.equal(jammedIn([look(10_000, 60), look(5_000, 70)], now), true);
+  assert.equal(jammedIn([look(10_000, 2), look(5_000, 70)], now), false, 'a single busy moment');
+  assert.equal(jammedIn([look(10_000, 60, 0), look(5_000, 70, 0)], now), false, 'nobody watching');
+  assert.equal(jammedIn([look(50_000, 60), look(45_000, 60), look(40_000, 0)], now), true, 'held a while after it cleared');
+  assert.equal(jammedIn([look(70_000, 60), look(65_000, 60), look(5_000, 0)], now), false, 'over');
+  assert.equal(jammedIn([look(10_000, null), look(5_000, null)], now), false, 'not measured here (Windows)');
+});

@@ -78,7 +78,7 @@ test('the player asks codec-trust before claiming HEVC, and falls back on a miss
   assert.match(source, /now - s\.noPictureSince >= NO_PICTURE_MS && pictureFallback\(s, 'no picture'\)/);
   // the error path tries the H.264 fallback before its silent retry and "Can't play here"
   const onError = source.slice(source.indexOf("video.addEventListener('error', (event) => {"));
-  const fallback = onError.indexOf('!current.loadedAt && decodeRefused(video.error?.code, current.ready) && pictureFallback(');
+  const fallback = onError.indexOf('!(current.loadedAt && current.sawPicture) && decodeRefused(video.error?.code, current.ready) && pictureFallback(');
   assert.ok(fallback > 0 && fallback < onError.indexOf('silentRetry = { key'));
   // the fallback: HEVC (by label, or by name while the label is unknown) is distrusted and reloaded; anything else, or
   // HEVC that still shows nothing, goes to the live H.264 stream; each step once per video, never in a room or a stream
@@ -88,6 +88,9 @@ test('the player asks codec-trust before claiming HEVC, and falls back on a miss
   assert.match(fn, /s\.videoCodec \? isHevcLabel\(s\.videoCodec\) : HEVC_NAME\.test/);
   assert.match(fn, /if \(!taken\.has\('hevc'\) && playsHevc\(\) && looksHevc\(s\)\) step = 'hevc';\s*else if \(!taken\.has\('stream'\) && streamCapable\(\)\) step = 'stream';/);
   assert.match(fn, /codecTrust\.distrust\('hevc', why\)/);
+  // the live stream that carries the HEVC picture along can be refused too, but only while no picture was ever seen
+  assert.match(fn, /s\.quality === 'copy' && !s\.sawPicture/);
+  assert.match(fn, /if \(!\(playingOriginal\(s\) \|\| playingCopyStream\(s\)\) \|\| s\.pictureFellBack\) return false;/);
   // the fallback keeps their resume point when the file showed nothing before reaching it
   assert.match(fn, /s\.resumeTarget && !s\.resumeSettled \? Math\.max\(video\.currentTime \|\| 0, s\.resumeTarget\)/);
   assert.match(fn, /loadPlayerMedia\(step === 'stream' \? \{ \.\.\.origin, speedStream: '1080', manual: false \} : origin, at > 0 \? \{ startAt: at \} : \{\}\)/);

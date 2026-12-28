@@ -4887,7 +4887,8 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
   // Someone is watching a download that has fallen behind: background downloads wait for it too.
   // So is a live stream (lower quality or a phone) that has little ready ahead of the player.
   // And anyone whose video stalled in the last few minutes (pulse beacons): the media drive and the line are theirs.
-  behind: () => phoneStreams.starved() || pulse.recentStall() || [...partialStreams.entries.values()].some((e) => {
+  // And anyone at all while the drive is jammed (load.js), so it's over before their video freezes.
+  behind: () => phoneStreams.starved() || pulse.recentStall() || load.driveJammed() || [...partialStreams.entries.values()].some((e) => {
     if (!e.opened || !e.started || Date.now() - e.last > 60_000) return false;
     const st = partialStreams.status(e);
     return !st.done && st.keepsUp === false;
