@@ -131,6 +131,8 @@ export class ColdStarts {
     this.deps = deps;
     this.starts = new Map();     // id -> cold start
     this.throttled = new Set();  // hashes held back right now
+    this.paced = new Map();      // downloads being watched, slowed down for the drive: hash -> bytes/s
+    this.paceUntil = 0;
     this.busy = false;
     this.seq = 0;
   }
@@ -371,16 +373,41 @@ export class ColdStarts {
     this.starts.delete(c.id);
   }
 
+  // The drive is jammed while someone watches (load.js), and the download doing it is itself being watched, so it isn't
+  // held back above: it goes on at PACE times its own picture. 2026-12-28: one person's Jujutsu Kaisen came in at
+  // 525 Mbit/s, 60 times what it played at, and the other's 11.22.63 stood still for 31 s. For PACE_MS after the last
+  // jam, or the drive would fill up again every minute.
+  async pace(now = Date.now()) {
+    if (this.deps.jammed?.()) this.paceUntil = now + PACE_MS;
+    const want = new Map();
+    if (now < this.paceUntil) for (const w of this.deps.watching?.() || []) {
+      const hash = String(w.hash).toLowerCase();
+      if (w.need > 0) want.set(hash, Math.max(want.get(hash) || 0, paceFor(w.need)));
+    }
+    for (const [hash, limit] of want) {
+      if (this.paced.get(hash) === limit) continue;
+      await this.deps.setLimit([hash], limit);
+      if (!this.paced.has(hash)) this.deps.log?.info?.(`[cold] ${hash.slice(0, 8)}: being watched, down to ${mb(limit)} MB/s while the drive catches up`);
+      this.paced.set(hash, limit);
+    }
+    const off = [...this.paced.keys()].filter((h) => !want.has(h));
+    const free = off.filter((h) => !this.throttled.has(h));
+    if (free.length) await this.deps.setLimit(free, 0);
+    for (const h of off) this.paced.delete(h);
+  }
+
   // Background downloads wait while someone's video is starting.
   async priority(now = Date.now()) {
     const busy = this.active(now) || Boolean(this.deps.behind?.());
     this.deps.holdConversions?.(busy);
+    await this.pace(now);
     const hold = busy ? new Set((await this.deps.background()).map((h) => h.toLowerCase())) : new Set();
     for (const c of this.starts.values()) { hold.delete(c.hash); for (const s of c.spares) hold.delete(s.hash); }
     const on = [...hold].filter((h) => !this.throttled.has(h));
     const off = [...this.throttled].filter((h) => !hold.has(h));
     if (on.length) await this.deps.setLimit(on, THROTTLE_BPS);
-    if (off.length) await this.deps.setLimit(off, 0);
+    const free = off.filter((h) => !this.paced.has(h)); // (one just opened by someone keeps its own limit)
+    if (free.length) await this.deps.setLimit(free, 0);
     const before = this.throttled.size;
     for (const h of on) this.throttled.add(h);
     for (const h of off) this.throttled.delete(h);
@@ -391,4 +418,8 @@ export class ColdStarts {
 
 // What a held-back download may still use (bytes/s). An odd number, so one left behind by a crash is recognisable.
 export const THROTTLE_BPS = 98_304;
+const PACE = 4, PACE_MIN = 8 * 1024 ** 2, PACE_MS = 5 * 60_000;
+// Ends in 7 bytes, so this one is recognisable too.
+export const paceFor = (need) => Math.floor(Math.max(PACE_MIN, need * PACE) / 1024) * 1024 + 7;
+export const ourLimit = (limit) => limit === THROTTLE_BPS || (limit > PACE_MIN && limit % 1024 === 7);
 const mb = (b) => (b / 1024 ** 2).toFixed(1);

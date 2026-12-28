@@ -837,3 +837,39 @@ test('nobody reading the start: Lilin reads the opening through playhead until t
   await streams.refresh(e, { force: true });
   assert.equal(asked.length, 1, 'and stays stopped');
 });
+
+// ---- qBittorrent takes its time to answer (2026-12-28) ----
+test('a slow qBittorrent doesn’t hold up a start: playhead’s pieces count as they come', async (t) => {
+  const MB = 1024 * 1024, size = 64 * MB;
+  const files = [{ index: 0, name: 'Film.mkv', size, priority: 1, piece_range: [0, 63] }];
+  const torrent = { hash: 'a'.repeat(40), state: 'downloading', seq_dl: true, f_l_piece_prio: true, dlspeed: 0 };
+  let own = '0'.repeat(64), slow = false;
+  const waiting = [];
+  t.after(() => waiting.forEach((go) => go()));
+  const assist = { ready: async () => true, open: async () => ({ id: 's', url: '/s', state: 'ready' }), update: async () => {}, close: async () => {},
+    status: async () => ({ own, download_rate: 0, peers_connected: 5 }), fetchRange: async () => new Response(new ReadableStream({}), { status: 206 }) };
+  const answer = async (e) => (e.includes('/info') ? [torrent] : e.includes('/files') ? files : e.includes('/properties') ? { piece_size: MB } : new Array(64).fill(0));
+  const streams = new PartialStreams({ filePath: () => '/nowhere.mkv', isVideo: () => true, post: async () => {}, start: async () => {}, log: {}, assist,
+    probe: async () => ({ duration: 100, bitrate: 1000, height: 1080 }),
+    qbit: async (e) => { if (slow) await new Promise((go) => waiting.push(go)); return answer(e); } });
+  t.after(() => streams.close());
+  const e = await streams.prewarm(HEAD_ID, {});
+  await e.assisting;
+  await streams.refresh(e, { force: true });
+  await e.probing;
+  slow = true;             // from here on qBittorrent says nothing at all
+  own = '2'.repeat(9) + '0'.repeat(55);
+  e.statesAt = e.syncedAt = 0;
+  e.enoughSince = Date.now() - 60_000;
+  const from = Date.now();
+  const { ready } = await streams.open(HEAD_ID);
+  assert.equal(ready, true);
+  assert.ok(Date.now() - from < 3000, `took ${Date.now() - from} ms`);
+  // Who may watch is asked with the same patience: what qBittorrent said a moment ago, never something made up.
+  const never = new Promise(() => {});
+  assert.equal(await streams.torrentSoon(HEAD_ID, never), torrent);
+  assert.equal(await streams.torrentSoon(HEAD_ID, Promise.resolve(null)), null, 'an answer in time counts, also "gone"');
+  await assert.rejects(streams.torrentSoon(HEAD_ID, Promise.reject(new Error('down'))), /down/);
+  e.torrentAt = Date.now() - 10 * 60_000;
+  assert.equal(await Promise.race([streams.torrentSoon(HEAD_ID, never), new Promise((r) => setTimeout(r, 1200, 'waits'))]), 'waits', 'an old answer doesn’t do');
+});

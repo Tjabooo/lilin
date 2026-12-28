@@ -186,7 +186,7 @@ import { createAirDates } from './air-dates.js'; // episodes that came out befor
 import { createTimePlan, tzOf } from './time-plan.js'; // timeplan: Got 40 minutes?, a show's time to finish
 import { PartialStreams, parsePartialId, roomGate } from './partial-stream.js';
 import { PartMemory } from './part-memory.js';
-import { ColdStarts, THROTTLE_BPS } from './cold-start.js';
+import { ColdStarts, ourLimit } from './cold-start.js';
 import { PlayheadService, playheadBinding, mergeStates } from './playhead.js';
 import { ensurePlayhead } from './setup/playhead.js';
 
@@ -4893,6 +4893,10 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     const st = partialStreams.status(e);
     return !st.done && st.keepsUp === false;
   }),
+  jammed: () => load.driveJammed(),
+  // Downloads someone is watching, with what their picture needs (bytes/s). One still starting is left alone.
+  watching: () => [...partialStreams.entries.values()].filter((e) => e.opened && e.started && !e.gone && Date.now() - e.last < 60_000 && e.info?.bitrate > 0)
+    .map((e) => ({ hash: e.hash, need: e.info.bitrate / 8 })),
   holdConversions: (on) => converter.holdBackground(on),
   setLimit: (hashes, limit) => qbitRequest('/api/v2/torrents/setDownloadLimit', { method: 'POST', body: new URLSearchParams({ hashes: hashes.join('|'), limit: String(limit) }) }),
   log: { info: (m) => console.log(m), warn: (m) => console.warn(m) },
@@ -4908,7 +4912,7 @@ async function coldLeftovers() {
       if (isRaceTorrent(t) && !coldStarts.owns(hash) && t.progress < 1) {
         await qbitRequest('/api/v2/torrents/delete', { method: 'POST', body: new URLSearchParams({ hashes: t.hash, deleteFiles: 'true' }) }).catch(() => {});
         console.log(`[cold] removed a spare left over from before a restart: ${t.name}`);
-      } else if (t.dl_limit === THROTTLE_BPS && !coldStarts.throttled.has(hash)) {
+      } else if (ourLimit(t.dl_limit) && !coldStarts.throttled.has(hash) && !coldStarts.paced.has(hash)) {
         await qbitRequest('/api/v2/torrents/setDownloadLimit', { method: 'POST', body: new URLSearchParams({ hashes: t.hash, limit: '0' }) }).catch(() => {});
       }
     }
@@ -4922,7 +4926,10 @@ async function partialAccess(user, id) {
   const parsed = parsePartialId(id);
   if (!parsed) throw new HttpError(400, 'Invalid video.');
   if (partialStreams.finished(id)) return null; // watched to the end of its download; the torrent has gone
-  const [t] = await qbit(`/api/v2/torrents/info?hashes=${parsed.hash}`);
+  // (qBittorrent can take many seconds to answer; the player asks this every second or two while a video starts. What it
+  // said a moment ago will do then: who may watch is checked below either way.)
+  const asking = qbit(`/api/v2/torrents/info?hashes=${parsed.hash}`).then((list) => list[0] || null);
+  const t = await partialStreams.torrentSoon(id, asking);
   // Finished and removed since the stream last looked (wimbygrimby 12-13: every status poll got this 404, so the
   // player never heard the download was done and never offered or switched to the finished file).
   if (!t && await partialStreams.leftFinished(id)) return null;

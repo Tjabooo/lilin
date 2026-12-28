@@ -43,6 +43,11 @@ const SHORT_READ_MS = 30_000;    // a verified piece that isn't readable yet (st
 const ASSIST_LEAD = { min: 8, goal: 20, graceMs: 8_000 };
 const START_LEAD_BYTES = 64 * 1024 * 1024;
 const ASSIST_WAIT_MS = 5_000;    // how long the first open waits for playhead, so the probe reads through it
+// How long a look at the download waits for qBittorrent while playhead is helping. 21 of the 50 slow starts in two weeks
+// (30 s on average) had the opening within 4 to 6 s; Lilin saw it when qBittorrent answered at last (11.22.63, 2026-12-28:
+// read after 4.3 s, "first piece" after 21.6 s with 64 MB there. The same line comes out of a simulated 9 s answer).
+const QBIT_PATIENCE_MS = 800;
+const TORRENT_KEEP_MS = 60_000;
 // playhead not answering (3 calls in a row): reads go to qBittorrent's file meanwhile, and playhead keeps its stream (and
 // its peers) for when it answers again. Only after this long is it closed and started afresh a minute later.
 const ASSIST_QUIET_MAX_MS = 90_000;
@@ -354,7 +359,7 @@ export class PartialStreams {
     const raced = this.entries.get(id);
     if (raced) return raced;
     const entry = { id, hash: parsed.hash, index: parsed.index, file: this.filePath(t, file), finalFile: this.finalPath(t, file), name: file.name, priority: file.priority, multiFile: files.length > 1,
-      size: layout.size, layout, pieceSize, states: null, statesAt: 0, torrent: t, last: Date.now(), info: null, probing: null, probeFailures: 0, probeError: null,
+      size: layout.size, layout, pieceSize, states: null, statesAt: 0, torrent: t, torrentAt: Date.now(), last: Date.now(), info: null, probing: null, probeFailures: 0, probeError: null,
       gone: false, boosted: false, started: false, enoughSince: null, holds: 0, heldMs: 0, restorePriorities: [],
       assist: null, assistTriedAt: 0, assistFailures: 0, merged: null, assisting: null };
     this.entries.set(id, entry);
@@ -387,8 +392,12 @@ export class PartialStreams {
 
   // Asks for fresh piece states at most once a second, however many readers are waiting.
   refresh(e, { force = false } = {}) {
-    if (e.refreshing) return e.refreshing;
-    if (!force && Date.now() - e.statesAt < POLL_MS) return Promise.resolve();
+    // playhead on its own clock: qBittorrent can take 10 s and more to answer without ever failing, and what playhead had
+    // fetched meanwhile went unseen until it did (see QBIT_PATIENCE_MS).
+    const own = this.syncSoon(e);
+    if (e.refreshing) return own ? this.patient(e, own) : e.refreshing;
+    if (!force && Date.now() - e.statesAt < POLL_MS) return own || Promise.resolve();
+    const asked = Date.now();
     e.refreshing = (async () => {
       try {
         // (A removed torrent answers 404 for its pieces: that's "gone", not an error to repeat every second.)
@@ -396,17 +405,54 @@ export class PartialStreams {
         if (!t) { e.gone = true; return; }
         if (states instanceof Error) throw states;
         e.torrent = t;
+        e.torrentAt = Date.now();
         // Finished downloads move from the scratch drive to their save path (scratch.js).
         try { e.file = this.filePath(t, { name: e.name }) || e.file; } catch { /* keep the last known path */ }
         if (Array.isArray(states) && states.length) e.states = states;
+        if (e.assist) e.merged = mergeStates(e.states, e.assist.own);
         this.note(e);
         await this.releaseHead(e);
         await this.keepTail(e);
-        if (e.assist) await this.syncAssist(e);
+        if (e.assist) await this.syncSoon(e, true);
         else this.startAssist(e);
-      } catch (error) { this.log.warn?.(`[play now] ${error.message}`); } finally { e.statesAt = Date.now(); e.refreshing = null; }
+      } catch (error) { this.log.warn?.(`[play now] ${error.message}`); } finally {
+        e.statesAt = Date.now();
+        e.refreshing = null;
+        if (!e.started) e.slowest = Math.max(e.slowest || 0, e.statesAt - asked);
+      }
     })();
-    return e.refreshing;
+    return this.patient(e, own);
+  }
+
+  // qBittorrent's answer, or after a moment playhead's alone. Without playhead there is nothing else to go by.
+  // (A first look, before any piece states, always waits.)
+  patient(e, own) {
+    const all = e.refreshing;
+    if (!all || !e.assist || !e.states) return all || own || Promise.resolve();
+    let timer;
+    const enough = new Promise((resolve) => { timer = setTimeout(resolve, QBIT_PATIENCE_MS); }).then(() => own);
+    return Promise.race([all, enough]).finally(() => clearTimeout(timer));
+  }
+
+  // The answer being waited for, or, when it takes long, what qBittorrent last said about this video's download (at most
+  // TORRENT_KEEP_MS ago). A failure is a failure.
+  async torrentSoon(id, asking) {
+    const e = this.entries.get(id);
+    const known = e && !e.gone && e.torrent && Date.now() - (e.torrentAt || 0) < TORRENT_KEEP_MS ? e.torrent : null;
+    if (!known) return asking;
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, QBIT_PATIENCE_MS, known); });
+    asking.catch(() => {}); // (its failure after we stopped waiting is nobody's)
+    return Promise.race([asking, late]).finally(() => clearTimeout(timer));
+  }
+
+  // syncAssist, one at a time and at most once a second. Returns the one under way, or null when it isn't due.
+  syncSoon(e, force = false) {
+    if (e.syncing) return e.syncing;
+    if (!e.assist || !e.states || (!force && Date.now() - (e.syncedAt || 0) < POLL_MS)) return null;
+    e.syncing = this.syncAssist(e).then(() => { if (e.assist && !e.started) { this.note(e); this.checkStart(e); } })
+      .catch((error) => this.log.warn?.(`[play now] ${error.message}`)).finally(() => { e.syncedAt = Date.now(); e.syncing = null; });
+    return e.syncing;
   }
 
   // Readable from qBittorrent's file or playhead's pieces.
@@ -458,7 +504,7 @@ export class PartialStreams {
     this.log.info?.(`[start] ${e.name}: ready in ${at(s.lead)} (first piece ${at(s.first)}, opening ${at(s.opening)}, read ${at(s.probe)}); `
       + `${mb(fileProgress(e.layout, e.states) * e.size)} MB in all, ${mb(this.readable(e, 0))} MB in a row; `
       + `playhead ${s.peers == null ? 'off' : `${s.peers} peers, ${mb(own * e.pieceSize)} MB`}${e.head ? `, went first for ${at(e.head.done && s.from + e.head.done - e.head.at)}` : ''}; `
-      + `${Number(e.torrent?.num_seeds) || 0} seeds`);
+      + `${Number(e.torrent?.num_seeds) || 0} seeds${e.slowest > 2000 ? `; qBittorrent took up to ${(e.slowest / 1000).toFixed(1)} s to answer` : ''}`);
   }
 
   statesForAssist(e) {

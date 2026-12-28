@@ -34,12 +34,12 @@
       {
         "kind": "fix",
         "title": "Smoother when the server is busy",
-        "text": "Converting and fetching in the background now steps aside as soon as the server’s drive gets crowded, instead of after your video has already stopped."
+        "text": "Converting and background downloads now step aside as soon as the server’s drive gets crowded. So does a download someone else is watching: it slows to four times its playing speed instead of taking the whole drive."
       },
       {
         "kind": "improved",
         "title": "Play now starts sooner",
-        "text": "Rare titles that few people share could sit for a minute before starting, even though plenty had arrived. Lilin now fetches the opening first."
+        "text": "Lilin now fetches the opening first, and starts as soon as it’s there. Often the start had arrived within seconds, but Lilin only noticed up to a minute later."
       },
       {
         "kind": "fix",
@@ -55,6 +55,11 @@
         "kind": "fix",
         "title": "“Can’t play here” on some Android phones",
         "text": "If your phone can’t show a video’s picture format, Lilin now switches to one it can by itself and remembers it for next time."
+      },
+      {
+        "kind": "fix",
+        "title": "Some 4K episodes ready in a minute, not twenty",
+        "text": "A small fault in some video files made Lilin convert the whole picture again. Now it repairs just the fault, and the picture stays exactly as it was."
       }
     ],
     "push": false

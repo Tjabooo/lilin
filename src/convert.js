@@ -1,6 +1,7 @@
 // Background converter. Creates MP4 copies of containers Apple devices can't play (MKV, AVI, WebM, ...).
 // Streams are copied where possible; video is re-encoded (NVENC, falling back to x264) only when required.
 import { isHollow } from './hollow.js';
+import { repairHeader } from './hevc-header.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -1136,7 +1137,8 @@ async function convert(job, slot) {
         // broken (an EMBER Horimiya BD pack, ebi 2026-12-16; even an MKV-to-MKV copy fails). Encode the picture instead.
         if (!lastPlan.reencode && !fallbacks.encodeVideo && fs.existsSync(tmp)) {
           const unreadable = await probe(tmp).then(() => null, (err) => (/invalid data/i.test(err.message) ? err : null));
-          if (unreadable) {
+          if (unreadable && await mendHeader(file, tmp, info)) console.log(`[convert] ${name}: its video header was damaged; put right in the copy, no encoding needed`);
+          else if (unreadable) {
             console.warn(`[convert] ${name}: the repackaged copy couldn't be read (${unreadable.message}); encoding the video instead.`);
             keepUnreadableSample(file);
             fallbacks.encodeVideo = true;
@@ -1484,6 +1486,23 @@ function retryDeletes() {
     if (!fs.existsSync(file) || !fs.existsSync(twinPath(file))) pendingDeletes = pendingDeletes.filter((f) => f !== file);
     else if (!isActive(file)) removeOriginal(file);
   }
+}
+
+// A copy nothing can open because the source's HEVC header is damaged: the header built again (hevc-header.js). True when
+// the copy opens and its first seconds play without a complaint; otherwise the picture is encoded as before.
+async function mendHeader(file, copy, info) {
+  const video = (info.streams || []).find((st) => st.codec_type === 'video' && !st.disposition?.attached_pic);
+  if (video?.codec_name !== 'hevc') return false;
+  try {
+    const header = await run(FFPROBE, ['-v', 'quiet', '-show_streams', '-show_data', '-select_streams', String(video.index), '-of', 'json', file])
+      .then((out) => Buffer.from((JSON.parse(out).streams?.[0]?.extradata || '').split('\n').map((l) => l.slice(10, 50).replace(/\s/g, '')).join(''), 'hex')).catch(() => null);
+    const depth = Number(/p(10|12)/.exec(video.pix_fmt || '')?.[1]) || 8;
+    const chroma = /^yuv444/.test(video.pix_fmt || '') ? 3 : /^yuv422/.test(video.pix_fmt || '') ? 2 : 1;
+    if (!repairHeader(copy, { header, depth, chroma })) return false;
+    await probe(copy);
+    await run(FFMPEG, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-t', '5', '-i', copy, '-map', '0:v:0', '-f', 'null', '-']);
+    return true;
+  } catch (e) { console.warn(`[convert] ${path.basename(file)}: its header couldn't be put right (${e.message.split('\n')[0].slice(0, 160)})`); return false; }
 }
 
 // Encoding costs 15 minutes and some sharpness where a copy takes one, and nobody has seen yet what is wrong with those

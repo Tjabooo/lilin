@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { raceStep, isCold, ColdStarts, edgePiece, stuckEdge, META_WAIT, META_GIVE_UP, META_GIVE_UP_PEERS, RATE_SETTLE, SPARE_TRIAL, RACE_MAX, COLD_MAX, THROTTLE_BPS } from '../src/cold-start.js';
+import { raceStep, isCold, ColdStarts, edgePiece, stuckEdge, META_WAIT, META_GIVE_UP, META_GIVE_UP_PEERS, RATE_SETTLE, SPARE_TRIAL, RACE_MAX, COLD_MAX, THROTTLE_BPS, paceFor, ourLimit } from '../src/cold-start.js';
 import { PartialStreams, readyToStart } from '../src/partial-stream.js';
 import { startSmartJob, smartJob, fakeFound, uploaderOf, raceSwapped } from '../src/smart-download.js';
 import { parseTpb } from '../src/torrents.js';
@@ -461,4 +461,40 @@ test('the reserves are added two at a time, and the one that delivers takes over
   assert.deepEqual(c.spares.map((s) => s.hash), ['s1', 's2', 's3', 's4']);
   assert.deepEqual(c.reserve.map((s) => s.hash), ['s5']);
   assert.equal(c.settled, false);
+});
+
+// ---- a watched download that swamps the drive (2026-12-28) ----
+test('while the drive is jammed, a watched download goes on at four times its picture, and stays there a while', async () => {
+  const w = world();
+  let jammed = false, watching = [{ hash: 'W1', need: 5 * 1024 ** 2 }, { hash: 'w2', need: 1e5 }, { hash: 'w3', need: 0 }];
+  Object.assign(w.deps, { jammed: () => jammed, watching: () => watching });
+  const t0 = Date.now();
+  await w.cold.priority(t0);
+  assert.equal(w.limits.size, 0, 'no jam: nobody is slowed down');
+  jammed = true;
+  await w.cold.priority(t0);
+  assert.equal(w.limits.get('w1'), 20 * 1024 ** 2 + 7);
+  assert.equal(w.limits.get('w2'), 8 * 1024 ** 2 + 7, 'never below 8 MB/s');
+  assert.equal(w.limits.has('w3'), false, 'a picture nobody has measured yet is left alone');
+  jammed = false;
+  w.limits.clear();
+  await w.cold.priority(t0 + 4 * 60_000);
+  assert.equal(w.limits.size, 0, 'still slowed down, and not asked again');
+  watching = watching.slice(1);
+  await w.cold.priority(t0 + 4 * 60_000);
+  assert.deepEqual([...w.limits], [['w1', 0]], 'nobody watches it any more');
+  await w.cold.priority(t0 + 6 * 60_000);
+  assert.equal(w.limits.get('w2'), 0, 'calm for five minutes: full speed again');
+  assert.ok(ourLimit(paceFor(5e6)) && ourLimit(paceFor(1)) && ourLimit(THROTTLE_BPS) && !ourLimit(0) && !ourLimit(10 * 1024 ** 2));
+});
+
+test('a held-back download someone opens during a jam gets the watched pace, not full speed', async () => {
+  const w = world();
+  let busy = true, background = ['tv1'], watching = [];
+  Object.assign(w.deps, { jammed: () => true, behind: () => busy, background: async () => background, watching: () => watching });
+  await w.cold.priority();
+  assert.equal(w.limits.get('tv1'), THROTTLE_BPS);
+  background = []; watching = [{ hash: 'tv1', need: 1e6 }];
+  await w.cold.priority();
+  assert.equal(w.limits.get('tv1'), paceFor(1e6));
 });
