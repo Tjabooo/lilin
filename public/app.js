@@ -2864,13 +2864,14 @@ function renderLibrary() {
   updateOpenTitle();
 }
 
+const cleanupDays = () => state.me?.cleanup?.days || 30; // the server's own number (CLEANUP_* in .env)
 // "214 titles · 1.2 TB" and the cleanup rule.
 function libraryFoot(all) {
   const mine = state.library;
   const line = [plural(all.filter((e) => e.files.length).length, 'title'), fmtBytes(mine.reduce((n, f) => n + (f.size || 0), 0))].join(' · ');
   // the readout on top already says how many titles and how much space (owners); the line stays for everyone else
   return [!state.me?.isOwner && h('p', {}, line),
-    h('p', { class: 'muted' }, T('Downloads older than a month that nobody has watched in 30 days are deleted, to keep space free. Press Play and they come back.'))].filter(Boolean);
+    h('p', { class: 'muted' }, T('Downloads nobody has watched in {0} days are deleted, to keep space free. Press Play and they come back.', cleanupDays()))].filter(Boolean);
 }
 
 // ---- Downloads: everything about transfers, in one place ----
@@ -13466,8 +13467,10 @@ function ownerSettings() {
       h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, label), h('span', { class: 'set-hint' }, hint)),
       h('span', { class: 'set-details-chev', 'aria-hidden': 'true' })),
     h('div', { class: 'rules-fold-body' }, ...body));
-  out.push(fold('rules-cleanup', 'trash', T('Clean-up'), T('Unwatched downloads go after a month'),
-    h('p', {}, T('Downloads older than a month that nobody has watched in 30 days are deleted. A show stays while anyone watches any of it.')),
+  out.push(fold('rules-cleanup', 'trash', T('Clean-up'), T('Unwatched downloads go after {0} days', cleanupDays()),
+    h('p', {}, state.me?.cleanup?.ahead
+      ? T('Downloads nobody has watched in {0} days are deleted. A show someone is watching keeps the episodes they’ve opened and the next few.', cleanupDays())
+      : T('Downloads nobody has watched in {0} days are deleted. A show stays while anyone watches any of it.', cleanupDays())),
     h('p', { class: 'set-hint' }, T('This rule is built in, so nothing needs setting here.'))));
   out.push(fold('set-signin', 'lock', T('Staying signed in'), T('How long a sign-in lasts before Lilin asks again.'),
     h('p', {}, T('With Lilin’s own sign-in, people stay signed in for SESSION_DAYS days (30 unless you change it in .env, then restart Lilin).')),
@@ -13769,7 +13772,7 @@ const ACTIVITY_TEXT = {
   remove: (d) => T('removed {0} from their library', d),
   extend: (d) => T('kept {0} longer', d), // old log lines, from before Keep longer was removed
   expire: (d) => T('auto-deleted {0}', d),
-  cleanup: (d) => T('cleaned up {0} (nobody watched it in 30 days)', d),
+  cleanup: (d, meta) => (meta?.days ? T('cleaned up {0} (nobody watched it in {1} days)', d, meta.days) : T('cleaned up {0} (nobody had watched it in a while)', d)),
   upgrade: (d) => T('upgraded the quality of {0}', d),
   blocked: (d) => T('tried to download {0}, which was blocked', d),
   slow: (d, meta) => (meta?.title ? bold(T('got a faster download of {0}, the first one was too slow', meta.title), meta.title)
@@ -14167,7 +14170,7 @@ function sessionLines(events) {
     const key = own ? `${action}|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
       : action === 'offline' ? `offline|${e.meta?.mode || ''}|${e.meta?.done ?? ''}|${ep ? `${ep.show}|${ep.season}` : subject}` // in Lilin and as a file stay apart
       : clip ? 'delete|clips' // a clean-up of a dozen clips is one line, not a dozen
-        : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
+        : ep ? `${action}|${ep.show}|${ep.season}${action === 'cleanup' ? `|${e.meta?.days || ''}` : ''}` : `${action}|${subject}`; // cleaned up after 3 and after 7 days are two lines
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
       meta: e.meta || null, lag: e.lag || null, watch: e.watch || null, device: e, whys: new Set(),
       started: action === 'readstop' ? null : (own && e.watch?.from) || startedAt.get(e) || null };

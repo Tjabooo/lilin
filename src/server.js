@@ -3439,7 +3439,7 @@ async function mediaBudget(dir, need = 0, noEviction = false) {
       }
       accounts.removeAll(key);
       accounts.markGone(key);
-      activity.record(SYSTEM, 'cleanup', titleOf(item.full), { user: 'Lilin' });
+      activity.record(SYSTEM, 'cleanup', titleOf(item.full), { user: 'Lilin', meta: { days: pressure.PROTECTED_DAYS } });
       pressureHistory.removed(key);
       console.log('[disk-pressure] removed one download');
       return true;
@@ -9664,6 +9664,8 @@ async function readCredentials(req) {
 function meOut(user, req) {
   const out = { ...accounts.publicUser(user), via: req.auth.via };
   out.titleActivityFriends = true; // You → Privacy offers Friends for title pages (an older server only knew on and off)
+  const clean = cleanup.rules();
+  out.cleanup = { days: Math.max(clean.minAgeDays, clean.idleDays), ahead: clean.ahead != null }; // what the pages say about the clean-up
   if (out.email) Object.assign(out, { handle: profiles.profileOf(user).handle, signIn: usernames.signInName(out.email), usernameSignIn: isAccountId(out.email), canSwitchToUsername: !USERNAMES_PAUSED && Boolean(oidc.configured) && !isAccountId(out.email) && auth.hasPassword(out.email) });
   if (tvProfiles.uses(user.email, tvKind) || (!req.auth.remote && tvProfiles.uses('home', tvKind))) out.tv = true; // Open on TV shows on title pages
   // Medialog (medialog.js): the player's Medialog button and the rating popup need to know it's connected.
@@ -10932,7 +10934,8 @@ async function cleanupLibrary() {
     try {
       await deleteMedia(item.id, 'file');
       accounts.markGone(key);
-      activity.record(SYSTEM, cleanedUp.delete(key) ? 'cleanup' : 'expire', titleOf(item.full), { user: 'Lilin' });
+      const swept = cleanedUp.delete(key); // the line says how long nobody watched it, by the rule it went by
+      activity.record(SYSTEM, swept ? 'cleanup' : 'expire', titleOf(item.full), { user: 'Lilin', meta: swept ? { days: cleanup.rules().idleDays } : null });
     } catch (e) {
       console.warn(`[library] couldn’t delete ${item.file}: ${e.message} Trying again later.`);
     }

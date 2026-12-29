@@ -1,4 +1,13 @@
 {
+  "2026-12-29-small-fixes": {
+    "title": "Mindre rättningar",
+    "items": {
+      "The Library says the right number of days": {
+        "title": "Biblioteket visar rätt antal dagar",
+        "text": "Texten om borttagna nedladdningar sa fortfarande en månad. Nu står det hur länge Lilin faktiskt väntar: tre dagar utan att någon tittar."
+      }
+    }
+  },
   "2026-12-28-out-today": {
     "title": "Se det samma dag det släpps",
     "items": {

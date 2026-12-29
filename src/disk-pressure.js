@@ -2,7 +2,8 @@
 // we can also drop younger downloads, but never borrow space from a saved place.
 import { groupOf } from './cleanup.js';
 
-const WEEK = 7 * 86400e3;
+export const PROTECTED_DAYS = 7; // watched within this = never evicted
+const WEEK = PROTECTED_DAYS * 86400e3;
 
 // A show being watched gets to keep its next episodes until other unopened downloads
 // run out. Watching a deleted episode still counts. Ties are stable across scans.

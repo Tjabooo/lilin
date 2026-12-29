@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-29-small-fixes",
+    "date": "2026-12-29",
+    "title": "Smaller fixes",
+    "push": false,
+    "items": [
+      {
+        "kind": "fix",
+        "title": "The Library says the right number of days",
+        "text": "The note about removed downloads still said a month. It now says how long Lilin really waits: three days without anyone watching."
+      }
+    ]
+  },
+  {
     "id": "2026-12-28-out-today",
     "date": "2026-12-28",
     "title": "Watch it the day it’s out",
