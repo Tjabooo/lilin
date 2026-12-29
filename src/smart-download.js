@@ -69,7 +69,7 @@ export function startSmartJob(spec, deps) {
     id: crypto.randomBytes(6).toString('hex'), type: spec.type, title: spec.title, season: spec.season ?? null,
     requester: spec.requester ?? null, target, started: Date.now(), state: 'running', step: 'Finding a download…',
     outcome: null, message: null, total: null, have: [], queued: [], added: [], unavailable: [], upcoming: 0, error: null,
-    ...(spec.dub ? { dub: true } : {}),
+    ...(spec.dub ? { dub: true } : {}), ...(spec.story ? { story: spec.story } : {}), // story: download-story.js, the same one through every retry
   };
   jobs.set(job.id, job);
   if (spec.type === 'tv' && spec.originalTitle) Object.defineProperty(job, 'originalTitle', { value: spec.originalTitle, writable: true });

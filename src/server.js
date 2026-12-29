@@ -89,6 +89,7 @@ import { createTvType } from './tv-type.js'; // Phone keyboard: typing in the TV
 import { createOneLine, unseenFilms } from './one-line.js'; // One line: a film by one sentence
 import { softPoint } from './soft-landing.js'; // a TV resumes at a pause in the talking
 import { createTvOpen, cleanTitle } from './tv-open.js'; // Open on TV: a title page from a phone onto the TV
+import { createDownloadStories } from './download-story.js'; // Activity: what became of each Download
 import { createDownloadPause, CHOICES as PAUSE_CHOICES } from './download-pause.js'; // Pause all downloads
 import { checkup } from './checkup.js'; // "Is everything okay?"
 import { checkTmdb, checkOpenSubtitles } from './setup/integrations.js';
@@ -306,7 +307,8 @@ const LIVE_TV_PICKS_GB = Math.max(0, Number(process.env.LIVE_TV_PICKS_GB) || 0);
 const PICKS_RESERVE = 300 * 1024 ** 3; // the media drive always keeps this much free for people's own downloads
 const TV_PICK_TAG = 'lilin-tv';
 const FRESH_DAYS = 14;                 // the Fresh channel: picks, plus anything that arrived this recently
-activity.initActivity({ dataDir: DATA_DIR, nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail,
+const stories = createDownloadStories({ dataDir: DATA_DIR });
+activity.initActivity({ dataDir: DATA_DIR, storyFor: (id) => stories.view(id), nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail,
   watchesFor: (lines, opts) => pulse.watchesFor(lines, opts) }); // pulse: how each watch went, and which stops weren't one
 dubGraft.init({ dataDir: DATA_DIR });
 accounts.initAccounts({ dataDir: DATA_DIR, adminEmails: activity.adminEmails(), mediaDir: MEDIA_DIR,
@@ -2229,7 +2231,7 @@ async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', f
       if (show && !shows.showDownload(hash)) shows.rememberShowDownload(hash, show, torrentIdentity(name));
       if (/^(missingFiles|error|unknown)$/.test(existing.state || '')) await retryDownload(existing);
       await claimCompletedTorrents([existing]);
-      return { existing: true, hash };
+      return { existing: true, hash, complete: existing.progress >= 1 };
     }
   }
   const form = new FormData();
@@ -2622,6 +2624,7 @@ async function replaceStuck(stuck, added, name, seasonNo) {
     stuck.splice(stuck.indexOf(s), 1);
     try {
       for (const id of accounts.torrentWanters(s.hash)) accounts.requestTorrent(added.hash, id, name);
+      stories.gone(s.hash, 'dead');
       await removeDownloadWithFiles(s.t);
       if (savedPicks.delete(s.hash)) savePicks();
       for (const w of waitStore.wentDead(s.hash)) live.publish('waits', { audience: 'user', userId: w.userId });
@@ -2634,7 +2637,7 @@ async function replaceStuck(stuck, added, name, seasonNo) {
 // background: nobody is about to watch it (Save for later / Follow, the episodes after one being watched); else a
 // film or single episode is a first-time watch (cold-start.js). onAdded(hash): each torrent the job adds.
 // viewer (viewerOf): who it's for, from the request that asked; null for background work (no budget).
-async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null, besides = null, extraUhd = false, overSd = false } = {}) {
+async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null, besides = null, extraUhd = false, overSd = false, story = null } = {}) {
   if (!QBIT_URL) throw new HttpError(503, 'Downloads aren’t connected. Add QBIT_URL to .env and restart.');
   const type = body.type === 'tv' ? 'tv' : 'movie';
   const tmdbId = Number(body.tmdbId);
@@ -2699,8 +2702,9 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     ? await stuckEpisodes({ title, original, tmdbId, seasonNo, episodes }) : [];
   for (const s of stuck) smart.passOver(s.hash);
   const passed = new Set([...(besides ? [String(besides).toLowerCase()] : []), ...stuck.map((s) => s.hash)]);
+  story ||= stories.begin(); // a retry after a dead release goes on with the story it had
   const id = smart.startSmartJob({
-    type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
+    story, type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
     liftBytes: thin ? here.bytes : null,
     upgrade: upgrade && { episodes: upgrade.episodes, bytes: upgrade.bytes, names: upgrade.names, quality: upgrade.quality },
     originalTitle: original && original !== title && /^[\p{Script=Latin}\d\s\p{P}]+$/u.test(original) ? original : null,
@@ -2722,6 +2726,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
       const early = forServer && accounts.magnetHash(opts.link);
       if (early) accounts.systemTorrent(early, opts.name);
       const added = await addDownload({ ...opts, extraUhd, ...(forServer ? { user: null, tags: SERVER_TAG } : { user }), film, show });
+      if (added?.hash) stories.added(story, added.hash, opts.name, { had: Boolean(added.existing && added.complete) });
       if (added?.hash && stuck.length) await replaceStuck(stuck, added, opts.name, seasonNo);
       if (added?.hash) { if (forServer) accounts.systemTorrent(added.hash, opts.name); onAdded?.(added.hash); if (!body.retry && !extraUhd) rememberPick(added.hash, user.id, body); }
       return added;
@@ -2747,7 +2752,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
   });
   // An anime: its English dub is fetched alongside and added to these episodes as an audio track (dub-graft.js).
   if (animeCtx && !dub && !upgrade && !lift && !body.dubCompanion && !body.retry) queueDubFetch(user, { type, tmdbId, season: seasonNo, episodes: episodes?.length ? episodes : null, range, ...(forServer ? { asServer: true } : {}) });
-  return { id, title, type, season: seasonNo, episodes: upgrade ? null : episodes, upgrade: Boolean(upgrade || lift), forServer };
+  return { id, title, type, season: seasonNo, episodes: upgrade ? null : episodes, upgrade: Boolean(upgrade || lift), forServer, story: smart.smartJob(id)?.story || story };
 }
 // The best copy of this film here, for someone who can watch it ({ quality: "1080p", bytes }: the biggest one of the
 // best quality); 409 when it isn't here or is already 4K.
@@ -3324,6 +3329,7 @@ setTimeout(checkWaits, 90 * 1000).unref();
 // Every Download that ends teaches the waits something (smart-download.js job.verdict): what it found is said up front
 // on the title page for the next few hours, and a dead pick's retry that found nothing healthy becomes a wait for the
 // person it was for (they asked for it; it isn't quietly dropped), with a notification that says so.
+smart.onJobDone((job) => { if (job?.story) stories.ended(job.story, job); });
 smart.onJobDone((job, spec) => {
   if (!job || !spec?.tmdbId || spec.upgrade || spec.lift || spec.forServer) return;
   const one = spec.type === 'tv' && Array.isArray(spec.episodes) && spec.episodes.length === 1 ? spec.episodes[0] : null;
@@ -3864,6 +3870,7 @@ async function contentGuardRound() {
 }
 async function removeBlockedDownload(t, user, found) {
   await removeDownloadWithFiles(t);
+  stories.gone(t.hash, 'blocked');
   contentBlocked(user, t.name, found);
 }
 async function removeDownloadWithFiles(t) {
@@ -3953,11 +3960,13 @@ async function blockFake(t, why, ownerId, { notFilm = null, retry = true, remove
       return false;
     }
   }
+  const story = stories.of(hash);
+  stories.gone(hash, notFilm ? 'film' : 'fake');
   const found = smart.fakeFound(hash, { notFilm, retry, ref });
   knownFakes.push({ hash, ref: found?.ref || undefined, uploader: found?.uploader || undefined, name: t.name, at: Date.now(), ...(notFilm ? { notFilm } : {}) });
   try { fs.writeFileSync(FAKES_FILE, JSON.stringify(knownFakes.slice(-1000))); } catch (e) { console.warn(`[fake] ${e.message}`); }
   console.warn(`[fake] removed ${t.name}: it ${why}${found?.retried ? '; looking for another release' : ''}`);
-  activity.record(SYSTEM, 'blocked', `${String(t.name).slice(0, 200)} (${notFilm ? 'wrong film' : 'fake'}: ${why})`, { user: accounts.userById(ownerId)?.email || 'Lilin' });
+  activity.record(SYSTEM, 'blocked', `${String(t.name).slice(0, 200)} (${notFilm ? 'wrong film' : 'fake'}: ${why})`, { user: accounts.userById(ownerId)?.email || 'Lilin', meta: story ? { job: story } : null });
   return true;
 }
 
@@ -4160,15 +4169,17 @@ async function deadSwarm(t, hash, lineUpSince = 0) {
   try { await removeDownloadWithFiles(t); } catch (e) { console.warn(`[swarm] couldn’t remove ${t.name}: ${e.message}`); return true; }
   if (saved) { savedPicks.delete(hash); savePicks(); }
   for (const w of waitStore.wentDead(hash)) live.publish('waits', { audience: 'user', userId: w.userId }); // waits.js: waiting again
+  const story = stories.of(hash);
+  stories.gone(hash, 'dead');
   let retried = smart.slowFound(hash); // never picked again for a day; reruns the Download when it's in memory
   const rerun = fromName || (fromDisk && fromDisk.body?.rerun !== false ? { user: accounts.userById(fromDisk.userId), body: fromDisk.body } : null);
   if (rerun) {
-    retried = rerun.user ? await startSmartFor(rerun.user, { ...rerun.body, retry: true }, { background: true }).then(() => true, (e) => { console.warn(`[swarm] ${t.name}: ${e.message}`); return false; }) : false;
+    retried = rerun.user ? await startSmartFor(rerun.user, { ...rerun.body, retry: true }, { background: true, story }).then(() => true, (e) => { console.warn(`[swarm] ${t.name}: ${e.message}`); return false; }) : false;
   }
   const why = quick ? 'no tracker knows a seeder and its peers don’t have it all' : `no seeders for ${Math.round((Date.now() - since) / 60e3)} min`;
   console.warn(`[swarm] removed ${t.name}: ${why}${retried ? '; looking for a release that has some' : ''}`);
   const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
-  activity.record(SYSTEM, 'slow', `${String(t.name).slice(0, 200)} (no seeders)`, { user: accounts.userById(ownerId)?.email || 'Lilin' });
+  activity.record(SYSTEM, 'slow', `${String(t.name).slice(0, 200)} (no seeders)`, { user: accounts.userById(ownerId)?.email || 'Lilin', meta: story ? { job: story } : null });
   return true;
 }
 async function slowSwarmRound() {
@@ -4217,10 +4228,12 @@ async function slowSwarmRound() {
       if (!tooSlow || busy) continue;
       if (partialStreams.activeHashes().has(hash)) { console.log(`[swarm] ${t.name}: too slow, but someone is watching it: kept`); continue; }
       try { await removeDownloadWithFiles(t); } catch (e) { console.warn(`[swarm] couldn’t remove ${t.name}: ${e.message}`); continue; }
+      const story = stories.of(hash);
+      stories.gone(hash, 'slow', { speed: Number(MB(speed)), need: Number(MB(rate)) });
       const retried = smart.slowFound(hash);
       console.warn(`[swarm] removed ${t.name}: its swarm can’t keep up with the picture${retried ? '; looking for a release that can' : ''}`);
       const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
-      activity.record(SYSTEM, 'slow', `${String(t.name).slice(0, 200)} (${MB(speed)} of ${MB(rate)} MB/s)`, { user: accounts.userById(ownerId)?.email || 'Lilin' });
+      activity.record(SYSTEM, 'slow', `${String(t.name).slice(0, 200)} (${MB(speed)} of ${MB(rate)} MB/s)`, { user: accounts.userById(ownerId)?.email || 'Lilin', meta: story ? { job: story } : null });
     }
     for (const hash of swarmProbes.keys()) if (!present.has(hash)) swarmProbes.delete(hash);
   } catch { /* qBittorrent down: next round */ }
@@ -4852,6 +4865,9 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     // one isn't slow or bad, it just can't play while it downloads, so it keeps coming in the background (below).
     const sharpBehind = why === 'keeps up' && Boolean(old) && ['2160p', '1440p'].includes(versions.qualityOf(old.name));
     smart.raceSwapped(c.hash, spare.hash, { name: neu.name, link: spare.link, ref: spare.ref, uploader: spare.uploader, slow: why !== 'fake' && !sharpBehind });
+    const story = stories.of(c.hash);
+    stories.swapped(c.hash, spare.hash, neu.name, { why: why === 'fake' ? 'fake' : 'slow', keep: sharpBehind,
+      ...(why === 'faster' ? { speed: Math.round(c.rate / 1024 ** 2 * 10) / 10, need: Math.round(c.need / 1024 ** 2 * 10) / 10 } : {}) });
     const order = episodeOrder.get(c.hash);
     if (order) orderEpisodes(spare.hash, order.key, order.season);
     if (/^(paused|stopped)/.test(neu.state || '')) await setPaused(spare.hash, false);
@@ -4865,7 +4881,7 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     }
     torrentInventory.at = 0;
     if (why === 'faster') activity.record(SYSTEM, 'slow', `${String(old?.name || c.name).slice(0, 200)} (${(c.rate / 1024 ** 2).toFixed(1)} of ${(c.need / 1024 ** 2).toFixed(1)} MB/s)`,
-      { user: user.email || 'Lilin', meta: { title: c.title || undefined, swapped: true } });
+      { user: user.email || 'Lilin', meta: { title: c.title || undefined, swapped: true, ...(story ? { job: story } : {}) } });
     return true;
   },
   removeSpare: async (hash) => {
@@ -6598,8 +6614,9 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       const body = await readJson(req);
       try {
-        if (body.remove) { liveTv.removeChannel(String(body.remove)); return sendJson(res, 200, await liveTv.editor()); }
-        liveTv.saveChannel(body);
+        if (body.remove) { const gone = (await liveTv.editor()).channels?.find((c) => c.id === String(body.remove)); liveTv.removeChannel(String(body.remove)); activity.record(req, 'channel', gone?.name || String(body.remove), { meta: { removed: true } }); return sendJson(res, 200, await liveTv.editor()); }
+        const saved = liveTv.saveChannel(body);
+        activity.record(req, 'channel', saved?.name || String(body.name || ''), { quietMs: 60000 });
         return sendJson(res, 200, await liveTv.editor());
       } catch (e) { throw new HttpError(e.status || 500, e.message); }
     }
@@ -7233,8 +7250,15 @@ async function handleApi(req, res, url) {
         out = { list: await lists.add(user.id, lm[1], body.key, { resolve: async (k) => (card = await profileCard(k)) }) };
         if (card?.title) activity.record(req, 'list', card.year ? `${card.title} (${card.year})` : card.title, { quietMs: 10 * 60000, meta: { list: out.list?.name } });
       }
-      else if (lm[2] === 'remove') out = { list: lists.removeItem(user.id, lm[1], body.key) };
-      else if (lm[2] === 'delete') { lists.remove(user.id, lm[1]); out = { ok: true }; }
+      else if (lm[2] === 'remove') {
+        const item = lists.get(lm[1], user.id, canSee).items?.find((i) => i.key === String(body.key || ''));
+        out = { list: lists.removeItem(user.id, lm[1], body.key) };
+        if (item?.title) activity.record(req, 'unlist', item.year ? `${item.title} (${item.year})` : item.title, { quietMs: 10 * 60000, meta: { list: out.list?.name } });
+      } else if (lm[2] === 'delete') {
+        const name = lists.get(lm[1], user.id, canSee).name;
+        lists.remove(user.id, lm[1]); out = { ok: true };
+        activity.record(req, 'unlist', name || 'a list', { meta: { whole: true } });
+      }
       else out = { list: maker(lists.update(user.id, lm[1], body)) };
       live.publish('profile', { audience: 'user', userId: user.id });
       return sendJson(res, 200, out);
@@ -7328,8 +7352,10 @@ async function handleApi(req, res, url) {
     if (p === '/api/admin/settings') {
       if (req.method === 'POST') {
         const patch = await readJson(req);
+        const was = accounts.serverSettings();
         const next = accounts.updateServerSettings(patch);
-        activity.record(req, 'settings', Object.keys(patch || {}).join(', ') || 'saved', { quietMs: 60000 });
+        // One line per rule that really changed, with what it was and what it is now.
+        for (const k of Object.keys(next)) if (String(was[k] ?? '') !== String(next[k] ?? '')) activity.record(req, 'settings', k, { meta: { from: String(was[k] ?? ''), to: String(next[k] ?? '') } });
         return sendJson(res, 200, { settings: next, choices: accounts.choices() });
       }
       return sendJson(res, 200, { settings: accounts.serverSettings(), choices: accounts.choices() });
@@ -7460,6 +7486,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/tv/update' && req.method === 'POST') {
     if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can update the TVs.');
     if (!tvVersion.push()) throw new HttpError(503, 'The TV app isn’t on the server right now. Try again in a minute.');
+    activity.record(req, 'tvupdate', '', { quietMs: 60000 });
     return sendJson(res, 200, { ok: true });
   }
   // Open on TV (tv-open.js). The TV asks (GET) while a menu is up; a phone or computer lists the TVs it can reach and
@@ -7517,7 +7544,8 @@ async function handleApi(req, res, url) {
     }
     if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can send popups.');
     if (p === '/api/notices' && req.method === 'POST') {
-      notices.add(await readJson(req));
+      const sent = notices.add(await readJson(req));
+      activity.record(req, 'popup', sent.title.en || sent.title.sv || sent.text.en || sent.text.sv, { meta: { people: sent.users?.length || 0 } });
       return sendJson(res, 200, { all: notices.all() });
     }
     if ((m = p.match(/^\/api\/notices\/([a-f0-9]{8})\/(stop|delete)$/)) && req.method === 'POST') {
@@ -8248,7 +8276,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/activity') {
     if (!asOwner && !activity.isAdmin(req) && !user?.canSeeActivity) throw new HttpError(403, 'Only the server’s owner can see activity.');
     const sp = url.searchParams;
-    const out = activity.report({ limit: sp.get('limit'), user: sp.get('user') || null, q: sp.get('q') || '', since: sp.get('since') });
+    const out = activity.report({ limit: sp.get('limit'), user: sp.get('user') || null, q: sp.get('q') || '', since: sp.get('since'), actions: sp.get('actions') || '', not: sp.get('not') || '' });
     await books.activityChapters(out);
     return sendJson(res, 200, { ...out, seasonNames: activitySeasonNames([...out.events.map((e) => e.detail), ...out.people.map((x) => x.now?.title)]) });
   }
@@ -8464,6 +8492,7 @@ async function handleApi(req, res, url) {
     if (on == null) return sendJson(res, 200, { item: mine() });
     if (!on) {
       watchlist.remove(user.id, type, tmdbId);
+      if (old?.title && (old.saved || old.follow)) activity.record(req, 'unlist', old.year ? `${old.title} (${old.year})` : old.title, { quietMs: 10 * 60000 });
       return sendJson(res, 200, { item: null });
     }
     if (!tmdbOn()) throw new HttpError(503, 'My list needs TMDB. Add TMDB_TOKEN to .env and restart.');
@@ -8536,6 +8565,7 @@ async function handleApi(req, res, url) {
   if ((m = p.match(/^\/api\/waits\/([a-f0-9]{10})\/cancel$/)) && req.method === 'POST') {
     const w = waitStore.cancel(m[1], user);
     if (!w) throw new HttpError(404, 'That wait is gone already.');
+    if (w.title) activity.record(req, 'unwait', `${w.title}${w.season != null ? ` S${String(w.season).padStart(2, '0')}${w.episode != null ? `E${String(w.episode).padStart(2, '0')}` : ''}` : ''}`);
     if (w.userId !== user.id) live.publish('waits', { audience: 'user', userId: w.userId });
     live.publish('waits', { audience: 'admin' });
     return sendJson(res, 200, { ok: true });
@@ -8728,6 +8758,7 @@ async function handleApi(req, res, url) {
     if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) throw new HttpError(400, 'Choose a film from the results.');
     const details = await tmdb(`/movie/${tmdbId}`);
     shows.identifyFilm(accounts.mediaKey(item.full), details);
+    activity.record(req, 'identify', `${item.title} → ${details.title}${details.release_date ? ` (${details.release_date.slice(0, 4)})` : ''}`);
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/api/library/add' && req.method === 'POST') {
@@ -8776,7 +8807,9 @@ async function handleApi(req, res, url) {
         mediaType: ['tv', 'movie'].includes(body.mediaType) ? body.mediaType : null });
       // A season pack: episodes already here in the same resolution are switched off once its file list arrives.
       if (check?.owned?.size && added && !added.existing) trimDuplicatePack(String(body.link || ''), check).catch((e) => console.warn(`[versions] ${e.message}`));
-      activity.record(req, 'download', name || 'a torrent link');
+      const story = added?.hash ? stories.begin() : null;
+      if (story) stories.added(story, added.hash, name || '', { had: Boolean(added.existing && added.complete) });
+      activity.record(req, 'download', name || 'a torrent link', { meta: story ? { job: story } : null });
       // Subtitles chosen in torrent search are fetched when the download completes.
       if (Array.isArray(body.subs) && body.subs.length) {
         subtitles.wantSubtitles(String(body.link || ''), body.subs, String(body.name || ''));
@@ -8804,14 +8837,15 @@ async function handleApi(req, res, url) {
     // A Download of its own, not the one a phone copy starts: what was only for the phone stays after all.
     if (body.forPhone !== true) travel.keepOnServer((target || user).id, { tmdbId: Number(body.tmdbId), season: body.type === 'tv' ? Number(body.season) : -1,
       episodes: body.type === 'tv' && Array.isArray(body.episodes) ? body.episodes.map(Number) : null });
-    const { id, title, type, season: seasonNo, episodes, upgrade, forServer } = target
+    const { id, title, type, season: seasonNo, episodes, upgrade, forServer, story } = target
       ? await startSmartFor(target, { ...rest, ...(rest.prefer ? { screen: 'uhd' } : {}) }, { background: true, onAdded: addFollowUp })
       : sharper ? await sharperEpisode(user, body, await viewerOf(req, user, body))
       : await startSmartFor(user, body, { viewer: await viewerOf(req, user, body) });
     const what = type === 'tv'
       ? `${title} season ${seasonNo}${episodes?.length ? `, ${episodes.length === 1 ? `episode ${episodes[0]}` : `${episodes.length} episodes`}` : ''}` : title;
     // The server's download (an owner's Download without playing) is Lilin's line in Activity, not theirs.
-    activity.record(forServer ? SYSTEM : req, upgrade || (sharper && !target) ? 'upgrade' : 'download', target ? `${what} for ${target.name}` : what, forServer ? { user: 'Lilin' } : {});
+    activity.record(forServer ? SYSTEM : req, upgrade || (sharper && !target) ? 'upgrade' : 'download', target ? `${what} for ${target.name}` : what,
+      { ...(forServer ? { user: 'Lilin' } : {}), meta: story ? { job: story } : null });
     return sendJson(res, 202, { id });
   }
   if ((m = p.match(/^\/api\/downloads\/smart\/([a-f0-9]{12})$/))) {
@@ -8846,13 +8880,14 @@ async function handleApi(req, res, url) {
   // Pause all downloads (download-pause.js): owners, for a while.
   if ((p === '/api/downloads/pause-all' || p === '/api/downloads/start-all') && req.method === 'POST') {
     if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can pause every download.');
-    if (p === '/api/downloads/start-all') { await endDownloadPause(`${user.name || 'an owner'} started them again`); return sendJson(res, 200, { pausedUntil: null }); }
+    if (p === '/api/downloads/start-all') { await endDownloadPause(`${user.name || 'an owner'} started them again`); activity.record(req, 'startall', ''); return sendJson(res, 200, { pausedUntil: null }); }
     const { choice } = await readJson(req);
     if (!PAUSE_CHOICES.includes(choice)) throw new HttpError(400, 'Pick how long to pause for.');
     if (!QBIT_URL) throw new HttpError(404, 'Downloads aren’t set up on this server.');
     const until = downloadPause.begin(choice);
     console.log(`[pause] every download waits until ${new Date(until).toLocaleString('sv-SE')}`);
     await downloadPauseRound();
+    activity.record(req, 'holdall', String(choice), { meta: { until } });
     return sendJson(res, 200, { pausedUntil: until });
   }
   if ((m = p.match(/^\/api\/downloads\/([a-f0-9]{40}|[a-f0-9]{64})\/(pause|resume|retry|delete)$/i)) && req.method === 'POST') {
@@ -8880,6 +8915,7 @@ async function handleApi(req, res, url) {
     releaseEpisodeOrder(t.hash); // pausing, resuming or removing it yourself overrides the episode order
     if (m[2] === 'delete') {
       await deleteDownload(t, body.files !== false, user);
+      stories.gone(t.hash, 'cancelled');
       activity.record(req, 'delete', `${t.name}${body.files === false ? ' (download only, files kept)' : ''}`);
     } else if (m[2] === 'retry') {
       await retryDownload(t);
@@ -8900,6 +8936,7 @@ async function handleApi(req, res, url) {
     if (wanters.length === 1) {
       releaseEpisodeOrder(t.hash);
       await deleteDownload(t, true, user);
+      stories.gone(t.hash, 'cancelled');
       activity.record(req, 'delete', t.name);
       return sendJson(res, 200, { ok: true, kept: false });
     }
@@ -8938,7 +8975,7 @@ async function handleApi(req, res, url) {
       },
     };
     const r = await tvPlay(deps, user, q, { start: req.method === 'POST' });
-    if (r.job && req.method === 'POST') activity.record(req, 'download', String(q.title || `TMDB ${q.type} ${q.tmdbId}`).slice(0, 200));
+    if (r.job && req.method === 'POST') activity.record(req, 'download', String(q.title || `TMDB ${q.type} ${q.tmdbId}`).slice(0, 200), { meta: { job: smart.smartJob(r.job)?.story } });
     return sendJson(res, 200, r);
   }
   // ---- casting ----
@@ -10715,6 +10752,7 @@ function claimCompletedTorrents(torrents) {
     for (const t of torrents) {
       let row = accounts.torrentRow(t.hash);
       if (deletingDownloads.has(t.hash.toLowerCase())) continue;
+      if (t.progress >= 1 && !BUSY_STATES.test(t.state || '')) stories.here(t.hash, { at: Number(t.completion_on) * 1000, size: t.size, name: t.name });
       if (!row) {
         accounts.recordTorrent(t.hash, isPickTorrent(t) || isServerTorrent(t) ? null : accounts.userFromTags(t.tags) ?? accounts.ownerUser()?.id ?? null, t.name);
         row = accounts.torrentRow(t.hash);

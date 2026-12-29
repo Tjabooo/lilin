@@ -28,15 +28,17 @@ const nowReading = new Map();        // user -> the book or comic open in front 
 let resolveName = null;
 let resolveAvatar = null;
 let resolveId = null;
+let resolveStory = null;             // download-story.js view: what became of a Download (meta.job on its line)
 let resolveWatches = null;           // pulse.watchesFor: how the watch each line belongs to went (see report)
 const leftPlaying = new Map();       // `user\nref` -> a video someone moved on from without its player saying it closed
 const EXIT_TWIN_MS = 15000;          // a second exit for the same video this soon is the same leaving (player sent two)
 
-export function initActivity({ dataDir, nameForUser = null, avatarForUser = null, idForUser = null, watchesFor = null }) {
+export function initActivity({ dataDir, nameForUser = null, avatarForUser = null, idForUser = null, watchesFor = null, storyFor = null }) {
   resolveName = nameForUser;
   resolveAvatar = avatarForUser;
   resolveId = idForUser;
   resolveWatches = watchesFor;
+  resolveStory = storyFor;
   file = path.join(dataDir, '.lilin-activity.jsonl');
   try {
     events = kept(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => {
@@ -431,8 +433,20 @@ export function cleanMeta(meta) {
 const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
 
+// Words someone would type for an action, next to what the log calls it: searching "stopped", "slow" or "raderade" finds
+// the lines the page words that way.
+const ACTION_WORDS = {
+  play: 'started watching tittade', exit: 'stopped watching left closed slutade', finished: 'finished watching klar', read: 'started reading läste', readstop: 'was reading läste',
+  search: 'searched sökte', download: 'downloaded downloading laddade ner', upgrade: 'better copy bättre kopia', slow: 'slow swapped gave up långsam', blocked: 'blocked fake blockerad',
+  delete: 'deleted raderade', remove: 'removed tog bort', cleanup: 'cleaned up deleted städade', expire: 'auto-deleted cleaned up städade', add: 'added library lade till',
+  list: 'added my list lade till lista', unlist: 'removed my list tog bort lista', wait: 'waiting väntar', unwait: 'stopped waiting slutade vänta', settings: 'changed setting rules inställning', permission: 'permission behörighet',
+  signin: 'signed in loggade in', offline: 'saved offline phone', travel: 'phone copy mobil', viewas: 'viewed as', invite: 'invited bjöd in', subtitles: 'undertexter',
+  holdall: 'paused all downloads pausade', startall: 'resumed all downloads', popup: 'sent message meddelande', identify: 'changed film identity', channel: 'live tv channel kanal', tvupdate: 'updated tv app uppdaterade',
+};
+
 // The play / exit / finished lines in `lines`, read next to how the videos went (pulse.watchesFor). Every such line since
 // the oldest one counts, also those a filter hides: a stop is only a stop when nothing went on after it.
+const ASKED = new Set(['download', 'upgrade']); // the lines a download's story is told on
 const WATCH_LINES = new Set(['play', 'exit', 'finished']);
 function watchesOf(lines) {
   const from = lines.findLast((e) => WATCH_LINES.has(e.action))?.at;
@@ -443,11 +457,12 @@ function watchesOf(lines) {
   try { return resolveWatches(all, { stillOn: (user, title) => on.has(`${user}\n${videoKey(title)}`) }); } catch (e) { console.warn(`[activity] watches: ${e.message}`); return new Map(); }
 }
 
-// The feed, newest first. `user` keeps one person's entries, `q` the ones whose person, title or device match;
+// The feed, newest first. `user` keeps one person's entries, `q` the ones that have every word somewhere (person, title,
+// device, place, what was done, a download's release); `actions` / `not` (comma lists) keep or leave out kinds of lines;
 // `limit` is how many to send (Show earlier asks for more); `since` makes sure everything after it is included
 // (the page passes local midnight so today's numbers are whole). `more` says older matches exist.
 export function report(opts = {}) {
-  const { limit: want = PAGE, user: only = null, q = '', since = 0 } = typeof opts === 'number' ? { limit: opts } : opts;
+  const { limit: want = PAGE, user: only = null, q = '', since = 0, actions = '', not = '' } = typeof opts === 'number' ? { limit: opts } : opts;
   const limit = Math.min(PAGE_MAX, Math.max(1, Math.floor(Number(want)) || PAGE));
   // Resolve at read time so a renamed profile also updates historical events, without rewriting
   // the stable email identity stored in the log or grouping different people with the same name.
@@ -474,15 +489,33 @@ export function report(opts = {}) {
         ...(read ? { reading: read } : {}) };
     }).sort((a, b) => b.at - a.at),
     serverNow: Date.now(), // the page ticks "Watching now" on its own clock, corrected by this
-    ...feed(only, fold(q), limit, Number(since) || 0, nameOf),
+    ...feed(only, String(q || '').split(/\s+/).map(fold).filter(Boolean).slice(0, 12), limit, Number(since) || 0, nameOf),
   };
-  function feed(person, needle, n, from, nameFor) {
+  function feed(person, words, n, from, nameFor) {
     const out = [];
+    const set = (v) => { const l = String(v || '').split(',').filter(Boolean); return l.length ? new Set(l) : null; };
+    const only = set(actions), skip = set(not);
+    // A Download and everything that happened to it is one line: the swaps and dead ends are told on it.
+    const stories = new Map();
+    if (resolveStory) for (const e of events) if (e.meta?.job && ASKED.has(e.action) && !stories.has(e.meta.job)) stories.set(e.meta.job, null);
+    const storyOf = (e) => {
+      const id = ASKED.has(e.action) ? e.meta?.job : null;
+      if (!id || !resolveStory) return null;
+      if (!stories.get(id)) stories.set(id, resolveStory(id));
+      return stories.get(id);
+    };
     let more = false;
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i];
       if (person && e.user !== person) continue;
-      if (needle && !fold(`${e.user} ${nameFor(e.user)} ${e.action === 'revoke' ? nameFor(e.detail) : ''} ${e.detail} ${e.action} ${e.device || ''} ${e.location?.city || ''} ${e.location?.country || ''}`).includes(needle)) continue;
+      if (only && !only.has(e.action)) continue;
+      if (skip?.has(e.action)) continue;
+      if (e.meta?.job && !ASKED.has(e.action) && stories.has(e.meta.job)) continue;
+      if (words.length) {
+        const story = storyOf(e);
+        const hay = fold(`${e.user} ${nameFor(e.user)} ${e.action === 'revoke' ? nameFor(e.detail) : ''} ${e.detail} ${e.action} ${ACTION_WORDS[e.action] || ''} ${e.device || ''} ${e.location?.city || ''} ${e.location?.country || ''} ${e.meta?.list || ''} ${e.meta?.title || ''} ${story ? [...story.names, ...story.tries.map((t) => t.name)].join(' ') : ''}`);
+        if (!words.every((w) => hay.includes(w))) continue;
+      }
       if (out.length >= n && !(from && e.at >= from && out.length < PAGE_MAX)) { more = true; break; }
       out.push(e);
     }
@@ -497,6 +530,7 @@ export function report(opts = {}) {
     const shown = [...out, ...lost].filter((e) => !read.get(e)?.drop).map((e) => {
       const { watch, lag, at, meta } = read.get(e) || {};
       return { ...e, ...(at ? { at } : {}), ...(meta ? { meta } : {}), id: idOf(e.user), name: nameOf(e.user), avatar: avatarOf(e.user),
+        ...(storyOf(e) ? { story: storyOf(e) } : {}),
         ...(watch ? { watch } : {}), ...(lag && e.action === 'exit' ? { lag } : {}),
         ...(e.action === 'revoke' ? { subjectName: nameOf(e.detail) } : {}) };
     });

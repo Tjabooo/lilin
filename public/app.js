@@ -17,6 +17,7 @@ import { createExitWhy, REASONS as EXIT_REASONS, REASON_SHORT as EXIT_SHORT } fr
 import { createCodecTrust, pictureMissing, decodeRefused, isHevcLabel } from './codec-trust.js'; // codec-trust: HEVC that said yes and showed nothing
 import { resumePoint } from './resume-point.js'; // Resume lands a couple of seconds early
 import { watchTags, watchRows } from './activity-watch.js';
+import { joinStories, storyGroup, storySays, storyTags, storyRows } from './activity-story.js'; // Activity: a download as one line
 import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { subLook, createNightAudio,
@@ -13708,7 +13709,7 @@ const ACTIVITY_TEXT = {
     const invited = String(d).match(/^invited (.*) to (.*)$/);
     return invited ? T('invited {0} to {1}', invited[1], invited[2]) : d;
   },
-  download: (d) => T('started downloading {0}', d),
+  download: (d, meta, lag, story) => storySays(d, story),
   delete: (d) => T('deleted {0}', d),
   travel: (d) => T('asked for a copy of {0}', d), // the server makes it; nothing is on their device yet
   // It went to their device: kept inside Lilin, or saved as a file (server.js logSaving). Older lines don't say which, or whether it all arrived.
@@ -13762,7 +13763,6 @@ const ACTIVITY_TEXT = {
     const m = /^comment report (@.+)$/.exec(d);
     return m ? bold(T('reported a comment by {0}', m[1]), m[1]) : T('sent feedback: {0}', d);
   },
-  upgrade: (d) => T('started downloading a better copy of {0}', d),
   'notes-import': (d) => { const m = /^imported (\d+) notes$/.exec(d); return m ? T('imported {0} notes', m[1]) : d; },
   revoke: (d) => T('removed {0}’s access', d),
   unshare: (d) => T('stopped sharing {0}', d),
@@ -13772,14 +13772,27 @@ const ACTIVITY_TEXT = {
   remove: (d) => T('removed {0} from their library', d),
   extend: (d) => T('kept {0} longer', d), // old log lines, from before Keep longer was removed
   expire: (d) => T('auto-deleted {0}', d),
-  cleanup: (d, meta) => (meta?.days ? T('cleaned up {0} (nobody watched it in {1} days)', d, meta.days) : T('cleaned up {0} (nobody had watched it in a while)', d)),
-  upgrade: (d) => T('upgraded the quality of {0}', d),
+  cleanup: (d, meta, lag, story, l) => (l?.swept ? T('cleaned up {0}', d) : meta?.days ? T('cleaned up {0} (nobody watched it in {1} days)', d, meta.days) : T('cleaned up {0} (nobody had watched it in a while)', d)),
+  upgrade: (d, meta, lag, story) => storySays(d, story, true),
   blocked: (d) => T('tried to download {0}, which was blocked', d),
   slow: (d, meta) => (meta?.title ? bold(T('got a faster download of {0}, the first one was too slow', meta.title), meta.title)
     : / \(no seeders\)$/.test(d) ? T('gave up on the download {0}, nobody was sharing it', d.replace(/ \(no seeders\)$/, ''))
       : T('swapped out {0}, which downloaded too slowly to watch while downloading', d)),
   wait: (d) => T('asked Lilin to get {0} when it’s out', d), // waits.js
-  settings: (d) => T('changed the server rules ({0})', d),
+  // Newer lines are one rule each, with what it was and what it is now; older ones only name what was touched.
+  settings: (d, meta) => {
+    if (!SETTING_NAMES[d]) return T('changed the server rules ({0})', d);
+    const name = T(SETTING_NAMES[d]), say = (v) => (v === 'true' ? T('on') : v === 'false' ? T('off') : v || T('the usual'));
+    return bold(T('changed {0} from {1} to {2}', name, say(meta?.from), say(meta?.to)), name);
+  },
+  unlist: (d, meta) => (meta?.whole ? T('deleted the list {0}', d) : meta?.list ? T('took {0} off the list {1}', d, meta.list) : T('took {0} off My list', d)),
+  unwait: (d) => T('stopped waiting for {0}', d),
+  holdall: (d, meta) => (meta?.until ? T('paused every download until {0}', clock(meta.until)) : T('paused every download')),
+  startall: () => T('started every download again'),
+  popup: (d, meta) => (meta?.people === 1 ? T('sent the popup {0} to one person', d) : meta?.people ? T('sent the popup {0} to {1} people', d, meta.people) : T('sent the popup {0} to everyone', d)),
+  tvupdate: () => T('sent the newest TV app to the TVs'),
+  identify: (d) => { const [was, film] = d.split(' → '); return film ? bold(T('said the film {0} is really {1}', was, film), was, film) : d; },
+  channel: (d, meta) => (meta?.removed ? T('removed the channel {0}', d) : T('saved the channel {0}', d)),
   permission: (d) => T('changed a permission: {0}', d),
   moment: (d) => T('made a moment of {0}', d), // friends
   // view as (src/view-as.js): an owner looked at Lilin as someone, read-only
@@ -13792,6 +13805,7 @@ const ACTIVITY_TEXT = {
     return d;
   },
 };
+const SETTING_NAMES = { membersCanDownload: 'downloads for members', liveName: 'Live TV’s name', defaultTheme: 'the default theme' };
 const SIGN_IN_TEXT = {
   'Signed in to Lilin': 'signed in',
   'Signed in to Lilin by scanning a code': 'signed in by scanning a QR code',
@@ -13839,13 +13853,19 @@ function lastSeenText(ms) {
 // separately (state.activityView), so what they did a week ago shows even when the newest page has moved on.
 const ACTIVITY_PAGE = 300;
 const activityKey = () => {
-  const person = state.activityPerson || '', q = (pageFilters.activity || '').trim();
-  return person || q ? `${person}\n${q}` : '';
+  const person = state.activityPerson || '', q = (pageFilters.activity || '').trim(), kind = state.activityFilter || 'all';
+  return person || q || kind !== 'all' ? `${person}\n${q}\n${kind}` : '';
 };
+// The log lines a filter asks the server for (activityGroup has the last word on what shows).
+function activityKinds(kind) {
+  if (!kind || kind === 'all') return {};
+  if (kind === 'other') return { not: Object.keys(ACTIVITY_KIND).join(',') };
+  return { actions: [...Object.keys(ACTIVITY_KIND).filter((a) => ACTIVITY_KIND[a][0] === kind), ...(kind === 'read' ? ['add', 'finished', 'remove', 'delete'] : [])].join(',') };
+}
 function activityUrl(limit, key = activityKey()) {
   const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
-  const [user, q] = key.split('\n');
-  return `/api/activity?${new URLSearchParams({ limit: String(limit), since: String(midnight.getTime()), ...(user ? { user } : {}), ...(q ? { q } : {}) })}`;
+  const [user, q, kind] = key.split('\n');
+  return `/api/activity?${new URLSearchParams({ limit: String(limit), since: String(midnight.getTime()), ...(user ? { user } : {}), ...(q ? { q } : {}), ...activityKinds(kind) })}`;
 }
 async function loadActivity() {
   const key = activityKey();
@@ -13989,13 +14009,15 @@ const ACTIVITY_KIND = {
   exitwhy: ['watch', 'flag'], // exitwhy: Something off? answers
   download: ['download', 'download'], pause: ['download', 'pause'], resume: ['download', 'download'], upgrade: ['download', 'upgrade'],
   blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'], offline: ['download', 'phone'],
+  holdall: ['download', 'pause'], startall: ['download', 'download'], unwait: ['download', 'clock'], wait: ['download', 'clock'],
+  unlist: ['library', 'bookmark'], identify: ['library', 'flag'],
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
   viewas: ['people', 'eye'], // view as
   read: ['read', 'book'], readstop: ['read', 'pause'], // read: Comics and Books
 };
 const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['read', 'Reading'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
-const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
+const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'popup' ? 'send' : action === 'channel' || action === 'tvupdate' ? 'tv' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
 // Which filter an entry falls under: a book added or finished ("Title (book)") is reading too.
 const activityGroup = (e) => (/\(book\)$/.test(e.detail || '') && ['add', 'finished', 'remove', 'delete'].includes(e.action) ? 'read' : kindOf(e.action)[0]);
 const SESSION_GAP = 60 * 60000; // events further apart than this start a new card
@@ -14050,6 +14072,15 @@ const betterName = (a, b) => {
   if (year(a) !== year(b)) return year(a);
   return a !== a.toLowerCase() && b === b.toLowerCase();
 };
+
+// A release name as people say it: "11 22 63 S01E08 The Day in Question 1080p AMZN…" → "11 22 63 S01 E08". The whole name is behind the arrow.
+function plainRelease(name) {
+  const text = String(name).replace(/\[[^\]]*\]/g, ' ').replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const ep = /^(.+?) S(\d{1,2}) ?E(\d{1,3})\b/i.exec(text);
+  if (ep) return `${ep[1]} S${pad2(Number(ep[2]))} E${pad2(Number(ep[3]))}`;
+  const film = /^(.+?) \(?((?:19|20)\d\d)\)?(?= |$)/.exec(text);
+  return film ? `${film[1]} (${film[2]})` : text || String(name);
+}
 
 // One card's lines: repeats folded, a run of episodes in one line, subtitles as a tag on what was watched.
 function sessionLines(events) {
@@ -14137,6 +14168,9 @@ function sessionLines(events) {
       const m = /^(.+?) subtitles for (.+)$/.exec(subject);
       if (m) { lang = m[1]; subject = named(m[2]); subs.push({ e, lang, subject }); continue; }
     }
+    let release = null;
+    const bad = action === 'slow' && !e.meta?.title ? /^(.+?) \((no seeders|[\d.]+ of [\d.]+ MB\/s)\)$/.exec(subject) : action === 'blocked' ? /^(.+?) \(((?:adult content|fake|wrong film)\b.*)$/.exec(subject) : null;
+    if (bad) { release = bad[1]; subject = `${plainRelease(bad[1])}${action === 'slow' && bad[2] === 'no seeders' ? ' (no seeders)' : ''}`; }
     if (action === 'readstop') { // one reading sitting: where it began → where it was put down
       // Newer lines carry their start (meta.from / meta.fromChapter); older ones lean on the "started reading" paired above.
       const [series, to] = String(e.detail || '').split(' · ');
@@ -14169,12 +14203,15 @@ function sessionLines(events) {
     const clip = action === 'delete' && String(e.detail || '').startsWith('the clip ');
     const key = own ? `${action}|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
       : action === 'offline' ? `offline|${e.meta?.mode || ''}|${e.meta?.done ?? ''}|${ep ? `${ep.show}|${ep.season}` : subject}` // in Lilin and as a file stay apart
+      : e.story ? `${action}|${storyGroup(e.story)}|${ep ? `${ep.show}|${ep.season}` : subject}` // a download that failed keeps a line of its own
       : clip ? 'delete|clips' // a clean-up of a dozen clips is one line, not a dozen
         : ep ? `${action}|${ep.show}|${ep.season}${action === 'cleanup' ? `|${e.meta?.days || ''}` : ''}` : `${action}|${subject}`; // cleaned up after 3 and after 7 days are two lines
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
       meta: e.meta || null, lag: e.lag || null, watch: e.watch || null, device: e, whys: new Set(),
       started: action === 'readstop' ? null : (own && e.watch?.from) || startedAt.get(e) || null };
     if (ep) line.ep.eps.push(ep.ep);
+    if (e.story) (line.stories ||= []).push(e.story);
+    if (release) (line.releases ||= []).push(e.detail);
     if (action === 'finished') line.whys.add(e.meta?.auto ? 'auto' : e.meta?.why || '');
     line.titles.add(subject);
     line.from = Math.min(line.from, e.at);
@@ -14197,10 +14234,23 @@ function sessionLines(events) {
   for (const l of lines.values()) {
     if (l.action === 'delete' && l.titles.size > 1 && [...l.titles].every((t) => t.startsWith('the clip '))) { l.subject = T('{0} clips', l.titles.size); l.n = 1; }
   }
+  foldSearches(lines);
   return [...lines.values()].sort((a, b) => b.at - a.at).map((l) => {
+    if (l.stories) l = { ...l, story: joinStories(l.stories) };
     const label = l.ep ? `${activitySeason(l.ep.show, l.ep.season)} ${episodeRanges(l.ep.eps)}` : l.subject;
     return { ...l, label, detail: l.action === 'subtitles' && l.lang ? `${l.lang} subtitles for ${label}` : label };
   });
+}
+
+// More than two different searches in one card are one line ("searched for dune, dark, elf and 4 more"); the arrow has them all.
+function foldSearches(lines) {
+  const all = [...lines].filter(([, l]) => l.action === 'search').sort((a, b) => b[1].at - a[1].at);
+  if (all.length < 3) return;
+  for (const [k] of all) lines.delete(k);
+  const list = all.map(([, l]) => l);
+  const names = [...new Set(list.map((l) => l.subject))];
+  lines.set('searches', { ...list[0], subject: names.length > 4 ? T('{0} and {1} more', names.slice(0, 3).join(', '), names.length - 3) : names.join(', '),
+    n: 1, from: list.at(-1).from, meta: null, searches: list });
 }
 
 const LAG_TEXT = {
@@ -14284,7 +14334,7 @@ async function openActivityTitle(ref, opener) {
 // One line of a card: icon, the sentence with its title picked out, and a count or subtitle tag.
 function activityLine(l, card = null) {
   const [kind, ico] = kindOf(l.action);
-  const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail, l.meta, l.lag);
+  const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail, l.meta, l.lag, l.story, l);
   const sentence = typeof said === 'string' ? said : said.text;
   // Pick out the title (or the names the sentence says are the point) in bold, wherever they landed.
   const text = [];
@@ -14300,7 +14350,7 @@ function activityLine(l, card = null) {
   }
   text.push(rest);
   const repeats = l.ep ? 0 : l.n;
-  const more = watchMore(l, card);
+  const more = l.story ? storyMore(l) : l.searches ? searchMore(l) : l.swept ? sweptMore(l) : l.releases ? factsMore(`release|${l.device?.user}|${l.from}|${l.label}`, [[l.releases.length > 1 ? T('Releases') : T('Release'), l.releases, true]]) : watchMore(l, card);
   return h('li', { class: `act-line is-${kind}${more.length ? ' has-more' : ''}` },
     h('span', { class: 'act-icon', 'aria-hidden': 'true' }, icon(ICONS[ico] ? ico : 'info')),
     // On a phone the facts are one plain line under the sentence; is-minor ones only show there when there's no arrow to find them behind.
@@ -14324,7 +14374,11 @@ function watchMore(l, card) {
   if (ended.length) rows.push([T('Ended'), ended.join(', ')]);
   if (l.langs.size) rows.push([T('Subtitles'), [...l.langs].map((x) => T(x)).join(', ')]);
   const key = `${l.device?.user}|${l.action}|${l.watch.from}`;
-  const body = h('dl', { class: 'act-facts' }, rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))));
+  return factsMore(key, rows);
+}
+// rows: [[name, value or list of values, wide]]
+function factsMore(key, rows) {
+  const body = h('dl', { class: 'act-facts' }, rows.map(([name, value, wide]) => h('div', wide ? { class: 'is-wide' } : {}, h('dt', {}, name), ...[value].flat().map((v) => h('dd', {}, v)))));
   body.hidden = !actOpen.has(key);
   const btn = h('button', { type: 'button', class: 'act-more', 'aria-expanded': String(!body.hidden), 'aria-label': T('Details'), title: T('Details'),
     onclick: () => {
@@ -14334,6 +14388,13 @@ function watchMore(l, card) {
     } }, h('span', { class: 'fold-chev', 'aria-hidden': 'true' }));
   return [btn, body];
 }
+
+const secondsClock = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? clockSec(ms) : `${dayLabel(ms)} ${clock(ms)}`);
+const storyMore = (l) => factsMore(`story|${l.device?.user}|${l.story.asked}|${l.label}`, storyRows(l.story, { clock: secondsClock, bytes: fmtBytes }));
+const searchMore = (l) => factsMore(`search|${l.device?.user}|${l.from}`, l.searches.map((s) => [
+  [clock(s.at), { magic: T('MAGIc search'), lines: T('A line'), books: T('Books'), comics: T('Comics') }[s.meta?.mode]].filter(Boolean).join(' · '),
+  [s.subject, Number.isFinite(s.meta?.results) && (s.meta.results ? s.meta.results === 1 ? T('1 result') : T('{0} results', s.meta.results) : T('no results'))].filter(Boolean).join(' · ')]));
+const sweptMore = (l) => factsMore(`swept|${dayLabel(l.at)}`, l.swept.map((x) => [x.days ? T('Nobody watched it in {0} days', x.days) : T('Cleaned up'), x.names, true]));
 
 // The small facts on exit / finished / search lines: where someone left a video (and how far in that is), how long they
 // waited for one that never loaded, how a finish happened, how many results a search had.
@@ -14347,13 +14408,14 @@ function skippedTag(m, tag) {
 }
 const watchingItNow = (l) => (state.activity?.people || []).some((p) => p.now && p.user === l.device?.user && videoKey(p.now.title) === videoKey(l.subject));
 function activityTags(l) {
+  if (l.searches || l.swept) return [];
   const m = l.meta || {};
   const tag = (text, title, cls = '') => h('span', { class: `act-tag${cls}`, ...(title ? { title } : {}) }, text);
   // When the episode this line ends was started (the start has no line of its own any more). One that never loaded didn't.
   const started = l.started != null && m.loaded !== false ? clock(l.started) : null;
   const facts = watchTags(l.watch, { action: l.action, time: l.action === 'exit' ? m.time ?? null : null, started })
     .map((t) => tag(t.text, t.hint, t.warn ? ' is-warn' : ''));
-  return [...facts, ...endTags(l, m, tag)];
+  return [...facts, ...storyTags(l.story).map((t) => tag(t.text, t.hint, t.warn ? ' is-warn' : '')), ...endTags(l, m, tag)];
 }
 // Where they left it: "44:17 / 2:22:56 · 31 %". about: worked out from how long it played, its own end line got lost.
 function spotTag(m, tag) {
@@ -14400,9 +14462,13 @@ function endTags(l, m, tag) {
 // the feed). A card is one person's run of lines (same day, under an hour apart) and ends when someone else does
 // something. Only a line about a video or book that person already has a newer card for (its start, its subtitles, an
 // earlier stop; up to SITTING_MAX back) joins that card, so a start and its stop still become one line (ebi 2026-12-15).
+// What Lilin tidied away by itself is one card at the end of its day, and it never cuts someone's card in two.
+const SWEEPS = new Set(['cleanup', 'expire']);
 function activitySessions(events) {
   const out = [];
   const byAbout = new Map(); // `${user}|${about}` -> the newest card with a line about it
+  const swept = new Map();   // day -> its clean-up card
+  const newest = { person: null, system: null };
   const aboutOf = (e) => {
     if (['play', 'exit', 'finished'].includes(e.action)) return `v|${videoKey(e.detail)}`;
     if (e.action === 'subtitles') { const m = /^.+? subtitles for (.+)$/.exec(e.detail || ''); return m ? `v|${videoKey(m[1])}` : null; }
@@ -14410,8 +14476,14 @@ function activitySessions(events) {
     return null;
   };
   for (const e of events) {
+    const system = e.user === SYSTEM_USER;
+    if (system && SWEEPS.has(e.action)) {
+      const day = dayLabel(e.at), card = swept.get(day);
+      if (card) { card.events.push(e); card.from = Math.min(card.from, e.at); } else swept.set(day, { user: e.user, first: e, events: [e], at: e.at, from: e.at, sweep: true });
+      continue;
+    }
     const about = aboutOf(e);
-    const last = out.at(-1);
+    const last = system ? newest.system : newest.person;
     const paired = about && byAbout.get(`${e.user}|${about}`);
     let card = null;
     if (paired && dayLabel(paired.from) === dayLabel(e.at) && paired.from - e.at < SITTING_MAX) card = paired;
@@ -14419,19 +14491,43 @@ function activitySessions(events) {
     if (card) { card.events.push(e); card.from = Math.min(card.from, e.at); } else {
       card = { user: e.user, first: e, events: [e], at: e.at, from: e.at };
       out.push(card);
+      newest[system ? 'system' : 'person'] = card;
     }
     if (about) byAbout.set(`${e.user}|${about}`, card);
+  }
+  // Each day's clean-up goes after that day's last card.
+  for (const [day, card] of swept) {
+    let i = out.findLastIndex((c) => dayLabel(c.at) === day);
+    if (i < 0) { i = out.findIndex((c) => c.at < card.at); i = i < 0 ? out.length - 1 : i - 1; }
+    out.splice(i + 1, 0, card);
   }
   return out;
 }
 
-function activityCard(s) {
+// The day's clean-up as one line: "cleaned up 23 videos", the names behind the arrow.
+function sweepLines(events) {
+  const groups = new Map();
+  for (const l of sessionLines(events)) {
+    const days = l.meta?.days || 0;
+    if (!groups.has(days)) groups.set(days, { days, names: [] });
+    groups.get(days).names.push(l.label);
+  }
+  if (events.length === 1) return sessionLines(events);
+  const newest = events.reduce((a, b) => (b.at > a.at ? b : a));
+  const label = T('{0} videos', new Set(events.map((e) => e.detail)).size);
+  return [{ action: 'cleanup', swept: [...groups.values()], label, detail: label, subject: label, ep: null, n: 1, langs: new Set(), whys: new Set(), titles: new Set(), at: newest.at, from: newest.at, meta: null, device: newest }];
+}
+
+const CARD_LINES = 6; // a longer card shows this many, less one, and a button for the rest
+function activityCard(s, whole = false) {
   const e = s.first;
   const system = e.user === SYSTEM_USER;
   const own = s.events.find((x) => !x.auto && x.device !== 'Unknown device') || e; // lines Lilin wrote by itself have no device
-  const lines = sessionLines(s.events);
+  const lines = s.sweep ? sweepLines(s.events) : sessionLines(s.events);
+  const key = `${s.user}|${s.from}${s.sweep ? '|sweep' : ''}`;
+  const cut = !whole && lines.length > CARD_LINES && !actOpen.has(`card|${key}`) ? CARD_LINES - 1 : lines.length;
   const span = clock(s.from) === clock(s.at) ? clock(s.at) : `${clock(s.from)}–${clock(s.at)}`;
-  return h('li', { class: `act-card${system ? ' is-system' : ''}`, 'data-key': `${s.user}|${s.from}` },
+  return h('li', { class: `act-card${system ? ' is-system' : ''}`, 'data-key': key },
     h('div', { class: 'act-card-head' },
       system ? people.face(e, { size: 34 }) : people.faceButton(e, { size: 34 }),
       h('div', { class: 'act-who' },
@@ -14441,7 +14537,14 @@ function activityCard(s) {
           : h('span', { class: 'act-name', title: e.user }, system ? T('Lilin itself') : personName(e)),
         !system && h('span', { class: 'act-where' }, activityDevice(own))),
       h('span', { class: 'act-span' }, span)),
-    h('ul', { class: `act-lines${lines.length === 1 ? ' is-single' : ''}` }, lines.map((l) => activityLine(l, own))));
+    h('ul', { class: `act-lines${lines.length === 1 ? ' is-single' : ''}` }, lines.map((l, i) => { const li = activityLine(l, own); li.hidden = i >= cut; return li; })),
+    cut < lines.length && h('button', { type: 'button', class: 'act-rest', onclick: (ev) => {
+      actOpen.add(`card|${key}`);
+      const list = ev.currentTarget.previousElementSibling, next = list.children[cut];
+      for (const li of list.children) li.hidden = false;
+      ev.currentTarget.remove();
+      next?.querySelector('button')?.focus({ preventScroll: true });
+    } }, T('Show {0} more', lines.length - cut)));
 }
 
 // The top of the page: a few numbers for today and everyone who's been around (tap a face to see just them).
@@ -14593,6 +14696,8 @@ function tickWatchingNow() {
   }
 }
 
+const hasWords = (text, words) => words.every((w) => text.includes(w));
+
 // Background refreshes (the poll, live pushes) rebuild the page only when something in it changed, and keep the
 // reader where they were: rebuilding every few seconds used to jump the page while someone was scrolled down.
 let activityDrawn = '';
@@ -14659,8 +14764,8 @@ function renderActivity() {
   const body = $('#activity-body');
   if (state.activityError) { body.replaceChildren(notice(T('Couldn’t get activity'), state.activityError, () => loadActivity().then(renderActivity))); return; }
   if (!state.activity) return;
-  filterField('activity', T('Filter by person or title'), renderActivity);
-  const q = norm(pageFilters.activity);
+  filterField('activity', T('Search the log: a person, a title, a device…'), renderActivity);
+  const typed = (pageFilters.activity || '').trim(), words = typed.split(/\s+/).map(norm).filter(Boolean), q = words.length > 0;
   const filter = state.activityFilter || 'all';
   const all = state.activity.events;
   // One person or a filter: their own page from the server (older than the newest page); until it's here, what's loaded.
@@ -14671,25 +14776,27 @@ function renderActivity() {
   const more = view ? view.more : !key && state.activity.more;
   const events = (view ? view.events : all).filter((e) => (filter === 'all' || activityGroup(e) === filter)
     && (!state.activityPerson || e.user === state.activityPerson)
-    && (!q || norm(`${e.user} ${personName(e)} ${e.subjectName || ''} ${e.detail} ${e.action} ${activityDevice(e)}`).includes(q)));
+    // The server has searched already (it also knows a download's releases); this is only for what's loaded until it answers.
+    && (view || !q || hasWords(norm(`${e.user} ${personName(e)} ${e.subjectName || ''} ${e.detail} ${e.action} ${activityDevice(e)}`), words)));
   const out = [...activitySummary(all)];
   const days = [];
   for (const s of activitySessions(events)) {
     const label = dayLabel(s.at);
     if (days.at(-1)?.label !== label) days.push({ label, key: `day:${new Date(s.at).toDateString()}`, list: h('ul', { class: 'act-cards' }), n: 0 });
     days.at(-1).n += s.events.length;
-    days.at(-1).list.append(activityCard(s));
+    days.at(-1).list.append(activityCard(s, q));
   }
   const picked = state.activityPerson && (state.activity.people || []).find((p) => p.user === state.activityPerson);
   out.push(h('div', { class: 'act-feed-head' },
     h('div', { class: 'act-feed-title' },
       h('h3', { class: 'activity-head' }, picked ? T('What {0} did', personName(picked)) : T('What happened')),
+      q && !asking && h('span', { class: 'act-hits', role: 'status' }, events.length === 1 && !more ? T('1 match') : T('{0} matches', `${events.length}${more ? '+' : ''}`)),
       picked?.id && h('button', { type: 'button', class: 'chip act-profile-btn',
         onclick: (ev) => profiles.open({ id: picked.id, name: personName(picked), avatar: picked.avatar }, ev.currentTarget) }, T('Profile')),
       picked?.id && activityViewAs(picked)),
     segmented(ACTIVITY_FILTERS.map(([k, t]) => [k, T(t)]), filter, (k) => { state.activityFilter = k; renderActivity(); }, T('Show'))));
   if (!events.length) out.push(h('p', { class: 'muted act-empty' }, asking ? T('Looking further back…') : q || filter !== 'all' || picked ? T('Nothing matches.') : T('Nothing has happened yet.')));
-  for (const d of days) out.push(...foldGroup(d.key, 'p', 'activity-day', d.label, d.n, [d.list], Boolean(q)));
+  for (const d of days) out.push(...foldGroup(d.key, 'p', 'activity-day', d.label, d.n, [d.list], q));
   if (more) out.push(h('button', { type: 'button', class: 'load-more act-earlier', onclick: (ev) => showEarlierActivity(ev.currentTarget) }, T('Show earlier')));
   // Keep the people strip where it was: tapping someone far along it used to snap it back to the start.
   const stripX = body.querySelector('.act-people')?.scrollLeft || 0;
