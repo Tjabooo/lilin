@@ -277,6 +277,8 @@ body.ed-open { overflow: hidden; }
 .ed-vblock .ed-wave { z-index: 1; }
 .ed-mblock { background: color-mix(in srgb, var(--info) 20%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 40%, transparent); }
 .ed-mblock .ed-wave { position: absolute; left: 0; top: 3px; height: 34px; color: color-mix(in srgb, var(--info) 70%, var(--paper)); opacity: .8; }
+.ed-vblock.is-gap { background: #000; box-shadow: inset 0 0 0 1px var(--hairline-2); }
+.ed-vblock.is-gap::after { display: none; }
 .ed-mblock.is-clip { background: color-mix(in srgb, var(--paper) 14%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--paper) 30%, transparent); }
 .ed-mblock.is-clip .ed-wave { color: color-mix(in srgb, var(--paper) 75%, transparent); }
 .ed-block-label { position: absolute; left: 6px; top: 4px; z-index: 2; max-width: calc(100% - 12px); display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px; border-radius: 5px;

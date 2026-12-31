@@ -338,7 +338,9 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     }
 
     // ---- clip details, picture strips, waveforms ----
+    const NO_CLIP = { duration: 86400, tracks: [], events: [], cam: null }; // what a gap is made of
     function clipInfo(cid) {
+      if (!cid) return NO_CLIP;
       const v = info.get(cid);
       if (v && !(v instanceof Promise)) return v;
       if (!v) {
@@ -367,6 +369,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       }
     }
     function strip(cid) {
+      if (!cid) return null;
       if (strips.has(cid)) return strips.get(cid);
       strips.set(cid, null);
       (async () => {
@@ -466,7 +469,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       el.style.filter = Math.abs(s - 1) > 0.005 ? `saturate(${Math.min(3, s).toFixed(3)})` : '';
     }
     function layoutEl(el, v) {
-      if (!v) return;
+      if (!v || v.gap) return;
       const k = clipInfo(v.clip);
       const { w: sw, h: sh } = turned(v, k?.width || el.videoWidth || 16, k?.height || el.videoHeight || 9);
       const { gw, gh } = gameSize(v);
@@ -492,7 +495,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       const gr = Math.max(0.2, stageW / Math.max(1, gameSize(v).gh));
       const bh = Math.max(8, Math.round(96 / gr));
       if (blur.height !== bh) blur.height = bh;
-      vids[live].classList.add('is-on'); vids[1 - live].classList.remove('is-on');
+      vids[live].classList.toggle('is-on', !v?.gap); vids[1 - live].classList.remove('is-on');
       tint(vids[live], v); tint(vids[1 - live], P.video[cur + 1]); tint(blur, v);
       layoutEl(vids[live], v);
       layoutEl(vids[1 - live], P.video[cur + 1]);
@@ -523,6 +526,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     }
     // a <video> showing clip `cid` at `t` (a new src waits for its metadata)
     function cue(el, cid, t) {
+      if (!cid) { if (!el.paused) el.pause(); return; } // a gap shows nothing
       const k = clipInfo(cid);
       const want = k?.proxy && !k.proxyReady && !k.proxyError ? '' : cid;
       if (el.dataset.clip !== want) {
@@ -782,14 +786,16 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     const silence = () => { for (const a of [...trackEls.values(), ...songEls.values()]) a.pause(); };
 
     // ---- playback ----
+    let gapClock = null; // a gap has no video to keep time: the clock does
     function play() {
       if (!P.video.length) return;
       if (playhead >= total() - 0.05) playhead = 0;
       ensureAudio();
       peekStop();
       playing = true;
+      gapClock = null;
       showFrame(playhead);
-      vids[live].play().catch(() => {});
+      if (!P.video[cur]?.gap) vids[live].play().catch(() => {});
       drawPlay();
       requestAnimationFrame(tick);
     }
@@ -805,12 +811,34 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       const el = vids[live], v = P.video[cur];
       if (!v) { pause(); return; }
       const s = starts()[cur];
-      if (el._want == null && !el.seeking && el.readyState >= 2) {
+      if (v.gap) {
+        const now = performance.now();
+        if (gapClock != null) playhead = Math.max(s, playhead + (now - gapClock) / 1000);
+        gapClock = now;
+        if (playhead >= s + v.out - v.in) {
+          const next = P.video[cur + 1];
+          playhead = s + v.out - v.in;
+          if (!next) { pause(); drawHead(); return; }
+          cur++;
+          if (!next.gap) {
+            gapClock = null; live = 1 - live;
+            cue(vids[live], next.clip, next.in);
+            vids[live].play().catch(() => {});
+          }
+          const after = P.video[cur + 1];
+          if (after) cue(vids[1 - live], after.clip, after.in);
+          layoutPreview(); drawStageNote();
+        }
+      } else if (el._want == null && !el.seeking && el.readyState >= 2) {
         if (el.currentTime >= v.out - 0.012 || el.ended) {
           const next = P.video[cur + 1];
           if (!next) { playhead = total(); pause(); drawHead(); return; }
           playhead = s + (v.out - v.in);
-          if (next.clip === v.clip && Math.abs(next.in - v.out) < 0.03) cur++; // the same clip carries on
+          if (next.gap) {
+            el.pause(); cur++; gapClock = performance.now();
+            const after = P.video[cur + 1];
+            if (after) cue(vids[1 - live], after.clip, after.in);
+          } else if (next.clip === v.clip && Math.abs(next.in - v.out) < 0.03) cur++; // the same clip carries on
           else {
             el.pause(); live = 1 - live; cur++;
             cue(vids[live], next.clip, next.in);
@@ -827,7 +855,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     function seek(t) {
       playhead = clamp(t, 0, total());
       showFrame(playhead);
-      if (playing) { vids[live].play().catch(() => {}); silence(); }
+      gapClock = null;
+      if (playing) { if (!P.video[cur]?.gap) vids[live].play().catch(() => {}); silence(); }
       drawHead();
     }
     const drawPlay = () => {
@@ -931,7 +960,16 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     }
     const newLane = () => ({ uid: newId(), name: T('Music {0}', P.lanes.length + 1), volume: 1, muted: false, items: [] });
 
+    function gapBlock(v, s) {
+      const len = v.out - v.in, i = P.video.indexOf(v), [ga, gb] = groupRun(i);
+      const b = h('div', { class: `ed-block ed-vblock is-gap${isSel(v.uid) ? ' is-sel' : ''}${gb > ga ? ` in-group${i === ga ? ' g-start' : ''}${i === gb ? ' g-end' : ''}` : ''}`, style: `left:${s * pps}px;width:${len * pps}px`, 'data-uid': v.uid },
+        h('span', { class: 'ed-block-label' }, h('span', {}, T('Gap')), h('small', {}, fmtLen(len))),
+        h('span', { class: 'ed-handle is-l', title: T('Drag to trim the start') }), h('span', { class: 'ed-handle is-r', title: T('Drag to trim the end') }));
+      b.addEventListener('pointerdown', (e) => onVideoDown(e, v, b));
+      return b;
+    }
     function videoBlock(v, s) {
+      if (v.gap) return gapBlock(v, s);
       const k = clipInfo(v.clip), len = v.out - v.in, width = len * pps;
       const i = P.video.indexOf(v), [ga, gb] = groupRun(i), grouped = gb > ga;
       const b = h('div', { class: `ed-block ed-vblock${isSel(v.uid) ? ' is-sel' : ''}${k?.missing ? ' is-missing' : ''}${grouped ? ` in-group${i === ga ? ' g-start' : ''}${i === gb ? ' g-end' : ''}` : ''}`, style: `left:${s * pps}px;width:${width}px`, 'data-uid': v.uid });
@@ -1333,6 +1371,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         Object.assign(v, { clip: c.id, title: c.title, game: c.game, in: start, out: start + (short ? k.duration : len), tracks: {}, volume: 1, saturation: 1,
           framing: { mode: v.framing.mode, zoom: 1, x: 0.5, y: 0.5 } });
         delete v.rotate;
+        if (v.gap) { delete v.gap; try { v.cam = localStorage.getItem('clip:cam:on') !== '0'; } catch { v.cam = true; } }
         sel = { kind: 'video', uid }; many = new Set([uid]);
         playhead = starts()[i];
         swapUid = null; done = true;
@@ -1358,15 +1397,33 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         if (edge === 'start') { at.v.in += local; playhead = at.start; } else at.v.out = at.v.in + local;
       });
     }
+    // Deleting a cut closes the hole, unless its separated sound is still playing there: then a black gap
+    // keeps its place and nothing after it moves. Deleting a gap closes it.
+    function removeCuts(gone) {
+      const st = starts();
+      const heard = (a, b) => P.lanes.some((l) => l.items.some((x) => x.clip && x.at < b - 0.01 && x.at + x.out - x.in > a + 0.01));
+      let gaps = 0;
+      const left = P.video.flatMap((v, i) => {
+        if (!gone.has(v.uid)) return [v];
+        const len = v.out - v.in;
+        if (v.gap || !v.silent || !P.canGap || !heard(st[i], st[i] + len)) return [];
+        gaps++;
+        return [{ uid: newId(), gap: true, clip: '', title: '', game: '', in: 0, out: len, framing: { mode: 'fill', zoom: 1, x: 0.5, y: 0.5 }, volume: 1, tracks: {}, cam: false, saturation: 1, silent: true, ...(v.group && { group: v.group }) }];
+      });
+      P.video.splice(0, P.video.length, ...left);
+      return gaps;
+    }
     function deleteHere() {
+      let gaps = 0;
       act(() => {
         const s = selected();
         if (s?.kind === 'music') s.lane.items.splice(s.lane.items.indexOf(s.item), 1);
-        else if (many.size > 1) { const gone = new Set(many); P.video.splice(0, P.video.length, ...P.video.filter((v) => !gone.has(v.uid))); }
-        else if (s?.kind === 'video') P.video.splice(s.i, 1);
-        else { const at = videoAt(playhead); if (!at) return; P.video.splice(at.i, 1); }
+        else if (many.size > 1) gaps = removeCuts(new Set(many));
+        else if (s?.kind === 'video') gaps = removeCuts(new Set([s.item.uid]));
+        else { const at = videoAt(playhead); if (!at) return; gaps = removeCuts(new Set([at.v.uid])); }
         sel = null; many = new Set();
       });
+      if (gaps) toast(T('The sound plays on over black. Delete the gap to close it.'));
     }
     function jumpEvent(dir) {
       const st = starts(), list = [];
@@ -1577,7 +1634,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         filter.addEventListener('input', () => { mediaQuery = filter.value; fill(); });
         fill();
         const swapNote = swapping && h('div', { class: 'ed-swap', role: 'status' },
-          h('p', {}, h('b', {}, T('New picture for “{0}”', swapping.title || T('Clip'))), h('small', {}, T('Pick a clip. To start partway in, open it, find the spot and press Use from here. The sound stays as it is.'))),
+          h('p', {}, h('b', {}, swapping.gap ? T('A clip for the gap') : T('New picture for “{0}”', swapping.title || T('Clip'))), h('small', {}, T('Pick a clip. To start partway in, open it, find the spot and press Use from here. The sound stays as it is.'))),
           h('button', { type: 'button', class: 'retry ed-small-btn', onclick: () => stopSwap() }, T('Cancel')));
         body = [swapNote, h('div', { class: 'ed-media-row' }, filter, h('button', { type: 'button', class: 'ed-btn', title: T('Upload videos from this device'), 'aria-label': T('Upload videos'), onclick: () => uploads.pick() }, ico('upload'))), uploads.tray, peekEl, listEl];
       } else {
@@ -1689,8 +1746,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         out.push(section(T('Cuts'), h('ol', { class: 'ed-cut-list' }, list.map((v) => {
           const i = P.video.indexOf(v);
           return h('li', {}, h('button', { type: 'button', class: 'ed-cut', title: T('Change just this cut'), onclick: () => { selectVideo(v, 'piece'); seek(st[i] + 0.001); } },
-            h('i', { class: 'ed-cut-thumb', style: `background-image:url(/api/clips/${v.clip}/thumb.jpg)` }),
-            h('span', { class: 'ed-cut-text' }, h('b', {}, v.title || T('Clip')), h('small', {}, T('{0}–{1} of the clip · {2}', fmtT(v.in), fmtT(v.out), fmtLen(v.out - v.in))))));
+            h('i', { class: 'ed-cut-thumb', style: v.gap ? '' : `background-image:url(/api/clips/${v.clip}/thumb.jpg)` }),
+            h('span', { class: 'ed-cut-text' }, h('b', {}, v.gap ? T('Gap') : v.title || T('Clip')), h('small', {}, v.gap ? fmtLen(v.out - v.in) : T('{0}–{1} of the clip · {2}', fmtT(v.in), fmtT(v.out), fmtLen(v.out - v.in))))));
         }))));
         const first = list[0];
         out.push(section(T('All of these'),
@@ -1698,6 +1755,14 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           rotateBtn(),
           slider(T('Clip volume'), first.volume, { onInput: (x) => { for (const v of list) v.volume = x; } }),
           slider(T('Saturation'), first.saturation ?? 1, { onInput: (x) => { for (const v of list) v.saturation = x; layoutPreview(); } })));
+      } else if (s.kind === 'video' && s.item.gap) {
+        const v = s.item;
+        out.push(section(null, h('p', { class: 'ed-insp-title' }, T('Gap')),
+          v.group && h('button', { type: 'button', class: 'ed-in-block', onclick: () => selectVideo(v, 'one') }, ico('link'), T('Part of a merged block · pick the whole block')),
+          h('p', { class: 'muted ed-small' }, T('{0} of black at {1} in the edit. Sound on the lanes plays on. Deleting the gap moves what comes after it up.', fmtT(v.out - v.in), fmtT(starts()[s.i]))),
+          h('div', { class: 'ed-sec-tools' },
+            h('button', { type: 'button', class: `ed-tool${swapUid === v.uid ? ' is-on' : ''}`, 'aria-pressed': String(swapUid === v.uid), title: T('Show a clip here instead of black'), onclick: () => (swapUid === v.uid ? stopSwap() : startSwap(v)) }, ico('film'), h('span', {}, T('Fill with a clip'))),
+            toolBtn('trash', T('Close the gap'), T('Delete (Del)'), () => deleteHere()))));
       } else if (s.kind === 'video') {
         const v = s.item, k = clipInfo(v.clip);
         const st = starts()[s.i];
@@ -1814,7 +1879,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
             h('i', { class: 'ed-rd-shape', style: `aspect-ratio:${o.w}/${o.h}` }),
             h('span', { class: 'ed-rd-facts' },
               h('b', {}, `${o.w} × ${o.h} · ${P.fps} fps`),
-              h('small', {}, T('{0} long · {1} clips · about {2}', fmtLen(total()), P.video.length, sizeGuess()))),
+              h('small', {}, T('{0} long · {1} clips · about {2}', fmtLen(total()), P.video.filter((v) => !v.gap).length, sizeGuess()))),
             cpu && h('p', { class: 'ed-rd-warn' }, T('Wider than 4096 pixels: this one renders on the processor, so it takes longer.'))),
           h('footer', { class: 'ed-rd-foot' },
             h('button', { type: 'button', class: 'retry', onclick: () => closeTopOverlay() }, T('Cancel')),

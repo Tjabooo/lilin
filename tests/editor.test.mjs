@@ -168,3 +168,15 @@ test('sound apart from the picture: the cut is silent, its sound plays from the 
   assert.doesNotThrow(() => planRender(p, src, {}, '/o.mp4', 'x264'));
   assert.equal(base({ video: [{ clip: 'AAAAAAAAAAAAAAAA', silent: 'yes' }] }).video[0].silent, undefined);
 });
+
+test('a gap: black and silent for its length, the lane sound plays through it, no clip needed', () => {
+  const p = base({ video: [{ clip: 'BBBBBBBBBBBBBBBB', in: 0, out: 2 }, { gap: true, in: 0, out: 3, clip: 'x', cam: true }, { clip: 'BBBBBBBBBBBBBBBB', in: 2, out: 4 }, { gap: 'yes' }],
+    lanes: [{ items: [{ clip: 'BBBBBBBBBBBBBBBB', at: 2, in: 10, out: 13 }] }] });
+  assert.equal(p.video.length, 3);
+  assert.deepEqual([p.video[1].gap, p.video[1].clip, p.video[1].cam, p.video[1].silent], [true, '', false, true]);
+  const plan = planRender(p, { BBBBBBBBBBBBBBBB: { file: '/b.mp4', width: 2560, height: 1440, tracks: TRACKS } }, {}, '/out.mp4', 'x264'), g = graphOf(plan);
+  assert.equal(plan.total, 7);
+  assert.match(g, /color=c=black:s=1080x1920:r=60:d=3,[^;]*\[v1\];anullsrc=r=48000:cl=stereo,atrim=duration=3,asetpts=PTS-STARTPTS\[a1\]/);
+  assert.match(g, /adelay=2000:all=1/);
+  assert.match(g, /concat=n=3/);
+});

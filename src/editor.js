@@ -118,8 +118,12 @@ export function cleanProject(p, prev) {
     layout: p.layout === 'stack' ? 'stack' : 'overlay',
     stack: { split: num(p.stack?.split, 0.2, 0.8, STACK.split), top: p.stack?.top === 'game' ? 'game' : 'cam',
       zoom: num(p.stack?.zoom, 1, 4, 1), x: num(p.stack?.x, 0, 1, 0.5), y: num(p.stack?.y, 0, 1, 0.5) },
-    video: (Array.isArray(p.video) ? p.video : []).filter((v) => CLIP_ID.test(v?.clip)).slice(0, 300).map((v) => {
+    video: (Array.isArray(p.video) ? p.video : []).filter((v) => CLIP_ID.test(v?.clip) || v?.gap === true).slice(0, 300).map((v) => {
       const start = num(v.in, 0, 86400, 0);
+      const group = typeof v.group === 'string' && /^[\w-]{1,24}$/.test(v.group) ? { group: v.group } : {};
+      // a gap: black, with only the lanes heard, where a clip was deleted from over its separated sound
+      if (v.gap === true) return { uid: uid(v.uid), gap: true, clip: '', title: '', game: '', in: start, out: num(v.out, start + 0.05, 86400, start + 1),
+        framing: { mode: 'fill', zoom: 1, x: 0.5, y: 0.5 }, volume: 1, tracks: {}, cam: false, saturation: 1, silent: true, ...group };
       return { uid: uid(v.uid), clip: v.clip, title: str(v.title, 160), game: str(v.game, 100), in: start, out: num(v.out, start + 0.05, 86400, start + 1),
         framing: { mode: v.framing?.mode === 'fit' ? 'fit' : 'fill', zoom: num(v.framing?.zoom, 1, 6, 1), x: num(v.framing?.x, 0, 1, 0.5), y: num(v.framing?.y, 0, 1, 0.5) },
         volume: num(v.volume, 0, 2, 1), tracks: cleanTracks(v.tracks), cam: v.cam !== false, saturation: num(v.saturation, 0, 2, 1),
@@ -128,7 +132,7 @@ export function cleanProject(p, prev) {
         // its sound was separated onto a lane (or its picture replaced): the cut itself is silent
         ...(v.silent === true && { silent: true }),
         // merged cuts share a group id; the editor keeps them together (no effect on the render)
-        ...(typeof v.group === 'string' && /^[\w-]{1,24}$/.test(v.group) ? { group: v.group } : {}) };
+        ...group };
     }),
     lanes: (Array.isArray(p.lanes) ? p.lanes : []).slice(0, 12).map((l, i) => ({
       uid: uid(l?.uid), name: str(l?.name, 40) || `Music ${i + 1}`, volume: num(l?.volume, 0, 2, 1), muted: Boolean(l?.muted),
@@ -167,7 +171,7 @@ export async function listProjects() {
     try {
       const p = withRender(JSON.parse(await fsp.readFile(path.join(root, 'projects', n), 'utf8')));
       out.push({ id: p.id, name: p.name, updated: p.updated, created: p.created, aspect: p.aspect, res: p.res, duration: duration(p),
-        clips: p.video.length, songs: p.lanes.reduce((n2, l) => n2 + l.items.filter((it) => it.audio).length, 0), cover: p.video[0]?.clip || null, render: p.render });
+        clips: p.video.filter((v) => !v.gap).length, songs: p.lanes.reduce((n2, l) => n2 + l.items.filter((it) => it.audio).length, 0), cover: p.video.find((v) => v.clip)?.clip || null, render: p.render });
     } catch { /* half-written or broken: skipped */ }
   }
   return out.sort((a, b) => b.updated - a.updated);
@@ -533,6 +537,13 @@ export function planRender(p, sources, songs, out, encoder) {
   const lane = p.clipMuted ? 0 : p.clipVolume;
   let total = 0;
   p.video.forEach((v, i) => {
+    if (v.gap) {
+      const len = secs(v.out - v.in);
+      graph.push(`color=c=black:s=${W}x${H}:r=${p.fps}:d=${len},scale=out_range=tv,format=yuv420p,setsar=1,setpts=PTS-STARTPTS[v${i}]`);
+      graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${len},asetpts=PTS-STARTPTS[a${i}]`);
+      total += v.out - v.in;
+      return;
+    }
     const s = sources[v.clip];
     if (!s) throw bad(`“${v.title || 'A clip'}” isn’t in Clips any more. Remove it from the timeline.`);
     const len = v.out - v.in;
@@ -651,7 +662,7 @@ export function cancelRender(id) {
 async function renderProject(p, state, signal) {
   const sources = {};
   for (const v of p.video) {
-    if (sources[v.clip]) continue;
+    if (v.gap || sources[v.clip]) continue;
     let info;
     try { info = await mediaInfo(v.clip); } catch { throw bad(`“${v.title || 'A clip'}” isn’t in Clips any more. Remove it from the timeline.`); }
     sources[v.clip] = { file: await clips.clipFile(v.clip), width: info.width, height: info.height, tracks: info.tracks, cam: info.cam, hdr: info.hdr,
@@ -706,7 +717,7 @@ export async function handle(req, res, p, url, { sendJson, sendVideo, readJson }
   let m;
   const post = req.method === 'POST';
   if (p === '/api/editor/projects') return post ? sendJson(res, 200, await createProject(await readJson(req))) : sendJson(res, 200, { projects: await listProjects(), clipsDir: Boolean(CLIPS_DIR) });
-  if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})$/))) return sendJson(res, 200, post ? await saveProject(m[1], await readJson(req, 2_000_000)) : { ...await getProject(m[1]), canSeparate: true }); // canSeparate: this server keeps separated sound
+  if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})$/))) return sendJson(res, 200, post ? await saveProject(m[1], await readJson(req, 2_000_000)) : { ...await getProject(m[1]), canSeparate: true, canGap: true }); // this server keeps separated sound, and gaps
   if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})\/delete$/)) && post) return sendJson(res, 200, await deleteProject(m[1]));
   if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})\/render$/)) && post) return sendJson(res, 202, await startRender(m[1]));
   if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})\/render\/cancel$/)) && post) return sendJson(res, 200, cancelRender(m[1]));
