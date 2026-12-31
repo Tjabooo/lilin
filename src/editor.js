@@ -120,21 +120,24 @@ export function cleanProject(p, prev) {
       zoom: num(p.stack?.zoom, 1, 4, 1), x: num(p.stack?.x, 0, 1, 0.5), y: num(p.stack?.y, 0, 1, 0.5) },
     video: (Array.isArray(p.video) ? p.video : []).filter((v) => CLIP_ID.test(v?.clip)).slice(0, 300).map((v) => {
       const start = num(v.in, 0, 86400, 0);
-      const tracks = {};
-      for (const [k, val] of Object.entries(v.tracks && typeof v.tracks === 'object' ? v.tracks : {})) if (/^\d{1,2}$/.test(k)) tracks[k] = num(val, 0, 2, 1);
       return { uid: uid(v.uid), clip: v.clip, title: str(v.title, 160), game: str(v.game, 100), in: start, out: num(v.out, start + 0.05, 86400, start + 1),
         framing: { mode: v.framing?.mode === 'fit' ? 'fit' : 'fill', zoom: num(v.framing?.zoom, 1, 6, 1), x: num(v.framing?.x, 0, 1, 0.5), y: num(v.framing?.y, 0, 1, 0.5) },
-        volume: num(v.volume, 0, 2, 1), tracks, cam: v.cam !== false, saturation: num(v.saturation, 0, 2, 1),
+        volume: num(v.volume, 0, 2, 1), tracks: cleanTracks(v.tracks), cam: v.cam !== false, saturation: num(v.saturation, 0, 2, 1),
         // quarter turns clockwise, on top of a phone video's own rotation flag; framing is in the turned picture
         ...([90, 180, 270].includes(Number(v.rotate)) && { rotate: Number(v.rotate) }),
+        // its sound was separated onto a lane (or its picture replaced): the cut itself is silent
+        ...(v.silent === true && { silent: true }),
         // merged cuts share a group id; the editor keeps them together (no effect on the render)
         ...(typeof v.group === 'string' && /^[\w-]{1,24}$/.test(v.group) ? { group: v.group } : {}) };
     }),
     lanes: (Array.isArray(p.lanes) ? p.lanes : []).slice(0, 12).map((l, i) => ({
       uid: uid(l?.uid), name: str(l?.name, 40) || `Music ${i + 1}`, volume: num(l?.volume, 0, 2, 1), muted: Boolean(l?.muted),
-      items: (Array.isArray(l?.items) ? l.items : []).filter((it) => ID.test(it?.audio)).slice(0, 200).map((it) => {
-        const start = num(it.in, 0, MAX_SONG_S, 0);
-        return { uid: uid(it.uid), audio: it.audio, at: num(it.at, 0, 86400, 0), in: start, out: num(it.out, start + 0.05, MAX_SONG_S, start + 1),
+      items: (Array.isArray(l?.items) ? l.items : []).filter((it) => ID.test(it?.audio) || CLIP_ID.test(it?.clip)).slice(0, 200).map((it) => {
+        // a song, or the sound of a clip separated from its picture
+        const song = ID.test(it.audio), longest = song ? MAX_SONG_S : 86400;
+        const start = num(it.in, 0, longest, 0);
+        return { uid: uid(it.uid), ...(song ? { audio: it.audio } : { clip: it.clip, title: str(it.title, 160), tracks: cleanTracks(it.tracks) }),
+          at: num(it.at, 0, 86400, 0), in: start, out: num(it.out, start + 0.05, longest, start + 1),
           volume: num(it.volume, 0, 2, 1), fadeIn: num(it.fadeIn, 0, 30, 0), fadeOut: num(it.fadeOut, 0, 30, 0) };
       }),
     })),
@@ -144,6 +147,12 @@ export function cleanProject(p, prev) {
 async function readProject(id) {
   if (!ID.test(id)) throw bad('No such project.', 404);
   try { return JSON.parse(await fsp.readFile(projectFile(id), 'utf8')); } catch { throw bad('That project is gone.', 404); }
+}
+// one volume per recorded track (Game, Friends, You), by its number in the file
+function cleanTracks(from) {
+  const tracks = {};
+  for (const [k, val] of Object.entries(from && typeof from === 'object' ? from : {})) if (/^\d{1,2}$/.test(k)) tracks[k] = num(val, 0, 2, 1);
+  return tracks;
 }
 const withRender = (p) => {
   const r = renders.get(p.id)?.state;
@@ -158,7 +167,7 @@ export async function listProjects() {
     try {
       const p = withRender(JSON.parse(await fsp.readFile(path.join(root, 'projects', n), 'utf8')));
       out.push({ id: p.id, name: p.name, updated: p.updated, created: p.created, aspect: p.aspect, res: p.res, duration: duration(p),
-        clips: p.video.length, songs: p.lanes.reduce((n2, l) => n2 + l.items.length, 0), cover: p.video[0]?.clip || null, render: p.render });
+        clips: p.video.length, songs: p.lanes.reduce((n2, l) => n2 + l.items.filter((it) => it.audio).length, 0), cover: p.video[0]?.clip || null, render: p.render });
     } catch { /* half-written or broken: skipped */ }
   }
   return out.sort((a, b) => b.updated - a.updated);
@@ -494,6 +503,23 @@ export function camSpan(v, cam) {
   return b - a > 0.05 ? { a, b } : null;
 }
 const NORM = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS';
+// A clip's sound at `vol`: the mix as recorded, or its separate tracks at their own volumes. Adds what it
+// needs to the graph and returns the chain so far (more filters go after it); null = nothing to hear.
+function clipSound(graph, k, s, volumes, vol, name) {
+  const tracks = s.tracks || [];
+  const own = tracks.filter((t) => !t.mix);
+  const mix = tracks.find((t) => t.mix);
+  const custom = own.some((t) => (volumes?.[t.index] ?? 1) !== 1);
+  if (!tracks.length || vol === 0) return null;
+  if ((mix && !custom) || own.length <= 1) {
+    const t = mix && !custom ? mix : own[0] || tracks[0];
+    return `[${k}:a:${t.index}]${NORM},volume=${secs(vol * (t.mix ? 1 : volumes?.[t.index] ?? 1))}`;
+  }
+  const live = own.filter((t) => (volumes?.[t.index] ?? 1) > 0);
+  if (!live.length) return null;
+  live.forEach((t) => graph.push(`[${k}:a:${t.index}]${NORM},volume=${secs(volumes?.[t.index] ?? 1)}[${name}_${t.index}]`));
+  return `${live.map((t) => `[${name}_${t.index}]`).join('')}amix=inputs=${live.length}:duration=longest:normalize=0,volume=${secs(vol)}`;
+}
 // The whole ffmpeg command for a project. sources: clip id -> { file, width, height, tracks, cam, camFile };
 // songs: song id -> file. Pure, so the tests can read the graph.
 // How colourful a cut renders: the edit's saturation times the cut's own (1 = as recorded, 0 = grey, 2 = double).
@@ -552,39 +578,28 @@ export function planRender(p, sources, songs, out, encoder) {
       last = `pc${i}`;
     }
     graph.push(`[${last}]fps=${p.fps},scale=out_range=tv,format=yuv420p,tpad=stop_mode=clone:stop_duration=${secs(len)},trim=duration=${secs(len)},setpts=PTS-STARTPTS[v${i}]`);
-    // sound: the mix as recorded, or the separate tracks at their own volumes
-    const vol = v.volume * lane;
-    const tracks = s.tracks || [];
-    const own = tracks.filter((t) => !t.mix);
-    const mix = tracks.find((t) => t.mix);
-    const custom = own.some((t) => (v.tracks?.[t.index] ?? 1) !== 1);
-    const end = `apad,atrim=duration=${secs(len)},asetpts=PTS-STARTPTS[a${i}]`;
-    if (!tracks.length || vol === 0) graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${secs(len)},asetpts=PTS-STARTPTS[a${i}]`);
-    else if ((mix && !custom) || own.length <= 1) {
-      const t = mix && !custom ? mix : own[0] || tracks[0];
-      graph.push(`[${k}:a:${t.index}]${NORM},volume=${secs(vol * (t.mix ? 1 : v.tracks?.[t.index] ?? 1))},${end}`);
-    } else {
-      const live = own.filter((t) => (v.tracks?.[t.index] ?? 1) > 0);
-      if (!live.length) graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${secs(len)},asetpts=PTS-STARTPTS[a${i}]`);
-      else {
-        live.forEach((t) => graph.push(`[${k}:a:${t.index}]${NORM},volume=${secs(v.tracks?.[t.index] ?? 1)}[t${i}_${t.index}]`));
-        graph.push(`${live.map((t) => `[t${i}_${t.index}]`).join('')}amix=inputs=${live.length}:duration=longest:normalize=0,volume=${secs(vol)},${end}`);
-      }
-    }
+    // sound: its own, or silence when it has none or it was separated from the picture
+    const sound = v.silent ? null : clipSound(graph, k, s, v.tracks, v.volume * lane, `t${i}`);
+    graph.push(sound ? `${sound},apad,atrim=duration=${secs(len)},asetpts=PTS-STARTPTS[a${i}]`
+      : `anullsrc=r=48000:cl=stereo,atrim=duration=${secs(len)},asetpts=PTS-STARTPTS[a${i}]`);
     total += len;
   });
   if (!p.video.length) throw bad('Put a clip on the timeline first.');
   graph.push(`${p.video.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${p.video.length}:v=1:a=1[vcat][acat]`);
-  // music: each song placed at its spot, faded, cut off where the video ends
+  // the lanes: each song or separated clip sound placed at its spot, faded, cut off where the video ends
   const music = [];
   for (const l of p.lanes) {
     if (l.muted || l.volume === 0) continue;
     for (const it of l.items) {
-      const file = songs[it.audio];
-      if (!file || it.at >= total - 0.05 || it.volume === 0) continue;
+      if (it.at >= total - 0.05 || it.volume === 0) continue;
+      const clip = it.clip ? sources[it.clip] : null;
+      if (it.clip && !clip) throw bad(`The sound of “${it.title || 'a clip'}” isn’t in Clips any more. Remove it from the timeline.`);
+      const file = clip ? clip.file : songs[it.audio];
+      if (!file || (clip && !clip.tracks?.length)) continue;
       const full = it.out - it.in, len = Math.min(full, total - it.at);
       const k = input(file, it.in, len);
-      let f = `[${k}:a:0]${NORM},volume=${secs(it.volume * l.volume)}`;
+      let f = clip ? clipSound(graph, k, clip, it.tracks, it.volume * l.volume, `s${music.length}`) : `[${k}:a:0]${NORM},volume=${secs(it.volume * l.volume)}`;
+      if (!f) continue; // every track of it is turned down
       if (it.fadeIn > 0) f += `,afade=t=in:st=0:d=${secs(Math.min(it.fadeIn, full))}`;
       if (it.fadeOut > 0) f += `,afade=t=out:st=${secs(Math.max(0, full - it.fadeOut))}:d=${secs(Math.min(it.fadeOut, full))}`;
       graph.push(`${f},adelay=${Math.round(it.at * 1000)}:all=1[m${music.length}]`);
@@ -642,8 +657,13 @@ async function renderProject(p, state, signal) {
     sources[v.clip] = { file: await clips.clipFile(v.clip), width: info.width, height: info.height, tracks: info.tracks, cam: info.cam, hdr: info.hdr,
       camFile: info.cam ? await clips.camFile(v.clip).catch(() => null) : null };
   }
+  // clips that are only heard; a missing one stops the render in planRender, unless its lane is muted
+  for (const l of p.lanes) for (const it of l.items) {
+    if (!it.clip || sources[it.clip]) continue;
+    try { sources[it.clip] = { file: await clips.clipFile(it.clip), tracks: (await mediaInfo(it.clip)).tracks }; } catch { /* gone */ }
+  }
   const songs = {};
-  for (const l of p.lanes) for (const it of l.items) { try { songs[it.audio] = audioFile(it.audio); } catch { /* gone or still downloading: left out */ } }
+  for (const l of p.lanes) for (const it of l.items) if (it.audio) { try { songs[it.audio] = audioFile(it.audio); } catch { /* gone or still downloading: left out */ } }
   const dir = path.join(CLIPS_DIR, 'Edits');
   await fsp.mkdir(dir, { recursive: true });
   const stem = p.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[ .]+$/, '').slice(0, 100) || 'Edit';
@@ -686,7 +706,7 @@ export async function handle(req, res, p, url, { sendJson, sendVideo, readJson }
   let m;
   const post = req.method === 'POST';
   if (p === '/api/editor/projects') return post ? sendJson(res, 200, await createProject(await readJson(req))) : sendJson(res, 200, { projects: await listProjects(), clipsDir: Boolean(CLIPS_DIR) });
-  if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})$/))) return sendJson(res, 200, post ? await saveProject(m[1], await readJson(req, 2_000_000)) : await getProject(m[1]));
+  if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})$/))) return sendJson(res, 200, post ? await saveProject(m[1], await readJson(req, 2_000_000)) : { ...await getProject(m[1]), canSeparate: true }); // canSeparate: this server keeps separated sound
   if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})\/delete$/)) && post) return sendJson(res, 200, await deleteProject(m[1]));
   if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})\/render$/)) && post) return sendJson(res, 202, await startRender(m[1]));
   if ((m = p.match(/^\/api\/editor\/projects\/([a-f0-9]{12})\/render\/cancel$/)) && post) return sendJson(res, 200, cancelRender(m[1]));

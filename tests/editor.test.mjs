@@ -144,3 +144,27 @@ test('the page: a quarter turn keeps the same spot in the middle, four are back 
   assert.ok(Math.abs(v.framing.x - 0.2) < 1e-9 && Math.abs(v.framing.y - 0.7) < 1e-9);
   assert.deepEqual(turned(v, 2560, 1440), { w: 2560, h: 1440 });
 });
+
+test('sound apart from the picture: the cut is silent, its sound plays from the lane, the new picture is another clip', () => {
+  const p = base({ video: [{ clip: 'BBBBBBBBBBBBBBBB', in: 7, out: 11, silent: true }],
+    lanes: [{ items: [{ clip: 'AAAAAAAAAAAAAAAA', title: 'Ace', at: 0, in: 100, out: 104, volume: 0.5, tracks: { 3: 0, x: 1 } }] }] });
+  assert.equal(p.video[0].silent, true);
+  assert.deepEqual(p.lanes[0].items[0].tracks, { 3: 0 });
+  assert.equal(p.lanes[0].items[0].audio, undefined);
+  const src = { AAAAAAAAAAAAAAAA: { file: '/old.mp4', tracks: TRACKS }, BBBBBBBBBBBBBBBB: { file: '/new.mp4', width: 2560, height: 1440, tracks: TRACKS } };
+  const plan = planRender(p, src, {}, '/out.mp4', 'x264'), g = graphOf(plan), i = plan.args.indexOf('/old.mp4');
+  assert.deepEqual(plan.args.slice(i - 5, i + 1), ['-ss', '100', '-t', '4', '-i', '/old.mp4']);
+  assert.match(g, /\[0:v:0\]/);
+  assert.doesNotMatch(g, /\[0:a:|\[1:v:/, 'nothing heard from the new clip, nothing seen of the old one');
+  assert.match(g, /anullsrc=r=48000:cl=stereo,atrim=duration=4/);
+  assert.match(g, /\[1:a:1\].*\[1:a:2\].*amix=inputs=2:duration=longest:normalize=0,volume=0\.5,adelay=0:all=1\[m0\]/);
+  assert.doesNotMatch(g, /\[1:a:3\]/, 'a track turned down stays out');
+  // all as recorded = the mix; the old clip gone = said out loud, unless its lane is muted
+  p.lanes[0].items[0].tracks = {};
+  assert.match(graphOf(planRender(p, src, {}, '/o.mp4', 'x264')), /\[1:a:0\]aresample/);
+  delete src.AAAAAAAAAAAAAAAA;
+  assert.throws(() => planRender(p, src, {}, '/o.mp4', 'x264'), /sound of “Ace”/);
+  p.lanes[0].muted = true;
+  assert.doesNotThrow(() => planRender(p, src, {}, '/o.mp4', 'x264'));
+  assert.equal(base({ video: [{ clip: 'AAAAAAAAAAAAAAAA', silent: 'yes' }] }).video[0].silent, undefined);
+});
