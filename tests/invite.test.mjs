@@ -14,6 +14,8 @@ const ROLES = {
   owner: [{ id: 1, email: 'o@x.test', isOwner: true, canInvite: true }, { admin: true }],
   member: [{ id: 2, email: 'm@x.test' }, {}],
   memberInv: [{ id: 3, email: 'i@x.test', canInvite: true }, {}],
+  noAsk: [{ id: 6, email: 'n@x.test', canAskInvite: false }, {}],
+  noAskInv: [{ id: 7, email: 'p@x.test', canAskInvite: false, canInvite: true }, {}],
   restricted: [{ id: 4, email: 'r@x.test', restricted: true, canInvite: true }, {}],
   home: [{ id: 5, email: null, canInvite: true }, {}],
 };
@@ -24,7 +26,8 @@ test('Invite sheet: who gets which context, and who gets people or only the link
   assert.equal(access('lilin', 'owner').ok, true);
   assert.equal(access('lilin', 'memberInv').ok, true);
   assert.equal(access('lilin', 'member').ok, true, 'members without Can invite ask the owners instead');
-  for (const role of ['restricted', 'home']) assert.equal(access('lilin', role).ok, false, role);
+  assert.equal(access('lilin', 'noAskInv').ok, true);
+  for (const role of ['restricted', 'home', 'noAsk']) assert.equal(access('lilin', role).ok, false, role);
   // Add a friend: people with email who aren't restricted
   for (const role of ['owner', 'member', 'memberInv']) assert.deepEqual(access('friend', role), { ok: true, people: true }, role);
   for (const role of ['restricted', 'home']) assert.equal(access('friend', role).ok, false, role);

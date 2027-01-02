@@ -37,14 +37,16 @@ const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 let file = null;
 let invites = {};        // token -> { id, note, created, expires, keep, usedAt, email, forEmail, reset, by, byName }
 let record = () => {};   // activity logger, from server.js
+let joined = () => {};   // (invite, identity) when someone new joins, from server.js
 let hasPassword = () => false;   // does this email have a Lilin password? (auth.js, when Lilin signs people in)
 const attempts = [];     // timestamps of invite form posts, for a simple global rate limit
 
-export function initInvites({ dataDir, onEvent, passwordFor = null }) {
+export function initInvites({ dataDir, onEvent, onJoin = null, passwordFor = null }) {
   file = path.join(dataDir, '.lilin-invites.json');
   try { invites = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { invites = {}; }
   try { fs.chmodSync(file, 0o600); } catch { /* not made yet */ } // open links are as good as a password
   record = onEvent || record;
+  if (onJoin) joined = (inv, identity) => { try { onJoin(inv, identity); } catch (e) { console.error('[invites] joined:', e.message); } };
   if (passwordFor) hasPassword = passwordFor;
 }
 export const invitesConfigured = () => Boolean(CF_TOKEN && CF_ACCOUNT && CF_LIST);
@@ -311,6 +313,7 @@ export async function handlePublic(req, res, url, { auth = null, usernames = nul
       inv.usedAt = now;
       inv.email = email;
       save();
+      if (!bound) joined(inv, email);
       record(req, bound ? 'signin' : 'joined', reset ? 'Reset their Lilin password' : bound ? 'Set a Lilin password' : (inv.note || 'with an invite'), { user: email });
       const { setCookie } = auth.startSession(req, email);
       // Straight in: Cloudflare sends them to Lilin's sign-in, which sees this session and lets them through.
@@ -327,6 +330,7 @@ export async function handlePublic(req, res, url, { auth = null, usernames = nul
     inv.usedAt = now;
     inv.email = email;
     save();
+    joined(inv, email);
     record(req, 'joined', inv.note || 'with an invite', { user: email });
     return view('Welcome to Lilin', `
     <h1>You’re in</h1>
@@ -360,6 +364,7 @@ async function joinWithUsername(req, res, body, inv, { auth, usernames, view }) 
   inv.usedAt = Date.now();
   inv.email = made.identity;
   save();
+  joined(inv, made.identity);
   record(req, 'joined', inv.note || 'with an invite', { user: made.identity });
   const { setCookie } = auth.startSession(req, made.identity);
   res.writeHead(303, { Location: '/', 'Set-Cookie': setCookie, 'Cache-Control': 'no-store' });

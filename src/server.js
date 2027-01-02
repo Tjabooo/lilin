@@ -672,7 +672,7 @@ const tvForYou = createTvForYou({
   similar: async (type, id) => titlePage(type, await titlePageData(type, id)),
   genres, popular: async (g, type) => (await discoverGenre({ type, movieGenre: g.movie || null, tvGenre: g.tv || null, sort: 'popular', page: 1 })).results || [],
 });
-invites.initInvites({ dataDir: DATA_DIR, onEvent: activity.record, passwordFor: (email) => Boolean(oidc.configured) && auth.hasPassword(email) });
+invites.initInvites({ dataDir: DATA_DIR, onEvent: activity.record, onJoin: accounts.joinedWith, passwordFor: (email) => Boolean(oidc.configured) && auth.hasPassword(email) });
 inviteRequests.initInviteRequests({ dataDir: DATA_DIR });
 // Lilin as the sign-in provider for Cloudflare Access (oidc.js): with it set up, invites sign people
 // straight in and everyone signing in through Access is asked to pick a Lilin password.
@@ -8078,6 +8078,7 @@ async function handleApi(req, res, url) {
   // in the Invite sheet. A yes makes a one-time link in the member's name; they send it on from the same sheet.
   if (p === '/api/invite-requests' || p.startsWith('/api/invite-requests/')) {
     if (!user?.email || accounts.isRestricted(user)) throw new HttpError(403, 'You can’t invite people.');
+    if (!user.canAskInvite) throw new HttpError(404, 'Not found.');
     if (!invites.invitesConfigured()) throw new HttpError(503, 'Invites aren’t set up on this server.');
     if (p === '/api/invite-requests' && req.method === 'GET') {
       return sendJson(res, 200, { requests: inviteRequestsView(req, inviteRequests.mine(user.id)), max: inviteRequests.MAX_PENDING });
@@ -8161,6 +8162,7 @@ async function handleApi(req, res, url) {
     if (p === '/api/access/invite' && req.method === 'POST') {
       const { note } = await readJson(req);
       const inv = invites.createInvite(req, note);
+      if (user) accounts.rememberInviteMaker(inv.id, user.id);
       activity.record(req, 'invite', inv.note || 'a new invite');
       return sendJson(res, 200, inv);
     }
@@ -9700,6 +9702,7 @@ async function readCredentials(req) {
 // You, for the app: plus how you sign in ("@ebi", or your email until you switch to a username).
 function meOut(user, req) {
   const out = { ...accounts.publicUser(user), via: req.auth.via };
+  out.canAskInvite = user.canAskInvite; // false: no Invite someone to Lilin page (unless they have Can invite)
   out.titleActivityFriends = true; // You → Privacy offers Friends for title pages (an older server only knew on and off)
   const clean = cleanup.rules();
   out.cleanup = { days: Math.max(clean.minAgeDays, clean.idleDays), ahead: clean.ahead != null }; // what the pages say about the clean-up

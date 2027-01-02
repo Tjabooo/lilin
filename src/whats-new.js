@@ -7,7 +7,7 @@
 //
 //   [{ "id": "2026-11-05", "date": "2026-11-05", "title": "…",
 //      "items": [{ "kind": "new" | "improved" | "fix", "title": "…", "text": "…",
-//                  "audience": "owner" (optional: only the owner sees it) or "social" (not for restricted people) }] }]
+//                  "audience": "owner" (optional: only the owner sees it) or "social" (not for restricted people) or "invite-asks" (people who can ask to invite) }] }]
 //
 // "kind" sorts each note under a tab in the What's new sheet (New features, Improvements, Bug fixes);
 // a missing or unknown kind counts as "improved".
@@ -46,7 +46,7 @@ export function parseEntries(raw) {
   for (const e of raw) {
     if (!e || !ID.test(String(e.id)) || !DATE.test(String(e.date)) || seen.has(e.id)) continue;
     const items = (Array.isArray(e.items) ? e.items : [])
-      .map((i) => ({ kind: KINDS.includes(i?.kind) ? i.kind : 'improved', title: text(i?.title, 120), text: text(i?.text, 600), audience: ['owner', 'social'].includes(i?.audience) ? i.audience : 'all' }))
+      .map((i) => ({ kind: KINDS.includes(i?.kind) ? i.kind : 'improved', title: text(i?.title, 120), text: text(i?.text, 600), audience: ['owner', 'social', 'invite-asks'].includes(i?.audience) ? i.audience : 'all' }))
       .filter((i) => i.title || i.text);
     if (!items.length) continue;
     seen.add(e.id);
@@ -93,7 +93,7 @@ const restricted = (user) => Boolean(user?.restricted && !user?.isOwner);
 function visible(list, user) {
   const blind = restricted(user);
   return list
-    .map(({ announce, push, ...e }) => ({ ...e, items: e.items.filter((i) => (i.audience !== 'owner' || user?.isOwner) && !(blind && isSocialNote(i))).map(({ kind, title, text }) => ({ kind, title, text })) }))
+    .map(({ announce, push, ...e }) => ({ ...e, items: e.items.filter((i) => (i.audience !== 'owner' || user?.isOwner) && (i.audience !== 'invite-asks' || user?.canAskInvite !== false) && !(blind && isSocialNote(i))).map(({ kind, title, text }) => ({ kind, title, text })) }))
     .filter((e) => e.items.length)
     .map(inViewersLanguage);
 }

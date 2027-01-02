@@ -27,7 +27,7 @@ export function inviteAccess(kind, me, { admin = false, live = false, canInvite 
   if (!me) return { ok: false, people: false };
   const social = Boolean(me.email && !me.restricted);
   switch (kind) {
-    case 'lilin': return { ok: Boolean(admin || social), people: false }; // without Can invite: ask the owners first
+    case 'lilin': return { ok: Boolean(admin || (social && (me.canInvite || me.canAskInvite !== false))), people: false }; // without Can invite: ask the owners first
     case 'friend': return { ok: social, people: social };
     case 'room': return { ok: !live, people: !live && !me.restricted }; // a channel: everyone can tune in already
     case 'pick': return { ok: true, people: Boolean(canInvite && !me.restricted) };

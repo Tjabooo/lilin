@@ -207,6 +207,12 @@ export function initAccounts({ dataDir, adminEmails, notesEmails: notes = [], cl
   if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'can_see_activity'").get()) {
     db.exec('ALTER TABLE users ADD COLUMN can_see_activity INTEGER NOT NULL DEFAULT 0');
   }
+  // Added later: no "ask to invite a friend" for this person, nor for anyone who joins through them (joinedWith below).
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'no_invite_asks'").get()) {
+    db.exec('ALTER TABLE users ADD COLUMN no_invite_asks INTEGER NOT NULL DEFAULT 0');
+  }
+  // Which owner made an invite link (a member's link says so itself: `by` in invites.js).
+  db.exec('CREATE TABLE IF NOT EXISTS invite_makers (invite_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL)');
   // Added later: every account has a UUID (account-ids.js). Username accounts are known by it, so their
   // username can change without touching sessions or Cloudflare; email accounts get one ready for the switch.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'uuid'").get()) {
@@ -352,6 +358,7 @@ function rowToUser(r) {
     canDownload: isOwner || Boolean(r.can_download),
     // the owner can always invite; others only once the owner allows it
     canInvite: isOwner || Boolean(r.can_invite),
+    canAskInvite: isOwner || !r.no_invite_asks, // may ask the owners for an invite link (invite-requests.js)
     restricted: !isOwner && Boolean(r.restricted), // friends: the owner is never restricted
     // the owner always sees Activity; others only once the owner allows it
     canSeeActivity: isOwner || Boolean(r.can_see_activity),
@@ -572,6 +579,16 @@ export function listUsers() {
 
 // Every library row, for the owner's Storage page (who downloaded which video, who else has it).
 export const storageRows = () => db.prepare('SELECT user_id AS userId, media_key AS key, source, added_at AS addedAt FROM library').all();
+
+// Invite links: who made one, and what its new person takes over from them. Someone without "ask to invite" passes that on.
+export function rememberInviteMaker(inviteId, userId) {
+  db.prepare('INSERT OR REPLACE INTO invite_makers (invite_id, user_id) VALUES (?, ?)').run(inviteId, userId);
+}
+export function joinedWith(inv, identity) {
+  const maker = inv.by ?? db.prepare('SELECT user_id FROM invite_makers WHERE invite_id = ?').get(inv.id)?.user_id;
+  if (maker == null || !db.prepare('SELECT no_invite_asks FROM users WHERE id = ?').get(maker)?.no_invite_asks) return;
+  db.prepare('UPDATE users SET no_invite_asks = 1 WHERE id = ?').run(accountFor(identity).id);
+}
 
 export function updateUser(id, patch) {
   const u = userById(id);

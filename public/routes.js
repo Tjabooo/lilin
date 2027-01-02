@@ -47,7 +47,7 @@ export const ROUTES = {
   'you/activity': { view: 'activity', tab: 'you', sub: 'activity', group: 'people', label: 'Activity', allowed: (me, s) => Boolean(!s?.admin && me?.canSeeActivity) },
   // pulse: playback health goes with Activity: owners read it in House, a member who may see Activity here.
   'you/pulse': { view: 'you', tab: 'you', sub: 'pulse', group: 'people', label: 'Pulse', allowed: (me, s) => Boolean(!s?.admin && me?.canSeeActivity) },
-  'you/invite': { view: 'you', tab: 'you', sub: 'invite', group: 'people', label: 'Invite someone to Lilin', allowed: (me, s) => Boolean(s?.admin || (me?.email && !me.restricted)) }, // no Can invite: ask the owners
+  'you/invite': { view: 'you', tab: 'you', sub: 'invite', group: 'people', label: 'Invite someone to Lilin', allowed: (me, s) => Boolean(s?.admin || (me?.email && !me.restricted && (me.canInvite || me.canAskInvite !== false))) }, // no Can invite: ask the owners
   'you/account': { view: 'you', tab: 'you', sub: 'account', group: 'settings', label: 'Account' },
   'you/privacy': { view: 'you', tab: 'you', sub: 'privacy', group: 'settings', label: 'Privacy' },
   'you/look': { view: 'you', tab: 'you', sub: 'look', group: 'settings', label: 'Language and look' },

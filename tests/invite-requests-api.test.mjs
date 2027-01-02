@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { killTree } from './kill-tree.mjs';
 
 // Members without "Can invite people" ask the owners for an invite link; a yes makes one in their name.
@@ -71,6 +72,18 @@ test('members ask to invite a friend, owners say yes or no, a yes gives them the
     assert.equal(access.requests.length, 0);
     assert.equal(access.invites.find((i) => i.id === yes.inviteId)?.byName, member.name);
     assert.equal(access.invites.find((i) => i.id === yes.inviteId)?.note, 'Anna');
+
+    // Switched off for someone: no page, no routes, no old news about it.
+    const sql = (q) => { const d = new DatabaseSync(path.join(app, '.lilin.db')); try { d.exec('PRAGMA busy_timeout = 5000'); d.exec(q); } finally { d.close(); } };
+    assert.equal((await request('/api/me', undefined, 'other@inv.test')).me.canAskInvite, true);
+    sql("UPDATE users SET no_invite_asks = 1 WHERE email IN ('other@inv.test', 'owner@inv.test')");
+    assert.equal((await request('/api/me', undefined, 'other@inv.test')).me.canAskInvite, false);
+    await request('/api/invite-requests', undefined, 'other@inv.test', 404);
+    await request('/api/invite-requests', { name: 'Eve' }, 'other@inv.test', 404);
+    // An owner's link remembers its maker, so their new people can go without it too.
+    const made = await request('/api/access/invite', { note: 'Finn' });
+    const d = new DatabaseSync(path.join(app, '.lilin.db'));
+    try { assert.ok(d.prepare('SELECT user_id FROM invite_makers WHERE invite_id = ?').get(made.id)?.user_id); } finally { d.close(); }
   } finally {
     killTree(child);
     await exited;

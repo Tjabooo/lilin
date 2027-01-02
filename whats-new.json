@@ -3023,6 +3023,7 @@
     {
       "kind": "new",
       "title": "Ask to invite a friend",
+      "audience": "invite-asks",
       "text": "Want a friend on Lilin? Open You → Invite someone to Lilin, type their name and tap Ask. An owner says yes or no, you get a notification, and a yes gives you a one-time link to send them."
     }
   ]
